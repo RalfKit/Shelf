@@ -6,5 +6,6 @@ export default defineConfig({
 	schema: './src/lib/server/db/schema.ts',
 	dialect: 'sqlite',
 	dbCredentials: { url: process.env.DATABASE_URL },
+	out: './drizzle',
 	verbose: true
 });

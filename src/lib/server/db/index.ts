@@ -8,4 +8,7 @@ if (!DATABASE_URL) throw new Error('DATABASE_URL ist nicht gesetzt');
 
 mkdirSync(dirname(DATABASE_URL), { recursive: true });
 
-export const db = drizzle({ client: new DatabaseSync(DATABASE_URL) });
+const client = new DatabaseSync(DATABASE_URL);
+client.exec('PRAGMA foreign_keys = ON');
+
+export const db = drizzle({ client });
