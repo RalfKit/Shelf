@@ -1,13 +1,13 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "13cdc959-33fe-4aa7-be44-0e6ee3aef2ab",
+  "id": "63465397-2016-44c2-924e-4ae27801a39d",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
   "ddl": [
     {
-      "name": "accounts",
+      "name": "account",
       "entityType": "tables"
     },
     {
@@ -23,7 +23,7 @@
       "entityType": "tables"
     },
     {
-      "name": "sessions",
+      "name": "session",
       "entityType": "tables"
     },
     {
@@ -35,6 +35,14 @@
       "entityType": "tables"
     },
     {
+      "name": "user",
+      "entityType": "tables"
+    },
+    {
+      "name": "verification",
+      "entityType": "tables"
+    },
+    {
       "name": "viewings",
       "entityType": "tables"
     },
@@ -43,42 +51,132 @@
       "entityType": "tables"
     },
     {
-      "table": "accounts",
+      "table": "account",
       "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "account_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "provider_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "user_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "access_token",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "refresh_token",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "id_token",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "access_token_expires_at",
       "type": "integer",
       "notNull": false,
-      "autoincrement": true,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "accounts",
-      "name": "jellyfin_user_id",
-      "type": "text",
-      "notNull": true,
       "autoincrement": false,
       "default": null,
       "generated": null,
       "entityType": "columns"
     },
     {
-      "table": "accounts",
-      "name": "name",
-      "type": "text",
-      "notNull": true,
+      "table": "account",
+      "name": "refresh_token_expires_at",
+      "type": "integer",
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
       "entityType": "columns"
     },
     {
-      "table": "accounts",
+      "table": "account",
+      "name": "scope",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "password",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
       "name": "created_at",
-      "type": "text",
+      "type": "integer",
       "notNull": true,
       "autoincrement": false,
-      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+      "default": "(cast(unixepoch('subsecond') * 1000 as integer))",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "updated_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
       "generated": null,
       "entityType": "columns"
     },
@@ -174,8 +272,8 @@
     },
     {
       "table": "ratings",
-      "name": "account_id",
-      "type": "integer",
+      "name": "user_id",
+      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -283,7 +381,7 @@
       "entityType": "columns"
     },
     {
-      "table": "sessions",
+      "table": "session",
       "name": "id",
       "type": "text",
       "notNull": false,
@@ -293,18 +391,18 @@
       "entityType": "columns"
     },
     {
-      "table": "sessions",
-      "name": "account_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "sessions",
+      "table": "session",
       "name": "expires_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "session",
+      "name": "token",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -313,12 +411,62 @@
       "entityType": "columns"
     },
     {
-      "table": "sessions",
+      "table": "session",
       "name": "created_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(cast(unixepoch('subsecond') * 1000 as integer))",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "session",
+      "name": "updated_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "session",
+      "name": "ip_address",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "session",
+      "name": "user_agent",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "session",
+      "name": "user_id",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
-      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "session",
+      "name": "impersonated_by",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
       "generated": null,
       "entityType": "columns"
     },
@@ -329,16 +477,6 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "settings",
-      "name": "metadata_language",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'de'",
       "generated": null,
       "entityType": "columns"
     },
@@ -543,6 +681,216 @@
       "entityType": "columns"
     },
     {
+      "table": "user",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "name",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "email",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "email_verified",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "image",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "created_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(cast(unixepoch('subsecond') * 1000 as integer))",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "updated_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(cast(unixepoch('subsecond') * 1000 as integer))",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "username",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "display_username",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "role",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "banned",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "ban_reason",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "ban_expires",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "jellyfin_user_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "metadata_language",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": "'de'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "verification",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "verification",
+      "name": "identifier",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "verification",
+      "name": "value",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "verification",
+      "name": "expires_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "verification",
+      "name": "created_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(cast(unixepoch('subsecond') * 1000 as integer))",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "verification",
+      "name": "updated_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(cast(unixepoch('subsecond') * 1000 as integer))",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "viewings",
       "name": "id",
       "type": "integer",
@@ -554,8 +902,8 @@
     },
     {
       "table": "viewings",
-      "name": "account_id",
-      "type": "integer",
+      "name": "user_id",
+      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -644,8 +992,8 @@
     },
     {
       "table": "watchlist",
-      "name": "account_id",
-      "type": "integer",
+      "name": "user_id",
+      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -678,9 +1026,23 @@
       "type": "text",
       "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
       "generated": null,
       "entityType": "columns"
+    },
+    {
+      "table": "account",
+      "name": "account_userId_idx",
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
     },
     {
       "table": "episodes",
@@ -733,11 +1095,11 @@
       "entityType": "indexes"
     },
     {
-      "table": "sessions",
-      "name": "sessions_account_id",
+      "table": "session",
+      "name": "session_userId_idx",
       "columns": [
         {
-          "value": "account_id",
+          "value": "user_id",
           "isExpression": false
         }
       ],
@@ -765,11 +1127,25 @@
       "entityType": "indexes"
     },
     {
-      "table": "viewings",
-      "name": "viewings_account_watched_at",
+      "table": "verification",
+      "name": "verification_identifier_idx",
       "columns": [
         {
-          "value": "account_id",
+          "value": "identifier",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "viewings",
+      "name": "viewings_user_watched_at",
+      "columns": [
+        {
+          "value": "user_id",
           "isExpression": false
         },
         {
@@ -825,6 +1201,21 @@
       "entityType": "indexes"
     },
     {
+      "table": "account",
+      "name": "fk_account_user_id_user_id_fk",
+      "columns": [
+        "user_id"
+      ],
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "episodes",
       "name": "fk_episodes_season_id_seasons_id_fk",
       "columns": [
@@ -841,11 +1232,11 @@
     },
     {
       "table": "ratings",
-      "name": "fk_ratings_account_id_accounts_id_fk",
+      "name": "fk_ratings_user_id_user_id_fk",
       "columns": [
-        "account_id"
+        "user_id"
       ],
-      "tableTo": "accounts",
+      "tableTo": "user",
       "columnsTo": [
         "id"
       ],
@@ -885,12 +1276,12 @@
       "entityType": "fks"
     },
     {
-      "table": "sessions",
-      "name": "fk_sessions_account_id_accounts_id_fk",
+      "table": "session",
+      "name": "fk_session_user_id_user_id_fk",
       "columns": [
-        "account_id"
+        "user_id"
       ],
-      "tableTo": "accounts",
+      "tableTo": "user",
       "columnsTo": [
         "id"
       ],
@@ -901,11 +1292,11 @@
     },
     {
       "table": "viewings",
-      "name": "fk_viewings_account_id_accounts_id_fk",
+      "name": "fk_viewings_user_id_user_id_fk",
       "columns": [
-        "account_id"
+        "user_id"
       ],
-      "tableTo": "accounts",
+      "tableTo": "user",
       "columnsTo": [
         "id"
       ],
@@ -946,11 +1337,11 @@
     },
     {
       "table": "watchlist",
-      "name": "fk_watchlist_account_id_accounts_id_fk",
+      "name": "fk_watchlist_user_id_user_id_fk",
       "columns": [
-        "account_id"
+        "user_id"
       ],
-      "tableTo": "accounts",
+      "tableTo": "user",
       "columnsTo": [
         "id"
       ],
@@ -978,7 +1369,7 @@
       "table": "ratings",
       "name": "ratings_pk",
       "columns": [
-        "account_id",
+        "user_id",
         "title_id"
       ],
       "nameExplicit": false,
@@ -988,15 +1379,15 @@
       "table": "watchlist",
       "name": "watchlist_pk",
       "columns": [
-        "account_id",
+        "user_id",
         "title_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
-      "table": "accounts",
-      "name": "accounts_pk",
+      "table": "account",
+      "name": "account_pk",
       "columns": [
         "id"
       ],
@@ -1022,8 +1413,8 @@
       "entityType": "pks"
     },
     {
-      "table": "sessions",
-      "name": "sessions_pk",
+      "table": "session",
+      "name": "session_pk",
       "columns": [
         "id"
       ],
@@ -1049,8 +1440,8 @@
       "entityType": "pks"
     },
     {
-      "table": "viewings",
-      "name": "viewings_pk",
+      "table": "user",
+      "name": "user_pk",
       "columns": [
         "id"
       ],
@@ -1058,13 +1449,22 @@
       "entityType": "pks"
     },
     {
-      "table": "accounts",
-      "name": "accounts_jellyfin_user_id_unique",
+      "table": "verification",
+      "name": "verification_pk",
       "columns": [
-        "jellyfin_user_id"
+        "id"
       ],
       "nameExplicit": false,
-      "entityType": "uniques"
+      "entityType": "pks"
+    },
+    {
+      "table": "viewings",
+      "name": "viewings_pk",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
     },
     {
       "table": "episodes",
@@ -1080,6 +1480,42 @@
       "name": "seasons_tmdb_id_unique",
       "columns": [
         "tmdb_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "uniques"
+    },
+    {
+      "table": "session",
+      "name": "session_token_unique",
+      "columns": [
+        "token"
+      ],
+      "nameExplicit": false,
+      "entityType": "uniques"
+    },
+    {
+      "table": "user",
+      "name": "user_email_unique",
+      "columns": [
+        "email"
+      ],
+      "nameExplicit": false,
+      "entityType": "uniques"
+    },
+    {
+      "table": "user",
+      "name": "user_username_unique",
+      "columns": [
+        "username"
+      ],
+      "nameExplicit": false,
+      "entityType": "uniques"
+    },
+    {
+      "table": "user",
+      "name": "user_jellyfin_user_id_unique",
+      "columns": [
+        "jellyfin_user_id"
       ],
       "nameExplicit": false,
       "entityType": "uniques"
@@ -1109,6 +1545,12 @@
       "table": "titles",
       "name": "titles_kind",
       "value": "\"kind\" IN ('movie', 'series')",
+      "entityType": "checks"
+    },
+    {
+      "table": "user",
+      "name": "user_role",
+      "value": "\"role\" IS NULL OR \"role\" IN ('admin', 'user')",
       "entityType": "checks"
     },
     {

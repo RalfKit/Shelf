@@ -1,5 +1,7 @@
 # ADR 0003: Anmeldung über Jellyfin
 
+Status: überholt durch ADR 0005 am 08.12.2026.
+
 ## Kontext
 
 Shelf läuft im Haushalt neben Jellyfin. Eigene Passwörter würden einen zweiten Benutzerbestand bedeuten.
@@ -8,6 +10,6 @@ Shelf läuft im Haushalt neben Jellyfin. Eigene Passwörter würden einen zweite
 
 Ein Shelf-Account ist ein Jellyfin-Benutzer. Die Anmeldung prüft die Zugangsdaten bei Jellyfin und legt danach nur eine Shelf-Sitzung an. Das Passwort wird nicht gespeichert. Der Account verweist auf die Jellyfin-Benutzer-ID. Die Sitzungs-ID ist das Geheimnis im Cookie.
 
-## Konsequenzen
+## Warum überholt
 
-Ohne erreichbares Jellyfin gibt es keine Anmeldung. Wer bei Jellyfin gelöscht wird, behält den Shelf-Verlauf, bis der Account in Shelf entfernt wird. Serveraufrufe Richtung Jellyfin nutzen `JELLYFIN_API_KEY` aus der Umgebung.
+Shelf soll auch ohne Jellyfin funktionieren. Wird ein Jellyfin-Benutzer gelöscht, bleiben Shelf-Account, Watchlist und Verlauf erhalten. Die Anmeldung liegt deshalb bei Shelf selbst, siehe ADR 0005.

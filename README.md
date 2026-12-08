@@ -12,12 +12,15 @@ Shelf vermittelt serverseitig zu Sonarr (Serien), Radarr (Filme), Jellyfin (Wied
 
 ## Entwicklung
 
-Node 26 (siehe `.node-version`). `DATABASE_URL` steht in `.env`; die Vorlage ist `.env.example`.
+Node 26 (siehe `.node-version`). Lege eine `.env` aus `.env.example` an. `DATABASE_URL` ist der Pfad zur SQLite-Datei. `BETTER_AUTH_SECRET` ist ein langes Zufallsgeheimnis. `BETTER_AUTH_URL` und `ORIGIN` sind die öffentliche Herkunft, lokal `http://localhost:5173`. Hinter dem Reverse Proxy ist das die HTTPS-Adresse.
 
 ```sh
 pnpm install
+pnpm db:migrate
 pnpm dev
 ```
+
+Solange kein Account existiert, führt Shelf zur Ersteinrichtung. Der erste Account wird Admin. Danach ist die Registrierung zu; weitere Personen legt der Admin unter „Haushalt“ an.
 
 Docker-Image bauen (HTTP auf Port 3000, TLS übernimmt der Reverse Proxy):
 

@@ -6,7 +6,7 @@ Gesehene Filme und Folgen entstehen in Jellyfin. Shelf soll sie übernehmen, auc
 
 ## Entscheidung
 
-Der laufende Weg ist ein Jellyfin-Webhook-Plugin. Ein periodischer Abgleich holt nach, was der Webhook verpasst hat, zum Beispiel weil Shelf aus war. Beides schreibt Sichtungen mit der Quelle `jellyfin`. Manuelle Einträge haben die Quelle `manual`. `jellyfin_event_id` nimmt, sobald das Plugin-Format feststeht, eine stabile Kennung auf, damit derselbe Jellyfin-Vorgang nicht doppelt landet. Ob eine Sichtung an Jellyfin zurückgemeldet wurde, steht in `reported_to_jellyfin`.
+Zuerst übernimmt ein regelmäßiger Abruf der Jellyfin-API den Verlauf. Ein Webhook-Plugin kommt erst danach dazu. Beides schreibt Sichtungen mit der Quelle `jellyfin`. Manuelle Einträge haben die Quelle `manual`. `jellyfin_event_id` nimmt eine stabile Kennung auf, sobald der Abruf ein solches Feld liefert, damit derselbe Vorgang nicht doppelt landet. Ob eine Sichtung an Jellyfin zurückgemeldet wurde, steht in `reported_to_jellyfin`. Die Zuordnung läuft über die optionale Jellyfin-Benutzer-ID an der Person.
 
 ## Konsequenzen
 

@@ -5,27 +5,94 @@ export const titleKinds = ['movie', 'series'] as const;
 export const watchStatuses = ['wanted', 'watching', 'watched', 'paused', 'dropped'] as const;
 export const watchedAtKinds = ['now', 'release', 'custom', 'unknown'] as const;
 export const viewSources = ['jellyfin', 'manual'] as const;
+export const userRoles = ['admin', 'user'] as const;
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+const timestamp = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
 
-export const accounts = sqliteTable('accounts', {
-	id: integer('id').primaryKey({ autoIncrement: true }),
-	jellyfinUserId: text('jellyfin_user_id').notNull().unique(),
-	name: text('name').notNull(),
-	createdAt: text('created_at').notNull().default(now)
-});
-
-export const sessions = sqliteTable(
-	'sessions',
+export const user = sqliteTable(
+	'user',
 	{
 		id: text('id').primaryKey(),
-		accountId: integer('account_id')
-			.notNull()
-			.references(() => accounts.id, { onDelete: 'cascade' }),
-		expiresAt: text('expires_at').notNull(),
-		createdAt: text('created_at').notNull().default(now)
+		name: text('name').notNull(),
+		email: text('email').notNull().unique(),
+		emailVerified: integer('email_verified', { mode: 'boolean' }).default(false).notNull(),
+		image: text('image'),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).default(timestamp).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+			.default(timestamp)
+			.$onUpdate(() => new Date())
+			.notNull(),
+		username: text('username').unique(),
+		displayUsername: text('display_username'),
+		role: text('role'),
+		banned: integer('banned', { mode: 'boolean' }).default(false),
+		banReason: text('ban_reason'),
+		banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
+		jellyfinUserId: text('jellyfin_user_id').unique(),
+		metadataLanguage: text('metadata_language').default('de')
 	},
-	(table) => [index('sessions_account_id').on(table.accountId)]
+	(table) => [check('user_role', sql`${table.role} IS NULL OR ${table.role} IN ('admin', 'user')`)]
+);
+
+export const session = sqliteTable(
+	'session',
+	{
+		id: text('id').primaryKey(),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+		token: text('token').notNull().unique(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).default(timestamp).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+			.$onUpdate(() => new Date())
+			.notNull(),
+		ipAddress: text('ip_address'),
+		userAgent: text('user_agent'),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		impersonatedBy: text('impersonated_by')
+	},
+	(table) => [index('session_userId_idx').on(table.userId)]
+);
+
+export const account = sqliteTable(
+	'account',
+	{
+		id: text('id').primaryKey(),
+		accountId: text('account_id').notNull(),
+		providerId: text('provider_id').notNull(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		accessToken: text('access_token'),
+		refreshToken: text('refresh_token'),
+		idToken: text('id_token'),
+		accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp_ms' }),
+		refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp_ms' }),
+		scope: text('scope'),
+		password: text('password'),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).default(timestamp).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+			.$onUpdate(() => new Date())
+			.notNull()
+	},
+	(table) => [index('account_userId_idx').on(table.userId)]
+);
+
+export const verification = sqliteTable(
+	'verification',
+	{
+		id: text('id').primaryKey(),
+		identifier: text('identifier').notNull(),
+		value: text('value').notNull(),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).default(timestamp).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+			.default(timestamp)
+			.$onUpdate(() => new Date())
+			.notNull()
+	},
+	(table) => [index('verification_identifier_idx').on(table.identifier)]
 );
 
 export const titles = sqliteTable(
@@ -88,17 +155,17 @@ export const episodes = sqliteTable(
 export const watchlist = sqliteTable(
 	'watchlist',
 	{
-		accountId: integer('account_id')
+		userId: text('user_id')
 			.notNull()
-			.references(() => accounts.id, { onDelete: 'cascade' }),
+			.references(() => user.id, { onDelete: 'cascade' }),
 		titleId: integer('title_id')
 			.notNull()
 			.references(() => titles.id, { onDelete: 'restrict' }),
 		status: text('status', { enum: watchStatuses }).notNull(),
-		updatedAt: text('updated_at').notNull()
+		updatedAt: text('updated_at').notNull().default(now)
 	},
 	(table) => [
-		primaryKey({ columns: [table.accountId, table.titleId] }),
+		primaryKey({ columns: [table.userId, table.titleId] }),
 		index('watchlist_title_id').on(table.titleId),
 		check(
 			'watchlist_status',
@@ -111,9 +178,9 @@ export const viewings = sqliteTable(
 	'viewings',
 	{
 		id: integer('id').primaryKey({ autoIncrement: true }),
-		accountId: integer('account_id')
+		userId: text('user_id')
 			.notNull()
-			.references(() => accounts.id, { onDelete: 'cascade' }),
+			.references(() => user.id, { onDelete: 'cascade' }),
 		titleId: integer('title_id').references(() => titles.id, { onDelete: 'restrict' }),
 		episodeId: integer('episode_id').references(() => episodes.id, { onDelete: 'restrict' }),
 		watchedAt: text('watched_at'),
@@ -131,7 +198,7 @@ export const viewings = sqliteTable(
 			sql`${table.watchedAtKind} IN ('now', 'release', 'custom', 'unknown')`
 		),
 		check('viewings_source', sql`${table.source} IN ('jellyfin', 'manual')`),
-		index('viewings_account_watched_at').on(table.accountId, table.watchedAt),
+		index('viewings_user_watched_at').on(table.userId, table.watchedAt),
 		index('viewings_title_id').on(table.titleId),
 		index('viewings_episode_id').on(table.episodeId)
 	]
@@ -140,9 +207,9 @@ export const viewings = sqliteTable(
 export const ratings = sqliteTable(
 	'ratings',
 	{
-		accountId: integer('account_id')
+		userId: text('user_id')
 			.notNull()
-			.references(() => accounts.id, { onDelete: 'cascade' }),
+			.references(() => user.id, { onDelete: 'cascade' }),
 		titleId: integer('title_id')
 			.notNull()
 			.references(() => titles.id, { onDelete: 'restrict' }),
@@ -150,7 +217,7 @@ export const ratings = sqliteTable(
 		updatedAt: text('updated_at').notNull()
 	},
 	(table) => [
-		primaryKey({ columns: [table.accountId, table.titleId] }),
+		primaryKey({ columns: [table.userId, table.titleId] }),
 		check('ratings_score', sql`${table.score} BETWEEN 1 AND 10`),
 		index('ratings_title_id').on(table.titleId)
 	]
@@ -160,7 +227,6 @@ export const settings = sqliteTable(
 	'settings',
 	{
 		id: integer('id').primaryKey(),
-		metadataLanguage: text('metadata_language').notNull().default('de'),
 		jellyfinUrl: text('jellyfin_url'),
 		sonarrUrl: text('sonarr_url'),
 		radarrUrl: text('radarr_url'),
