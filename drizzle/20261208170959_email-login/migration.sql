@@ -6,8 +6,6 @@ CREATE TABLE `user` (
 	`image` text,
 	`created_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
 	`updated_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
-	`username` text UNIQUE,
-	`display_username` text,
 	`role` text,
 	`banned` integer DEFAULT false,
 	`ban_reason` text,
@@ -106,6 +104,7 @@ CREATE TABLE `settings` (
 	`radarr_quality_profile_id` integer,
 	`sonarr_root_folder` text,
 	`radarr_root_folder` text,
+	`open_registration` integer DEFAULT false NOT NULL,
 	CONSTRAINT "settings_singleton" CHECK("id" = 1)
 );
 --> statement-breakpoint

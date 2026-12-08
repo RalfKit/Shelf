@@ -16,10 +16,7 @@
 			<a class="btn btn-ghost text-lg" href="/">Shelf</a>
 		</div>
 		<div class="flex items-center gap-2">
-			<span class="text-sm">{data.user.name}</span>
-			{#if data.user.role === 'admin'}
-				<a class="btn btn-ghost btn-sm" href="/admin">Haushalt</a>
-			{/if}
+			<a class="btn btn-ghost btn-sm" href="/konto">{data.user.name || data.user.email}</a>
 			<form method="POST" action="/abmelden">
 				<button class="btn btn-ghost btn-sm" type="submit">Abmelden</button>
 			</form>

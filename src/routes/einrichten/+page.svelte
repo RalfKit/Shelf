@@ -12,17 +12,17 @@
 	<form method="POST" class="card w-full max-w-md bg-base-100 shadow-xl">
 		<div class="card-body gap-4">
 			<h1 class="card-title text-3xl">Shelf einrichten</h1>
-			<p>Lege den ersten Account an. Er wird Administrator und kann danach weitere Personen anlegen.</p>
+			<p>Lege den ersten Account an. Er wird Administrator.</p>
 			{#if form?.message}
 				<p class="alert alert-error" role="alert">{form.message}</p>
 			{/if}
 			<label class="floating-label">
-				<span>Name</span>
-				<input class="input w-full" name="name" autocomplete="name" required value={form?.name ?? ''} />
+				<span>E-Mail</span>
+				<input class="input w-full" name="email" type="email" autocomplete="email" required value={form?.email ?? ''} />
 			</label>
 			<label class="floating-label">
-				<span>Benutzername</span>
-				<input class="input w-full" name="username" autocomplete="username" required value={form?.username ?? ''} />
+				<span>Name</span>
+				<input class="input w-full" name="name" autocomplete="name" value={form?.name ?? ''} />
 			</label>
 			<label class="floating-label">
 				<span>Passwort</span>

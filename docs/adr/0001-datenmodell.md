@@ -8,7 +8,7 @@ Shelf merkt sich pro Haushaltsmitglied, was gesehen, bewertet und gewünscht ist
 
 SQLite hält den Katalog und die Personen-Daten. Der natürliche Schlüssel eines Titels ist die TMDB-ID zusammen mit der Art (`movie` oder `series`), weil dieselben Zahlen bei Filmen und Serien vorkommen. Eine interne ID dient als Fremdschlüssel.
 
-Metadaten (Titel, Beschreibung, Laufzeit, Genres, Bilder, Erstausstrahlung) liegen lokal. Die gewünschte Sprache steht an der Person, Standard ist Deutsch. Am Titel bleibt zusätzlich vermerkt, in welcher Sprache der gespeicherte Text geholt wurde. Genres sind ein JSON-Array. Die Filmlaufzeit liegt am Titel, die Folgenlaufzeit an der Episode.
+Metadaten (Titel, Beschreibung, Laufzeit, Genres, Bilder, Erstausstrahlung) liegen lokal, ohne parallele Übersetzungen. Maßgeblich ist die Sprache der Person, die sucht oder ansieht. Sobald TMDB angebunden ist, werden die Texte in der Sprache dieses Benutzers geladen. Das Feld `metadata_language` am Titel merkt sich nur die Sprache des vorhandenen Textes und wird nicht zu einer Übersetzungstabelle ausgebaut. Genres sind ein JSON-Array. Die Filmlaufzeit liegt am Titel, die Folgenlaufzeit an der Episode.
 
 Pro Person gibt es eine Watchlist: ein Status je Titel, auch für schon Gesehene. Die Werte sind `wanted`, `watching`, `watched`, `paused` und `dropped`. Eine neu veröffentlichte Folge oder Staffel setzt eine Serie nur von `watched` auf `watching`. Das macht die Anwendung beim Einspielen, kein Trigger, damit ein nachgezogener Altbestand den Status nicht zurücksetzt.
 
@@ -20,4 +20,4 @@ Personen, Sitzungen und Zugangsdaten liegen in den Tabellen von Better Auth (`us
 
 ## Konsequenzen
 
-Statistiken lesen `viewings` und verbinden Laufzeit und Genres über Titel bzw. Episode, Staffel und Serie. Ein Sprachwechsel schreibt die Texte erst nach einem erneuten TMDB-Abruf um. Zurückmelden an Jellyfin nutzt den API-Schlüssel aus der Umgebung. Die Anmeldung steht in ADR 0005, der Jellyfin-Verlauf in ADR 0004.
+Statistiken lesen `viewings` und verbinden Laufzeit und Genres über Titel bzw. Episode, Staffel und Serie. Ein späterer TMDB-Abruf ersetzt den gespeicherten Text in der Sprache des anfragenden Benutzers, statt eine zweite Fassung zu speichern. Zurückmelden an Jellyfin nutzt den API-Schlüssel aus der Umgebung. Die Anmeldung steht in ADR 0005 und ADR 0006, der Jellyfin-Verlauf in ADR 0004.

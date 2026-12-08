@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "63465397-2016-44c2-924e-4ae27801a39d",
+  "id": "09f5c80a-be4e-473b-aafe-ae0c4ce94a6e",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -551,6 +551,16 @@
       "entityType": "columns"
     },
     {
+      "table": "settings",
+      "name": "open_registration",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "titles",
       "name": "id",
       "type": "integer",
@@ -747,26 +757,6 @@
       "notNull": true,
       "autoincrement": false,
       "default": "(cast(unixepoch('subsecond') * 1000 as integer))",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "user",
-      "name": "username",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "user",
-      "name": "display_username",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
       "generated": null,
       "entityType": "columns"
     },
@@ -1498,15 +1488,6 @@
       "name": "user_email_unique",
       "columns": [
         "email"
-      ],
-      "nameExplicit": false,
-      "entityType": "uniques"
-    },
-    {
-      "table": "user",
-      "name": "user_username_unique",
-      "columns": [
-        "username"
       ],
       "nameExplicit": false,
       "entityType": "uniques"

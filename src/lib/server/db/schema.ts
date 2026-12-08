@@ -23,8 +23,6 @@ export const user = sqliteTable(
 			.default(timestamp)
 			.$onUpdate(() => new Date())
 			.notNull(),
-		username: text('username').unique(),
-		displayUsername: text('display_username'),
 		role: text('role'),
 		banned: integer('banned', { mode: 'boolean' }).default(false),
 		banReason: text('ban_reason'),
@@ -233,7 +231,8 @@ export const settings = sqliteTable(
 		sonarrQualityProfileId: integer('sonarr_quality_profile_id'),
 		radarrQualityProfileId: integer('radarr_quality_profile_id'),
 		sonarrRootFolder: text('sonarr_root_folder'),
-		radarrRootFolder: text('radarr_root_folder')
+		radarrRootFolder: text('radarr_root_folder'),
+		openRegistration: integer('open_registration', { mode: 'boolean' }).notNull().default(false)
 	},
 	(table) => [check('settings_singleton', sql`${table.id} = 1`)]
 );
