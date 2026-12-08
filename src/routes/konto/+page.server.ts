@@ -13,8 +13,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.select({
 			email: user.email,
 			name: user.name,
-			metadataLanguage: user.metadataLanguage,
-			role: user.role
+			metadataLanguage: user.metadataLanguage
 		})
 		.from(user)
 		.where(eq(user.id, locals.user.id))
@@ -23,12 +22,24 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		email: row.email,
 		name: row.name,
-		metadataLanguage: row.metadataLanguage === 'en' ? 'en' : 'de',
-		admin: row.role === 'admin'
+		metadataLanguage: row.metadataLanguage === 'en' ? 'en' : 'de'
 	};
 };
 
 export const actions: Actions = {
+	name: async ({ request, locals }) => {
+		if (!locals.user) redirect(303, '/anmelden');
+		const form = await request.formData();
+		const name = String(form.get('name') ?? '').trim();
+		if (name.length < 1 || name.length > 80) return fail(400, { message: 'Der Name fehlt oder ist zu lang.' });
+		try {
+			await auth.api.updateUser({ body: { name }, headers: request.headers });
+		} catch (cause) {
+			if (!(cause instanceof APIError)) throw cause;
+			return fail(400, { message: 'Der Name konnte nicht gespeichert werden.' });
+		}
+		return { saved: 'Name gespeichert.' };
+	},
 	sprache: async ({ request, locals }) => {
 		if (!locals.user) redirect(303, '/anmelden');
 		const form = await request.formData();

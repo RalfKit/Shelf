@@ -5,104 +5,112 @@
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Shelf</title>
+	<title>Admin · Shelf</title>
 </svelte:head>
 
-<main class="mx-auto grid max-w-4xl gap-6 p-6">
-	<section class="card bg-base-100 shadow-xl">
+<main class="mx-auto grid w-full max-w-3xl gap-6 p-4 sm:p-6">
+	<section class="card bg-base-100 shadow-md">
 		<div class="card-body gap-4">
-			<h1 class="card-title text-3xl">Verwaltung</h1>
-			<a class="link" href="/konto">Zurück zum Konto</a>
+			<div>
+				<h1 class="text-2xl font-semibold">Admin</h1>
+				<p class="mt-1 text-sm opacity-70">Personen und die Registrierung für diesen Haushalt.</p>
+			</div>
 			{#if form?.message}
 				<p class="alert alert-error" role="alert">{form.message}</p>
 			{/if}
-			<form method="POST" action="?/registrierung" class="flex items-center gap-3">
-				<label class="label cursor-pointer gap-3">
+			<form method="POST" action="?/registrierung" class="flex flex-wrap items-center justify-between gap-3">
+				<label class="flex cursor-pointer items-center gap-3">
 					<input class="toggle" type="checkbox" name="open" checked={data.openRegistration} />
 					<span>Offene Registrierung</span>
 				</label>
 				<button class="btn btn-primary btn-sm" type="submit">Speichern</button>
 			</form>
+			<p class="text-sm opacity-70">
+				{data.openRegistration
+					? 'Neue Personen können sich selbst ein Konto anlegen.'
+					: 'Neue Personen können sich nicht selbst registrieren.'}
+			</p>
 		</div>
 	</section>
 
-	<section class="card bg-base-100 shadow-xl">
-		<div class="card-body">
-			<h2 class="card-title">Personen</h2>
-			<div class="overflow-x-auto">
-				<table class="table">
-					<thead>
-						<tr>
-							<th>Name</th>
-							<th>E-Mail</th>
-							<th>Rolle</th>
-							<th>Passwort</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each data.people as person (person.id)}
-							<tr>
-								<td>{person.name}</td>
-								<td>{person.email}</td>
-								<td>
-									{#if person.id === data.selfId}
-										{person.role === 'admin' ? 'Admin' : 'Mitglied'}
-									{:else}
-										<form method="POST" action="?/rolle" class="flex gap-2">
-											<input type="hidden" name="userId" value={person.id} />
-											<select class="select select-sm" name="role">
-												<option value="user" selected={person.role !== 'admin'}>Mitglied</option>
-												<option value="admin" selected={person.role === 'admin'}>Admin</option>
-											</select>
-											<button class="btn btn-sm" type="submit">Speichern</button>
-										</form>
-									{/if}
-								</td>
-								<td>
-									{#if person.id !== data.selfId}
-										<form method="POST" action="?/passwort" class="flex flex-wrap gap-2">
-											<input type="hidden" name="userId" value={person.id} />
-											<input class="input input-sm" name="password" type="password" autocomplete="new-password" required />
-											<input class="input input-sm" name="passwordAgain" type="password" autocomplete="new-password" required />
-											<button class="btn btn-sm" type="submit">Setzen</button>
-										</form>
-									{/if}
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		</div>
+	<section class="grid gap-3">
+		<h2 class="px-1 text-xl font-semibold">Personen</h2>
+		{#each data.people as person (person.id)}
+			<article class="card bg-base-100 shadow-md">
+				<div class="card-body gap-4">
+					<div>
+						<p class="font-medium">{person.name}</p>
+						<p class="break-all text-sm opacity-70">{person.email}</p>
+					</div>
+					{#if person.id === data.selfId}
+						<p class="text-sm">Das bist du. Rolle: {person.role === 'admin' ? 'Admin' : 'Mitglied'}.</p>
+					{:else}
+						<form method="POST" action="?/rolle" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+							<input type="hidden" name="userId" value={person.id} />
+							<label class="grid gap-1">
+								<span class="text-sm font-medium">Rolle</span>
+								<select class="select w-full" name="role">
+									<option value="user" selected={person.role !== 'admin'}>Mitglied</option>
+									<option value="admin" selected={person.role === 'admin'}>Admin</option>
+								</select>
+							</label>
+							<button class="btn" type="submit">Rolle speichern</button>
+						</form>
+						<form method="POST" action="?/passwort" class="grid gap-3">
+							<input type="hidden" name="userId" value={person.id} />
+							<div class="grid gap-3 sm:grid-cols-2">
+								<label class="grid gap-1">
+									<span class="text-sm font-medium">Neues Passwort</span>
+									<input class="input w-full" name="password" type="password" autocomplete="new-password" required />
+								</label>
+								<label class="grid gap-1">
+									<span class="text-sm font-medium">Passwort wiederholen</span>
+									<input
+										class="input w-full"
+										name="passwordAgain"
+										type="password"
+										autocomplete="new-password"
+										required
+									/>
+								</label>
+							</div>
+							<button class="btn w-full sm:w-auto" type="submit">Passwort setzen</button>
+						</form>
+					{/if}
+				</div>
+			</article>
+		{/each}
 	</section>
 
-	<form method="POST" action="?/anlegen" class="card bg-base-100 shadow-xl">
+	<form method="POST" action="?/anlegen" class="card bg-base-100 shadow-md">
 		<div class="card-body gap-4">
-			<h2 class="card-title">Person anlegen</h2>
-			<label class="floating-label">
-				<span>E-Mail</span>
+			<h2 class="text-xl font-semibold">Person anlegen</h2>
+			<label class="grid gap-1">
+				<span class="text-sm font-medium">E-Mail</span>
 				<input class="input w-full" name="email" type="email" autocomplete="off" required value={form?.email ?? ''} />
 			</label>
-			<label class="floating-label">
-				<span>Name</span>
+			<label class="grid gap-1">
+				<span class="text-sm font-medium">Name</span>
 				<input class="input w-full" name="name" autocomplete="off" />
 			</label>
-			<label class="floating-label">
-				<span>Passwort</span>
-				<input class="input w-full" name="password" type="password" autocomplete="new-password" required />
-			</label>
-			<label class="floating-label">
-				<span>Passwort wiederholen</span>
-				<input class="input w-full" name="passwordAgain" type="password" autocomplete="new-password" required />
-			</label>
-			<label class="floating-label">
-				<span>Rolle</span>
+			<div class="grid gap-3 sm:grid-cols-2">
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Passwort</span>
+					<input class="input w-full" name="password" type="password" autocomplete="new-password" required />
+				</label>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Passwort wiederholen</span>
+					<input class="input w-full" name="passwordAgain" type="password" autocomplete="new-password" required />
+				</label>
+			</div>
+			<label class="grid gap-1">
+				<span class="text-sm font-medium">Rolle</span>
 				<select class="select w-full" name="role">
 					<option value="user">Mitglied</option>
 					<option value="admin">Admin</option>
 				</select>
 			</label>
-			<button class="btn btn-primary" type="submit">Anlegen</button>
+			<button class="btn btn-primary w-full sm:w-auto" type="submit">Person anlegen</button>
 		</div>
 	</form>
 </main>

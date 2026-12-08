@@ -20,7 +20,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Solange kein Account existiert, führt Shelf zur Ersteinrichtung. Der erste Account wird Admin und meldet sich mit E-Mail und Passwort an. Die offene Registrierung ist aus, bis ein Admin sie unter Konto, Verwaltung einschaltet. Eine SQLite-Datei aus einer älteren Migration muss vorher gelöscht werden, danach `pnpm db:migrate` erneut ausführen.
+Solange kein Account existiert, führt Shelf zur Ersteinrichtung. Der erste Account wird Admin und meldet sich mit E-Mail und Passwort an. Die offene Registrierung ist aus, bis ein Admin sie im Admin-Bereich einschaltet. Eine SQLite-Datei aus einer älteren Migration muss vorher gelöscht werden, danach `pnpm db:migrate` erneut ausführen.
 
 Docker-Image bauen (HTTP auf Port 3000, TLS übernimmt der Reverse Proxy):
 

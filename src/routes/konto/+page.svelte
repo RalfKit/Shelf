@@ -5,54 +5,68 @@
 </script>
 
 <svelte:head>
-	<title>Konto · Shelf</title>
+	<title>Einstellungen · Shelf</title>
 </svelte:head>
 
-<main class="mx-auto grid max-w-xl gap-6 p-6">
-	<section class="card bg-base-100 shadow-xl">
-		<div class="card-body gap-4">
-			<h1 class="card-title text-3xl">Konto</h1>
+<main class="mx-auto grid w-full max-w-xl gap-6 p-4 sm:p-6">
+	<section class="card bg-base-100 shadow-md">
+		<div class="card-body gap-5">
+			<div>
+				<h1 class="text-2xl font-semibold">Einstellungen</h1>
+				<p class="mt-1 text-sm opacity-70">Deine Angaben für Shelf. Die E-Mail ist die Anmeldung.</p>
+			</div>
 			{#if form?.saved}
 				<p class="alert alert-success" role="status">{form.saved}</p>
 			{:else if form?.message}
 				<p class="alert alert-error" role="alert">{form.message}</p>
 			{/if}
-			<p>E-Mail: <span class="font-medium">{data.email}</span></p>
-			{#if data.name && data.name !== data.email}
-				<p>Name: {data.name}</p>
-			{/if}
-			<form method="POST" action="?/sprache" class="flex items-end gap-2">
-				<label class="floating-label flex-1">
-					<span>Sprache</span>
+			<p>
+				<span class="text-sm font-medium">E-Mail</span><br />
+				<span class="break-all">{data.email}</span>
+			</p>
+			<form method="POST" action="?/name" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Name</span>
+					<input class="input w-full" name="name" autocomplete="name" required value={data.name} />
+				</label>
+				<button class="btn btn-primary" type="submit">Name speichern</button>
+			</form>
+			<form method="POST" action="?/sprache" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Sprache für Filmdaten</span>
 					<select class="select w-full" name="language">
 						<option value="de" selected={data.metadataLanguage === 'de'}>Deutsch</option>
 						<option value="en" selected={data.metadataLanguage === 'en'}>Englisch</option>
 					</select>
 				</label>
-				<button class="btn btn-primary" type="submit">Speichern</button>
+				<button class="btn btn-primary" type="submit">Sprache speichern</button>
 			</form>
-			{#if data.admin}
-				<a class="btn btn-outline" href="/admin">Verwaltung</a>
-			{/if}
 		</div>
 	</section>
 
-	<form method="POST" action="?/passwort" class="card bg-base-100 shadow-xl">
+	<form method="POST" action="?/passwort" class="card bg-base-100 shadow-md">
 		<div class="card-body gap-4">
-			<h2 class="card-title">Passwort ändern</h2>
-			<label class="floating-label">
-				<span>Aktuelles Passwort</span>
+			<div>
+				<h2 class="text-xl font-semibold">Passwort ändern</h2>
+				<p class="mt-1 text-sm opacity-70">Mindestens 8 Zeichen.</p>
+			</div>
+			<label class="grid gap-1">
+				<span class="text-sm font-medium">Aktuelles Passwort</span>
 				<input class="input w-full" name="currentPassword" type="password" autocomplete="current-password" required />
 			</label>
-			<label class="floating-label">
-				<span>Neues Passwort</span>
+			<label class="grid gap-1">
+				<span class="text-sm font-medium">Neues Passwort</span>
 				<input class="input w-full" name="password" type="password" autocomplete="new-password" required />
 			</label>
-			<label class="floating-label">
-				<span>Neues Passwort wiederholen</span>
+			<label class="grid gap-1">
+				<span class="text-sm font-medium">Neues Passwort wiederholen</span>
 				<input class="input w-full" name="passwordAgain" type="password" autocomplete="new-password" required />
 			</label>
-			<button class="btn btn-primary" type="submit">Passwort ändern</button>
+			<button class="btn btn-primary w-full sm:w-auto" type="submit">Passwort ändern</button>
 		</div>
+	</form>
+
+	<form method="POST" action="/abmelden">
+		<button class="btn btn-error w-full" type="submit">Abmelden</button>
 	</form>
 </main>
