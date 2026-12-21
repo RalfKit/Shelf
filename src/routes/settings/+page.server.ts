@@ -8,7 +8,7 @@ import { APIError } from 'better-auth';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	if (!locals.user) redirect(303, '/anmelden');
+	if (!locals.user) redirect(303, '/login');
 	const [row] = await db
 		.select({
 			email: user.email,
@@ -22,13 +22,14 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		email: row.email,
 		name: row.name,
-		metadataLanguage: row.metadataLanguage === 'en' ? 'en' : 'de'
+		metadataLanguage: row.metadataLanguage === 'en' ? 'en' : 'de',
+		isAdmin: locals.user.role === 'admin'
 	};
 };
 
 export const actions: Actions = {
 	name: async ({ request, locals }) => {
-		if (!locals.user) redirect(303, '/anmelden');
+		if (!locals.user) redirect(303, '/login');
 		const form = await request.formData();
 		const name = String(form.get('name') ?? '').trim();
 		if (name.length < 1 || name.length > 80) return fail(400, { message: 'Der Name fehlt oder ist zu lang.' });
@@ -41,7 +42,7 @@ export const actions: Actions = {
 		return { saved: 'Name gespeichert.' };
 	},
 	sprache: async ({ request, locals }) => {
-		if (!locals.user) redirect(303, '/anmelden');
+		if (!locals.user) redirect(303, '/login');
 		const form = await request.formData();
 		const language = String(form.get('language') ?? '');
 		if (language !== 'de' && language !== 'en') return fail(400, { message: 'Die Sprache ist ungültig.' });
@@ -49,7 +50,7 @@ export const actions: Actions = {
 		return { saved: 'Sprache gespeichert.' };
 	},
 	passwort: async ({ request, locals }) => {
-		if (!locals.user) redirect(303, '/anmelden');
+		if (!locals.user) redirect(303, '/login');
 		const form = await request.formData();
 		const parsed = readPassword(form);
 		if (isInputError(parsed)) return fail(400, { message: parsed.error });

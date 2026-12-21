@@ -8,7 +8,7 @@ import { APIError } from 'better-auth';
 import type { Actions, PageServerLoad } from './$types';
 
 function requireAdmin(locals: App.Locals) {
-	if (!locals.user) redirect(303, '/anmelden');
+	if (!locals.user) redirect(303, '/login');
 	if (locals.user.role !== 'admin') error(403, 'Nur Administratoren dürfen die Verwaltung öffnen.');
 	return locals.user;
 }

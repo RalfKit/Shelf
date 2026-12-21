@@ -40,15 +40,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 		const setup = !(await hasUsers());
 		const open = setup ? false : await registrationOpen();
 		const routeId = event.route.id;
-		const isSetup = routeId === '/einrichten';
-		const isLogin = routeId === '/anmelden';
-		const isRegister = routeId === '/registrieren';
+		const isSetup = routeId === '/setup';
+		const isLogin = routeId === '/login';
+		const isRegister = routeId === '/register';
 
 		if (event.locals.user && (isLogin || isSetup || isRegister)) redirect(303, '/');
-		if (setup && !isSetup) redirect(303, '/einrichten');
-		if (!setup && isSetup) redirect(303, '/anmelden');
-		if (!setup && isRegister && !open) redirect(303, '/anmelden');
-		if (!setup && !event.locals.user && !isLogin && !(isRegister && open)) redirect(303, '/anmelden');
+		if (setup && !isSetup) redirect(303, '/setup');
+		if (!setup && isSetup) redirect(303, '/login');
+		if (!setup && isRegister && !open) redirect(303, '/login');
+		if (!setup && !event.locals.user && !isLogin && !(isRegister && open)) redirect(303, '/login');
 	}
 
 	return svelteKitHandler({ event, resolve, auth, building });

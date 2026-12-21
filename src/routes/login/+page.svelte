@@ -29,7 +29,7 @@
 			<button class="btn btn-primary" type="submit">Anmelden</button>
 			{#if data.openRegistration}
 				<p class="text-center text-sm">
-					Noch kein Konto? <a class="link" href="/registrieren">Registrieren</a>
+					Noch kein Konto? <a class="link" href="/register">Registrieren</a>
 				</p>
 			{/if}
 		</div>

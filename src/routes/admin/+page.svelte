@@ -13,7 +13,7 @@
 		<div class="card-body gap-4">
 			<div>
 				<h1 class="text-2xl font-semibold">Admin</h1>
-				<p class="mt-1 text-sm opacity-70">Personen und die Registrierung für diesen Haushalt.</p>
+				<p class="mt-1 text-sm opacity-70">Benutzer und die Registrierung verwalten.</p>
 			</div>
 			{#if form?.message}
 				<p class="alert alert-error" role="alert">{form.message}</p>

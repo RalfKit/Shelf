@@ -36,7 +36,7 @@
 			</label>
 			<button class="btn btn-primary" type="submit">Registrieren</button>
 			<p class="text-center text-sm">
-				Schon ein Konto? <a class="link" href="/anmelden">Anmelden</a>
+				Schon ein Konto? <a class="link" href="/login">Anmelden</a>
 			</p>
 		</div>
 	</form>

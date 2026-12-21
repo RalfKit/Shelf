@@ -9,6 +9,11 @@
 </svelte:head>
 
 <main class="mx-auto grid w-full max-w-xl gap-6 p-4 sm:p-6">
+	{#if data.isAdmin}
+		<div class="flex justify-end">
+			<a class="btn btn-outline btn-sm" href="/admin">Admin-Dashboard</a>
+		</div>
+	{/if}
 	<section class="card bg-base-100 shadow-md">
 		<div class="card-body gap-5">
 			<div>
@@ -66,7 +71,7 @@
 		</div>
 	</form>
 
-	<form method="POST" action="/abmelden">
+	<form method="POST" action="/logout">
 		<button class="btn btn-error w-full" type="submit">Abmelden</button>
 	</form>
 </main>
