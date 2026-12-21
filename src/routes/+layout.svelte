@@ -29,7 +29,25 @@
 	{#if data.user}
 		<header class="sticky top-0 z-10 border-b border-base-300 bg-base-100">
 			<div class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2 sm:px-4">
-				<a class="btn btn-ghost order-1 px-2 text-lg font-semibold" href="/">Shelf</a>
+				<a class="btn btn-ghost order-1 gap-2 px-2 text-lg font-semibold" href="/">
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						viewBox="0 0 24 24"
+						class="size-5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<rect width="18" height="18" x="3" y="3" rx="2" />
+						<path d="M7 7v10" />
+						<path d="M11 7v10" />
+						<path d="m15 7 2 10" />
+					</svg>
+					Shelf
+				</a>
 				<nav
 					class="order-3 flex w-full gap-1 overflow-x-auto md:order-2 md:w-auto"
 					aria-label="Hauptnavigation"
