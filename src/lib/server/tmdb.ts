@@ -1,3 +1,5 @@
+import { TMDB_API_KEY } from '$app/env/private';
+
 export type MediaFilter = 'all' | 'movie' | 'tv';
 
 export type SearchHit = {
@@ -52,23 +54,29 @@ function toHit(item: TmdbItem, fallback: 'movie' | 'tv' | null): SearchHit | nul
 	};
 }
 
+export function tmdbConfigured() {
+	return TMDB_API_KEY.length > 0;
+}
+
 export async function searchTmdb(
 	query: string,
 	type: MediaFilter,
 	language: string
 ): Promise<{ results: SearchHit[] } | { error: string }> {
-	const apiKey = process.env.TMDB_API_KEY?.trim();
+	const apiKey = TMDB_API_KEY;
 	if (!apiKey) return { error: 'missing-key' };
 
 	const endpoint = type === 'all' ? 'multi' : type;
 	const url = new URL(`https://api.themoviedb.org/3/search/${endpoint}`);
-	url.searchParams.set('api_key', apiKey);
 	url.searchParams.set('query', query);
 	url.searchParams.set('language', language);
 	url.searchParams.set('include_adult', 'false');
+	const headers = new Headers();
+	if (apiKey.startsWith('eyJ')) headers.set('Authorization', `Bearer ${apiKey}`);
+	else url.searchParams.set('api_key', apiKey);
 
 	try {
-		const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+		const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
 		if (!response.ok) return { error: 'Die Suche ist gerade nicht erreichbar.' };
 		const payload = (await response.json()) as { results?: TmdbItem[] };
 		const fallback = type === 'all' ? null : type;

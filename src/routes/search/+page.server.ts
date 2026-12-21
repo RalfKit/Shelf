@@ -1,6 +1,6 @@
 import { db } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
-import { mediaFilter, searchTmdb, tmdbLanguage, type SearchHit } from '#lib/server/tmdb.js';
+import { mediaFilter, searchTmdb, tmdbConfigured, tmdbLanguage, type SearchHit } from '#lib/server/tmdb.js';
 import { error, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
@@ -17,7 +17,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		.limit(1);
 	if (!row) error(401, 'Nicht angemeldet');
 
-	if (!process.env.TMDB_API_KEY?.trim()) {
+	if (!tmdbConfigured()) {
 		return { q, type, configured: false, results: [] as SearchHit[], error: null };
 	}
 	if (!q) return { q, type, configured: true, results: [] as SearchHit[], error: null };

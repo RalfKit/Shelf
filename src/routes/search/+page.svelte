@@ -46,7 +46,8 @@
 			<span>
 				Die Suche ist noch nicht eingerichtet. Trage
 				<span class="font-mono font-semibold whitespace-nowrap">TMDB_API_KEY</span>
-				in der Datei <span class="font-mono font-semibold whitespace-nowrap">.env</span> ein.
+				in der Datei <span class="font-mono font-semibold whitespace-nowrap">.env</span> ein und starte
+				den Server neu.
 			</span>
 		</p>
 	{:else if data.error}

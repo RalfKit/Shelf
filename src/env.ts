@@ -9,6 +9,10 @@ function required(name: string) {
 	};
 }
 
+function optional(value: string | undefined) {
+	return value?.trim() ?? '';
+}
+
 export const variables = defineEnvVars({
 	DATABASE_URL: {
 		description: 'Pfad zur SQLite-Datei',
@@ -21,5 +25,9 @@ export const variables = defineEnvVars({
 	BETTER_AUTH_URL: {
 		description: 'Öffentliche Herkunft der App, zum Beispiel http://localhost:5173',
 		schema: required('BETTER_AUTH_URL')
+	},
+	TMDB_API_KEY: {
+		description: 'Optionaler TMDB-Schlüssel für die Suche: v3-API-Schlüssel oder v4 Read Access Token',
+		schema: optional
 	}
 });
