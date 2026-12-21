@@ -1,0 +1,16 @@
+<script lang="ts">
+	import TitleDetail from '#lib/components/TitleDetail.svelte';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+</script>
+
+<TitleDetail
+	title={data.title}
+	watchStatus={data.watchStatus}
+	rating={data.rating}
+	configured={data.configured}
+	unavailable={data.unavailable}
+	message={form?.message}
+	messageOk={form?.ok === true}
+/>

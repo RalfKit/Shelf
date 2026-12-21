@@ -1,33 +1,59 @@
-import { db } from '#lib/server/db/index.js';
-import { user } from '#lib/server/db/schema.js';
-import { mediaFilter, searchTmdb, tmdbConfigured, tmdbLanguage, type SearchHit } from '#lib/server/tmdb.js';
-import { error, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
-import type { PageServerLoad } from './$types';
+import { isMediaType, positiveId, type WatchStatus } from '#lib/media.js';
+import { metadataLanguageFor, saveWatchStatus, watchStatusesFor } from '#lib/server/catalog.js';
+import { getTitle, mediaFilter, searchTmdb, tmdbConfigured, tmdbLanguage, type SearchHit } from '#lib/server/tmdb.js';
+import { error, fail, redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+
+type ListedHit = SearchHit & { watchStatus: WatchStatus | null };
+
+async function languageOf(userId: string) {
+	const language = await metadataLanguageFor(userId);
+	if (!language) error(401, 'Nicht angemeldet');
+	return language;
+}
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.user) redirect(303, '/login');
 
 	const q = (url.searchParams.get('q') ?? '').trim();
 	const type = mediaFilter(url.searchParams.get('type'));
-	const [row] = await db
-		.select({ metadataLanguage: user.metadataLanguage })
-		.from(user)
-		.where(eq(user.id, locals.user.id))
-		.limit(1);
-	if (!row) error(401, 'Nicht angemeldet');
+	const language = await languageOf(locals.user.id);
+	const empty = { q, type, configured: false, results: [] as ListedHit[], error: null };
 
-	if (!tmdbConfigured()) {
-		return { q, type, configured: false, results: [] as SearchHit[], error: null };
-	}
-	if (!q) return { q, type, configured: true, results: [] as SearchHit[], error: null };
+	if (!tmdbConfigured()) return empty;
+	if (!q) return { ...empty, configured: true };
 
-	const found = await searchTmdb(q, type, tmdbLanguage(row.metadataLanguage));
+	const found = await searchTmdb(q, type, tmdbLanguage(language));
 	if ('error' in found) {
-		if (found.error === 'missing-key') {
-			return { q, type, configured: false, results: [] as SearchHit[], error: null };
-		}
-		return { q, type, configured: true, results: [] as SearchHit[], error: found.error };
+		if (found.error === 'missing-key') return empty;
+		return { q, type, configured: true, results: [] as ListedHit[], error: found.error };
 	}
-	return { q, type, configured: true, results: found.results, error: null };
+
+	const statuses = await watchStatusesFor(locals.user.id, found.results);
+	const results = found.results.map((result) => ({
+		...result,
+		watchStatus: statuses.get(`${result.mediaType}-${result.id}`) ?? null
+	}));
+	return { q, type, configured: true, results, error: null };
+};
+
+export const actions: Actions = {
+	add: async ({ locals, request }) => {
+		if (!locals.user) redirect(303, '/login');
+		const language = await languageOf(locals.user.id);
+		const form = await request.formData();
+		const mediaType = String(form.get('mediaType') ?? '');
+		const tmdbId = positiveId(form.get('tmdbId'));
+		if (!isMediaType(mediaType) || !tmdbId) return fail(400, { message: 'Der Titel ist ungültig.' });
+
+		const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
+		if (!remote.ok) {
+			if (remote.reason === 'not-found') return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
+			if (remote.reason === 'missing-key') return fail(400, { message: 'Die Filmdaten sind noch nicht eingerichtet.' });
+			return fail(503, { message: 'Die Filmdaten sind gerade nicht erreichbar.' });
+		}
+
+		await saveWatchStatus(locals.user.id, remote.title, language, 'wanted');
+		return { added: true };
+	}
 };

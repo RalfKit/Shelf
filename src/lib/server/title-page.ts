@@ -1,0 +1,124 @@
+import { isWatchStatus, kindFor, positiveId, type MediaType, type TitleInfo } from '#lib/media.js';
+import { error, fail, redirect } from '@sveltejs/kit';
+import {
+	clearRating,
+	clearWatchStatus,
+	metadataLanguageFor,
+	saveRating,
+	saveWatchStatus,
+	titleFromRow,
+	titleState,
+	findTitle
+} from './catalog.js';
+import { getTitle, tmdbLanguage } from './tmdb.js';
+
+type PageEvent = {
+	locals: App.Locals;
+	params: { id?: string };
+	request: Request;
+};
+
+function requireUser(locals: App.Locals) {
+	if (!locals.user) redirect(303, '/login');
+	return locals.user;
+}
+
+function idFrom(params: { id?: string }) {
+	const id = positiveId(params.id);
+	if (!id) error(404, 'Titel nicht gefunden.');
+	return id;
+}
+
+async function languageFor(userId: string) {
+	const language = await metadataLanguageFor(userId);
+	if (!language) error(401, 'Nicht angemeldet');
+	return language;
+}
+
+async function resolveTitle(mediaType: MediaType, tmdbId: number, language: 'de' | 'en') {
+	const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
+	if (remote.ok) return { ok: true as const, title: remote.title };
+	const stored = await findTitle(kindFor(mediaType), tmdbId);
+	if (stored) return { ok: true as const, title: titleFromRow(stored) };
+	return { ok: false as const, reason: remote.reason };
+}
+
+export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType: MediaType) {
+	const current = requireUser(event.locals);
+	const tmdbId = idFrom(event.params);
+	const language = await languageFor(current.id);
+	const resolved = await resolveTitle(mediaType, tmdbId, language);
+	const empty = { watchStatus: null, rating: null, title: null as TitleInfo | null };
+
+	if (!resolved.ok) {
+		if (resolved.reason === 'missing-key') return { configured: false, unavailable: null, ...empty };
+		if (resolved.reason === 'not-found') error(404, 'Titel nicht gefunden.');
+		return {
+			configured: true,
+			unavailable: 'Die Filmdaten sind gerade nicht erreichbar.',
+			...empty
+		};
+	}
+
+	const state = await titleState(current.id, kindFor(mediaType), tmdbId);
+	return { configured: true, unavailable: null, title: resolved.title, ...state };
+}
+
+async function storedTitle(mediaType: MediaType, tmdbId: number, language: 'de' | 'en') {
+	const resolved = await resolveTitle(mediaType, tmdbId, language);
+	if (!resolved.ok) {
+		if (resolved.reason === 'not-found') return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
+		if (resolved.reason === 'missing-key') {
+			return fail(400, { message: 'Die Filmdaten sind noch nicht eingerichtet.' });
+		}
+		return fail(503, { message: 'Die Filmdaten sind gerade nicht erreichbar.' });
+	}
+	return resolved.title;
+}
+
+export function titleActions(mediaType: MediaType) {
+	return {
+		status: async ({ locals, params, request }: PageEvent) => {
+			const current = requireUser(locals);
+			const tmdbId = idFrom(params);
+			const language = await languageFor(current.id);
+			const form = await request.formData();
+			const status = String(form.get('status') ?? '');
+			const kind = kindFor(mediaType);
+
+			if (status === '') {
+				await clearWatchStatus(current.id, kind, tmdbId);
+				return { ok: true, message: 'Von der Watchlist entfernt.' };
+			}
+			if (!isWatchStatus(status)) return fail(400, { message: 'Der Status ist ungültig.' });
+
+			const title = await storedTitle(mediaType, tmdbId, language);
+			if (!('mediaType' in title)) return title;
+			await saveWatchStatus(current.id, title, language, status);
+			return { ok: true, message: 'Watchlist aktualisiert.' };
+		},
+		rating: async ({ locals, params, request }: PageEvent) => {
+			const current = requireUser(locals);
+			const tmdbId = idFrom(params);
+			const language = await languageFor(current.id);
+			const form = await request.formData();
+			const raw = String(form.get('score') ?? '');
+			const kind = kindFor(mediaType);
+
+			if (raw === '') {
+				await clearRating(current.id, kind, tmdbId);
+				return { ok: true, message: 'Bewertung entfernt.' };
+			}
+
+			const score = Number(raw);
+			if (!Number.isInteger(score) || score < 1 || score > 10) {
+				return fail(400, { message: 'Die Bewertung ist ungültig.' });
+			}
+
+			const title = await storedTitle(mediaType, tmdbId, language);
+			if (!('mediaType' in title)) return title;
+			await saveRating(current.id, title, language, score);
+			return { ok: true, message: 'Bewertung gespeichert.' };
+		}
+	};
+}

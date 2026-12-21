@@ -1,0 +1,84 @@
+export const watchStatuses = ['wanted', 'watching', 'watched', 'paused', 'dropped'] as const;
+export type WatchStatus = (typeof watchStatuses)[number];
+export type MediaType = 'movie' | 'tv';
+export type TitleKind = 'movie' | 'series';
+
+export const watchStatusLabels: Record<WatchStatus, string> = {
+	wanted: 'Möchte ich sehen',
+	watching: 'Wird geschaut',
+	watched: 'Gesehen',
+	paused: 'Pausiert',
+	dropped: 'Abgebrochen'
+};
+
+export const ratingScores = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+export type SeasonInfo = {
+	seasonNumber: number;
+	name: string | null;
+	episodeCount: number;
+	year: string | null;
+	posterPath: string | null;
+};
+
+export type TitleInfo = {
+	mediaType: MediaType;
+	tmdbId: number;
+	title: string;
+	originalTitle: string | null;
+	overview: string | null;
+	releaseDate: string | null;
+	year: string | null;
+	runtimeMinutes: number | null;
+	posterPath: string | null;
+	backdropPath: string | null;
+	genres: string[];
+	seasonCount: number | null;
+	episodeCount: number | null;
+	seasons: SeasonInfo[];
+};
+
+export function isWatchStatus(value: string): value is WatchStatus {
+	return (watchStatuses as readonly string[]).includes(value);
+}
+
+export function isMediaType(value: string): value is MediaType {
+	return value === 'movie' || value === 'tv';
+}
+
+/** TMDB uses `tv`. The `titles.kind` column stores the same shows as `series`. */
+export function kindFor(mediaType: MediaType): TitleKind {
+	return mediaType === 'tv' ? 'series' : 'movie';
+}
+
+export function mediaTypeFor(kind: TitleKind): MediaType {
+	return kind === 'series' ? 'tv' : 'movie';
+}
+
+export function titleHref(mediaType: MediaType, tmdbId: number) {
+	return `/${mediaType}/${tmdbId}`;
+}
+
+export function mediaLabel(mediaType: MediaType) {
+	return mediaType === 'movie' ? 'Film' : 'Serie';
+}
+
+export function yearFrom(date: string | null | undefined) {
+	if (!date || date.length < 4) return null;
+	const year = date.slice(0, 4);
+	return /^\d{4}$/.test(year) ? year : null;
+}
+
+export function positiveId(value: unknown) {
+	const text = String(value ?? '');
+	if (!/^[1-9]\d{0,9}$/.test(text)) return null;
+	const id = Number(text);
+	return Number.isSafeInteger(id) ? id : null;
+}
+
+const imageBase = 'https://image.tmdb.org/t/p';
+
+export function tmdbImage(path: string | null | undefined, size: 'w92' | 'w154' | 'w342' | 'w780') {
+	if (!path) return null;
+	return `${imageBase}/${size}${path}`;
+}

@@ -1,0 +1,213 @@
+import {
+	isWatchStatus,
+	kindFor,
+	mediaTypeFor,
+	yearFrom,
+	type MediaType,
+	type TitleInfo,
+	type TitleKind,
+	type WatchStatus
+} from '#lib/media.js';
+import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { db } from './db/index.js';
+import { ratings, titles, user, watchlist } from './db/schema.js';
+
+export type MetadataLanguage = 'de' | 'en';
+
+function stamp() {
+	return new Date().toISOString();
+}
+
+function asGenres(value: unknown) {
+	if (!Array.isArray(value)) return [];
+	return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+}
+
+export async function metadataLanguageFor(userId: string): Promise<MetadataLanguage | null> {
+	const [row] = await db
+		.select({ metadataLanguage: user.metadataLanguage })
+		.from(user)
+		.where(eq(user.id, userId))
+		.limit(1);
+	if (!row) return null;
+	return row.metadataLanguage === 'en' ? 'en' : 'de';
+}
+
+export async function findTitle(kind: TitleKind, tmdbId: number) {
+	const [row] = await db
+		.select()
+		.from(titles)
+		.where(and(eq(titles.kind, kind), eq(titles.tmdbId, tmdbId)))
+		.limit(1);
+	return row ?? null;
+}
+
+export function titleFromRow(row: typeof titles.$inferSelect): TitleInfo {
+	const mediaType = mediaTypeFor(row.kind);
+	return {
+		mediaType,
+		tmdbId: row.tmdbId,
+		title: row.title,
+		originalTitle: row.originalTitle,
+		overview: row.overview,
+		releaseDate: row.releaseDate,
+		year: yearFrom(row.releaseDate),
+		runtimeMinutes: row.runtimeMinutes,
+		posterPath: row.posterPath,
+		backdropPath: row.backdropPath,
+		genres: asGenres(row.genres),
+		seasonCount: null,
+		episodeCount: null,
+		seasons: []
+	};
+}
+
+async function upsertTitle(title: TitleInfo, language: MetadataLanguage) {
+	const values = {
+		kind: kindFor(title.mediaType),
+		tmdbId: title.tmdbId,
+		title: title.title,
+		originalTitle: title.originalTitle,
+		overview: title.overview,
+		releaseDate: title.releaseDate,
+		runtimeMinutes: title.runtimeMinutes,
+		posterPath: title.posterPath,
+		backdropPath: title.backdropPath,
+		genres: title.genres,
+		metadataLanguage: language,
+		updatedAt: stamp()
+	};
+	await db
+		.insert(titles)
+		.values(values)
+		.onConflictDoUpdate({
+			target: [titles.kind, titles.tmdbId],
+			set: {
+				title: values.title,
+				originalTitle: values.originalTitle,
+				overview: values.overview,
+				releaseDate: values.releaseDate,
+				runtimeMinutes: values.runtimeMinutes,
+				posterPath: values.posterPath,
+				backdropPath: values.backdropPath,
+				genres: values.genres,
+				metadataLanguage: values.metadataLanguage,
+				updatedAt: values.updatedAt
+			}
+		});
+
+	const stored = await findTitle(values.kind, values.tmdbId);
+	if (!stored) throw new Error('Titel konnte nicht gespeichert werden.');
+	return stored.id;
+}
+
+export async function titleState(userId: string, kind: TitleKind, tmdbId: number) {
+	const [row] = await db
+		.select({ status: watchlist.status, score: ratings.score })
+		.from(titles)
+		.leftJoin(watchlist, and(eq(watchlist.titleId, titles.id), eq(watchlist.userId, userId)))
+		.leftJoin(ratings, and(eq(ratings.titleId, titles.id), eq(ratings.userId, userId)))
+		.where(and(eq(titles.kind, kind), eq(titles.tmdbId, tmdbId)))
+		.limit(1);
+
+	return {
+		watchStatus: row?.status && isWatchStatus(row.status) ? row.status : null,
+		rating: row?.score ?? null
+	};
+}
+
+export async function saveWatchStatus(
+	userId: string,
+	title: TitleInfo,
+	language: MetadataLanguage,
+	status: WatchStatus
+) {
+	const titleId = await upsertTitle(title, language);
+	const updatedAt = stamp();
+	await db
+		.insert(watchlist)
+		.values({ userId, titleId, status, updatedAt })
+		.onConflictDoUpdate({
+			target: [watchlist.userId, watchlist.titleId],
+			set: { status, updatedAt }
+		});
+}
+
+export async function clearWatchStatus(userId: string, kind: TitleKind, tmdbId: number) {
+	const stored = await findTitle(kind, tmdbId);
+	if (!stored) return;
+	await db.delete(watchlist).where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, stored.id)));
+}
+
+export async function saveRating(userId: string, title: TitleInfo, language: MetadataLanguage, score: number) {
+	const titleId = await upsertTitle(title, language);
+	const updatedAt = stamp();
+	await db
+		.insert(ratings)
+		.values({ userId, titleId, score, updatedAt })
+		.onConflictDoUpdate({
+			target: [ratings.userId, ratings.titleId],
+			set: { score, updatedAt }
+		});
+}
+
+export async function clearRating(userId: string, kind: TitleKind, tmdbId: number) {
+	const stored = await findTitle(kind, tmdbId);
+	if (!stored) return;
+	await db.delete(ratings).where(and(eq(ratings.userId, userId), eq(ratings.titleId, stored.id)));
+}
+
+export async function watchStatusesFor(userId: string, hits: { mediaType: MediaType; id: number }[]) {
+	const movieIds = hits.filter((hit) => hit.mediaType === 'movie').map((hit) => hit.id);
+	const seriesIds = hits.filter((hit) => hit.mediaType === 'tv').map((hit) => hit.id);
+	const filters = [];
+	if (movieIds.length > 0) filters.push(and(eq(titles.kind, 'movie'), inArray(titles.tmdbId, movieIds)));
+	if (seriesIds.length > 0) filters.push(and(eq(titles.kind, 'series'), inArray(titles.tmdbId, seriesIds)));
+
+	const statuses = new Map<string, WatchStatus>();
+	if (filters.length === 0) return statuses;
+
+	const kindFilter = filters.length === 1 ? filters[0] : or(...filters);
+	const rows = await db
+		.select({ kind: titles.kind, tmdbId: titles.tmdbId, status: watchlist.status })
+		.from(watchlist)
+		.innerJoin(titles, eq(titles.id, watchlist.titleId))
+		.where(and(eq(watchlist.userId, userId), kindFilter));
+
+	for (const row of rows) {
+		if (!isWatchStatus(row.status)) continue;
+		statuses.set(`${mediaTypeFor(row.kind)}-${row.tmdbId}`, row.status);
+	}
+	return statuses;
+}
+
+export async function listWatchlist(userId: string) {
+	return db
+		.select({
+			titleId: titles.id,
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			title: titles.title,
+			releaseDate: titles.releaseDate,
+			posterPath: titles.posterPath,
+			status: watchlist.status,
+			updatedAt: watchlist.updatedAt
+		})
+		.from(watchlist)
+		.innerJoin(titles, eq(titles.id, watchlist.titleId))
+		.where(eq(watchlist.userId, userId))
+		.orderBy(desc(watchlist.updatedAt));
+}
+
+export async function updateWatchItem(userId: string, titleId: number, status: WatchStatus) {
+	const updated = await db
+		.update(watchlist)
+		.set({ status, updatedAt: stamp() })
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
+		.returning({ titleId: watchlist.titleId });
+	return updated.length > 0;
+}
+
+export async function removeWatchItem(userId: string, titleId: number) {
+	await db.delete(watchlist).where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
+}

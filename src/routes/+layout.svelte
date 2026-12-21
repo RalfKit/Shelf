@@ -19,6 +19,10 @@
 		const type = page.url.searchParams.get('type');
 		return type === 'movie' || type === 'tv' ? type : '';
 	});
+
+	function current(href: string) {
+		return pathname === href;
+	}
 </script>
 
 <svelte:head>
@@ -27,9 +31,9 @@
 
 <div class="flex min-h-screen flex-col bg-base-200">
 	{#if data.user}
-		<header class="sticky top-0 z-10 border-b border-base-300 bg-base-100">
-			<div class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2 sm:px-4">
-				<a class="btn btn-ghost order-1 gap-2 px-2 text-lg font-semibold" href="/">
+		<header class="sticky top-0 z-20 border-b border-base-300 bg-base-100">
+			<div class="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 sm:px-4">
+				<a class="btn btn-ghost btn-sm shrink-0 gap-2 px-1.5 md:px-2" href="/" aria-label="Shelf">
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						viewBox="0 0 24 24"
@@ -46,32 +50,24 @@
 						<path d="M11 7v10" />
 						<path d="m15 7 2 10" />
 					</svg>
-					Shelf
+					<span class="hidden text-lg font-semibold md:inline">Shelf</span>
 				</a>
-				<nav
-					class="order-3 flex w-full gap-1 overflow-x-auto overflow-y-hidden py-1.5 md:order-2 md:w-auto"
-					aria-label="Hauptnavigation"
-				>
+				<nav class="hidden items-center gap-1 md:flex" aria-label="Hauptnavigation">
 					{#each links as link (link.href)}
 						<a
-							class={['btn btn-sm shrink-0', pathname === link.href ? 'btn-active' : 'btn-ghost']}
+							class={['btn btn-sm shrink-0', current(link.href) ? 'btn-active' : 'btn-ghost']}
 							href={link.href}
-							aria-current={pathname === link.href ? 'page' : undefined}
+							aria-current={current(link.href) ? 'page' : undefined}
 						>
 							{link.label}
 						</a>
 					{/each}
 				</nav>
-				<form
-					class="order-2 flex min-w-0 basis-full md:order-3 md:flex-1 md:basis-64"
-					method="GET"
-					action="/search"
-					role="search"
-				>
+				<form class="min-w-0 flex-1" method="GET" action="/search" role="search">
 					{#if searchType}
 						<input type="hidden" name="type" value={searchType} />
 					{/if}
-					<label class="min-w-0 flex-1">
+					<label class="block min-w-0">
 						<span class="sr-only">Suche</span>
 						<input
 							class="input input-sm w-full"
@@ -82,11 +78,7 @@
 						/>
 					</label>
 				</form>
-				<a
-					class="btn btn-ghost btn-square order-1 ml-auto md:order-4 md:ml-0"
-					href="/settings"
-					aria-label="Einstellungen"
-				>
+				<a class="btn btn-ghost btn-sm btn-square shrink-0" href="/settings" aria-label="Einstellungen">
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						viewBox="0 0 24 24"
@@ -105,5 +97,89 @@
 			</div>
 		</header>
 	{/if}
-	<div class="flex-1">{@render children()}</div>
+	<div class={['flex-1', data.user ? 'pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0' : '']}>
+		{@render children()}
+	</div>
+	{#if data.user}
+		<div class="md:hidden">
+			<nav class="dock z-30" aria-label="Navigation">
+				<a href="/" aria-current={current('/') ? 'page' : undefined} class={current('/') ? 'dock-active' : ''}>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						viewBox="0 0 24 24"
+						class="size-5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z" />
+					</svg>
+					<span class="dock-label">Startseite</span>
+				</a>
+				<a
+					href="/watchlist"
+					aria-current={current('/watchlist') ? 'page' : undefined}
+					class={current('/watchlist') ? 'dock-active' : ''}
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						viewBox="0 0 24 24"
+						class="size-5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3-6 3V5a1 1 0 0 1 1-1z" />
+					</svg>
+					<span class="dock-label">Watchlist</span>
+				</a>
+				<a
+					href="/history"
+					aria-current={current('/history') ? 'page' : undefined}
+					class={current('/history') ? 'dock-active' : ''}
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						viewBox="0 0 24 24"
+						class="size-5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<circle cx="12" cy="12" r="8" />
+						<path d="M12 8v5l3 2" />
+					</svg>
+					<span class="dock-label">Verlauf</span>
+				</a>
+				<a
+					href="/stats"
+					aria-current={current('/stats') ? 'page' : undefined}
+					class={current('/stats') ? 'dock-active' : ''}
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						viewBox="0 0 24 24"
+						class="size-5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
+						<path d="M5 19V10M12 19V5M19 19v-7" />
+					</svg>
+					<span class="dock-label">Statistiken</span>
+				</a>
+			</nav>
+		</div>
+	{/if}
 </div>
