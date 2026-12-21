@@ -25,7 +25,7 @@
 		<p class="mt-1 text-sm opacity-70">Titel, die du sehen möchtest oder gerade schaust.</p>
 	</div>
 
-	<nav class="flex gap-1 overflow-x-auto" aria-label="Status">
+	<nav class="flex gap-1 overflow-x-auto overflow-y-hidden py-1.5" aria-label="Status">
 		{#each tabs as tab (tab.status)}
 			<a
 				class={['btn btn-sm shrink-0', active === tab.status ? 'btn-active' : 'btn-ghost']}

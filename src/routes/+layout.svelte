@@ -49,7 +49,7 @@
 					Shelf
 				</a>
 				<nav
-					class="order-3 flex w-full gap-1 overflow-x-auto md:order-2 md:w-auto"
+					class="order-3 flex w-full gap-1 overflow-x-auto overflow-y-hidden py-1.5 md:order-2 md:w-auto"
 					aria-label="Hauptnavigation"
 				>
 					{#each links as link (link.href)}
