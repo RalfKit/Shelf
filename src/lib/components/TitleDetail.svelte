@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import {
 		mediaLabel,
@@ -8,8 +8,8 @@
 		tmdbImage,
 		watchStatusLabels,
 		watchStatuses,
+		type RelatedTitle,
 		type TitleInfo,
-		type TitleVideo,
 		type WatchStatus
 	} from '#lib/media.js';
 
@@ -17,6 +17,7 @@
 		title,
 		watchStatus,
 		rating,
+		listed = {},
 		message,
 		messageOk = false,
 		configured,
@@ -25,6 +26,7 @@
 		title: TitleInfo | null;
 		watchStatus: WatchStatus | null;
 		rating: number | null;
+		listed?: Record<string, WatchStatus>;
 		message?: string | null;
 		messageOk?: boolean;
 		configured: boolean;
@@ -38,9 +40,8 @@
 	);
 	let preview = $state<number | null>(null);
 	let shownRating = $derived(preview ?? rating);
-	let dialog = $state<HTMLDialogElement | null>(null);
-	let activeVideo = $state<TitleVideo | null>(null);
 	let brokenPortraits = $state<Record<number, true>>({});
+	let pending = $state<Record<string, boolean>>({});
 
 	function leaveRating(event: PointerEvent & { currentTarget: HTMLInputElement }) {
 		const next = event.relatedTarget;
@@ -88,15 +89,97 @@
 		return 'Video';
 	}
 
-	function openVideo(video: TitleVideo) {
-		activeVideo = video;
-		dialog?.showModal();
+	function relatedKey(item: RelatedTitle) {
+		return `${item.mediaType}-${item.tmdbId}`;
+	}
+
+	function isListed(item: RelatedTitle) {
+		if (title && item.mediaType === title.mediaType && item.tmdbId === title.tmdbId) {
+			return watchStatus !== null;
+		}
+		return Boolean(listed[relatedKey(item)]);
+	}
+
+	function toggle(id: string): SubmitFunction {
+		return () => {
+			pending[id] = true;
+			return async ({ update }) => {
+				try {
+					await update({ reset: false });
+				} finally {
+					pending[id] = false;
+				}
+			};
+		};
 	}
 </script>
 
 <svelte:head>
 	<title>{title ? `${title.title} · Shelf` : 'Titel · Shelf'}</title>
 </svelte:head>
+
+{#snippet watchToggle(item: RelatedTitle, id: string)}
+	{#if isListed(item)}
+		<form method="POST" action="?/remove" use:enhance={toggle(id)}>
+			<input type="hidden" name="mediaType" value={item.mediaType} />
+			<input type="hidden" name="tmdbId" value={item.tmdbId} />
+			<button
+				class="btn btn-circle btn-success size-10 shadow-md sm:size-11"
+				type="submit"
+				aria-label={`${item.title} von der Watchlist entfernen`}
+				disabled={pending[id]}
+				aria-busy={pending[id] || undefined}
+			>
+				{#if pending[id]}
+					<span class="loading loading-spinner loading-sm"></span>
+				{:else}
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						viewBox="0 0 24 24"
+						class="size-5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.4"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M5 12.5 9.5 17 19 7" />
+					</svg>
+				{/if}
+			</button>
+		</form>
+	{:else}
+		<form method="POST" action="?/add" use:enhance={toggle(id)}>
+			<input type="hidden" name="mediaType" value={item.mediaType} />
+			<input type="hidden" name="tmdbId" value={item.tmdbId} />
+			<button
+				class="btn btn-circle btn-primary size-10 shadow-md sm:size-11 md:opacity-80 md:transition md:group-hover:opacity-100 md:focus-visible:opacity-100"
+				type="submit"
+				aria-label={`${item.title} zur Watchlist`}
+				disabled={pending[id]}
+				aria-busy={pending[id] || undefined}
+			>
+				{#if pending[id]}
+					<span class="loading loading-spinner loading-sm"></span>
+				{:else}
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						viewBox="0 0 24 24"
+						class="size-5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.4"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
+						<path d="M12 5v14M5 12h14" />
+					</svg>
+				{/if}
+			</button>
+		</form>
+	{/if}
+{/snippet}
 
 <main>
 	{#if backdropUrl}
@@ -133,6 +216,29 @@
 					<div class="mt-2 flex flex-wrap items-center gap-2">
 						<h1 class="text-2xl font-semibold sm:text-3xl">{title.title}</h1>
 						<span class="badge badge-outline">{mediaLabel(title.mediaType)}</span>
+						<a
+							class="btn btn-outline btn-sm gap-1"
+							href={`https://www.themoviedb.org/${title.mediaType}/${title.tmdbId}`}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							Auf TMDB ansehen
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								viewBox="0 0 24 24"
+								class="size-4"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M14 5h5v5" />
+								<path d="M10 14 19 5" />
+								<path d="M19 13v6H5V5h6" />
+							</svg>
+						</a>
 					</div>
 					{#if showOriginal}
 						<p class="mt-1 text-sm opacity-70">{title.originalTitle}</p>
@@ -249,7 +355,7 @@
 
 			{#if title.seasons.length > 0}
 				<section class="grid gap-3">
-					<h2 class="text-xl font-semibold">Staffeln</h2>
+					<div class="divider divider-start text-lg font-semibold"><h2>Staffeln</h2></div>
 					<ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 						{#each title.seasons as season (season.seasonNumber)}
 							{@const seasonPoster = tmdbImage(season.posterPath, 'w154')}
@@ -273,7 +379,7 @@
 
 			{#if title.cast.length > 0}
 				<section class="grid gap-3">
-					<h2 class="text-xl font-semibold">Darsteller</h2>
+					<div class="divider divider-start text-lg font-semibold"><h2>Darsteller</h2></div>
 					<ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
 						{#each title.cast as person (person.id)}
 							{@const portrait = tmdbImage(person.profilePath, 'w185')}
@@ -305,11 +411,16 @@
 
 			{#if title.videos.length > 0}
 				<section class="grid gap-3">
-					<h2 class="text-xl font-semibold">Trailer & Videos</h2>
+					<div class="divider divider-start text-lg font-semibold"><h2>Trailer & Videos</h2></div>
 					<ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
 						{#each title.videos as video (video.key)}
 							<li class="w-56 shrink-0 sm:w-64">
-								<button class="w-full text-left" type="button" onclick={() => openVideo(video)}>
+								<a
+									class="block"
+									href={`https://www.youtube.com/watch?v=${video.key}`}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
 									<div class="relative aspect-video overflow-hidden rounded-box bg-base-300">
 										<img
 											class="h-full w-full object-cover"
@@ -318,15 +429,16 @@
 											loading="lazy"
 										/>
 										<span class="absolute inset-0 grid place-items-center bg-black/25">
-											<span
-											class="grid size-10 place-items-center rounded-full bg-black/70 text-lg text-white"
-											aria-hidden="true">▶</span
-										>
+											<span class="grid size-10 place-items-center rounded-full bg-black/70 text-white" aria-hidden="true">
+												<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="size-5" fill="currentColor">
+													<path d="M8 6.5v11l9-5.5z" />
+												</svg>
+											</span>
 										</span>
 									</div>
 									<p class="mt-2 line-clamp-2 text-sm font-medium leading-tight">{video.name}</p>
 									<span class="badge badge-outline badge-sm mt-1">{videoLabel(video.type)}</span>
-								</button>
+								</a>
 							</li>
 						{/each}
 					</ul>
@@ -335,9 +447,12 @@
 
 			{#if title.collection && title.collection.parts.length > 0}
 				<section class="grid gap-3">
-					<h2 class="text-xl font-semibold">Teil der Sammlung: {title.collection.name}</h2>
+					<div class="divider divider-start text-lg font-semibold">
+						<h2>Teil der Sammlung: {title.collection.name}</h2>
+					</div>
 					<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
 						{#each title.collection.parts as part (part.tmdbId)}
+							{@const partId = relatedKey(part)}
 							<PosterCard
 								href={titleHref(part.mediaType, part.tmdbId)}
 								title={part.title}
@@ -345,7 +460,11 @@
 								mediaType={part.mediaType}
 								posterUrl={tmdbImage(part.posterPath, 'w342')}
 								current={part.tmdbId === title.tmdbId}
-							/>
+							>
+								{#snippet action()}
+									{@render watchToggle(part, partId)}
+								{/snippet}
+							</PosterCard>
 						{/each}
 					</ul>
 				</section>
@@ -353,58 +472,28 @@
 
 			{#if title.similar.length > 0}
 				<section class="grid gap-3">
-					<h2 class="text-xl font-semibold">
-						{title.mediaType === 'movie' ? 'Ähnliche Filme' : 'Ähnliche Serien'}
-					</h2>
+					<div class="divider divider-start text-lg font-semibold">
+						<h2>{title.mediaType === 'movie' ? 'Ähnliche Filme' : 'Ähnliche Serien'}</h2>
+					</div>
 					<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
 						{#each title.similar as item (item.tmdbId)}
+							{@const itemId = relatedKey(item)}
 							<PosterCard
 								href={titleHref(item.mediaType, item.tmdbId)}
 								title={item.title}
 								year={item.year}
 								mediaType={item.mediaType}
 								posterUrl={tmdbImage(item.posterPath, 'w342')}
-							/>
+							>
+								{#snippet action()}
+									{@render watchToggle(item, itemId)}
+								{/snippet}
+							</PosterCard>
 						{/each}
 					</ul>
 				</section>
 			{/if}
 
-			<dialog
-				class="modal"
-				bind:this={dialog}
-				onclose={() => (activeVideo = null)}
-				aria-labelledby="video-title"
-			>
-				<div class="modal-box max-w-3xl">
-					{#if activeVideo}
-						<h3 class="text-lg font-semibold" id="video-title">{activeVideo.name}</h3>
-						<div class="mt-3 aspect-video overflow-hidden rounded-box bg-black">
-							<iframe
-								class="h-full w-full"
-								src={`https://www.youtube-nocookie.com/embed/${activeVideo.key}?autoplay=1`}
-								title={activeVideo.name}
-								allow="autoplay; encrypted-media; picture-in-picture"
-								allowfullscreen
-							></iframe>
-						</div>
-						<div class="modal-action">
-							<a
-								class="btn btn-ghost"
-								href={`https://www.youtube.com/watch?v=${activeVideo.key}`}
-								target="_blank"
-								rel="noreferrer"
-							>
-								Auf YouTube öffnen
-							</a>
-							<button class="btn" type="button" onclick={() => dialog?.close()}>Schließen</button>
-						</div>
-					{/if}
-				</div>
-				<form method="dialog" class="modal-backdrop">
-					<button type="submit">Schließen</button>
-				</form>
-			</dialog>
 		{/if}
 	</div>
 </main>

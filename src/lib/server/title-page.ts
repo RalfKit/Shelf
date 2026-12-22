@@ -1,4 +1,12 @@
-import { isWatchStatus, kindFor, positiveId, type MediaType, type TitleInfo } from '#lib/media.js';
+import {
+	isMediaType,
+	isWatchStatus,
+	kindFor,
+	positiveId,
+	type MediaType,
+	type TitleInfo,
+	type WatchStatus
+} from '#lib/media.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	clearRating,
@@ -8,7 +16,8 @@ import {
 	saveWatchStatus,
 	titleFromRow,
 	titleState,
-	findTitle
+	findTitle,
+	watchStatusesFor
 } from './catalog.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 
@@ -48,7 +57,12 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 	const tmdbId = idFrom(event.params);
 	const language = await languageFor(current.id);
 	const resolved = await resolveTitle(mediaType, tmdbId, language);
-	const empty = { watchStatus: null, rating: null, title: null as TitleInfo | null };
+	const empty = {
+		watchStatus: null,
+		rating: null,
+		title: null as TitleInfo | null,
+		listed: {} as Record<string, WatchStatus>
+	};
 
 	if (!resolved.ok) {
 		if (resolved.reason === 'missing-key') return { configured: false, unavailable: null, ...empty };
@@ -61,7 +75,21 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 	}
 
 	const state = await titleState(current.id, kindFor(mediaType), tmdbId);
-	return { configured: true, unavailable: null, title: resolved.title, ...state };
+	const hits = [
+		...(resolved.title.collection?.parts ?? []).map((part) => ({
+			mediaType: part.mediaType,
+			id: part.tmdbId
+		})),
+		...resolved.title.similar.map((item) => ({ mediaType: item.mediaType, id: item.tmdbId }))
+	];
+	const statuses = await watchStatusesFor(current.id, hits);
+	return {
+		configured: true,
+		unavailable: null,
+		title: resolved.title,
+		listed: Object.fromEntries(statuses),
+		...state
+	};
 }
 
 async function storedTitle(mediaType: MediaType, tmdbId: number, language: 'de' | 'en') {
@@ -119,6 +147,35 @@ export function titleActions(mediaType: MediaType) {
 			if (!('mediaType' in title)) return title;
 			await saveRating(current.id, title, language, score);
 			return { ok: true, message: 'Bewertung gespeichert.' };
+		},
+		add: async ({ locals, request }: PageEvent) => {
+			const current = requireUser(locals);
+			const language = await languageFor(current.id);
+			const form = await request.formData();
+			const relatedType = String(form.get('mediaType') ?? '');
+			const relatedId = positiveId(form.get('tmdbId'));
+			if (!isMediaType(relatedType) || !relatedId) return fail(400, { message: 'Der Titel ist ungültig.' });
+
+			const remote = await getTitle(relatedType, relatedId, tmdbLanguage(language));
+			if (!remote.ok) {
+				if (remote.reason === 'not-found') return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
+				if (remote.reason === 'missing-key') {
+					return fail(400, { message: 'Die Filmdaten sind noch nicht eingerichtet.' });
+				}
+				return fail(503, { message: 'Die Filmdaten sind gerade nicht erreichbar.' });
+			}
+
+			await saveWatchStatus(current.id, remote.title, language, 'wanted');
+			return { ok: true };
+		},
+		remove: async ({ locals, request }: PageEvent) => {
+			const current = requireUser(locals);
+			const form = await request.formData();
+			const relatedType = String(form.get('mediaType') ?? '');
+			const relatedId = positiveId(form.get('tmdbId'));
+			if (!isMediaType(relatedType) || !relatedId) return fail(400, { message: 'Der Titel ist ungültig.' });
+			await clearWatchStatus(current.id, kindFor(relatedType), relatedId);
+			return { ok: true };
 		}
 	};
 }

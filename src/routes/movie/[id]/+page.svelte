@@ -9,6 +9,7 @@
 	title={data.title}
 	watchStatus={data.watchStatus}
 	rating={data.rating}
+	listed={data.listed}
 	configured={data.configured}
 	unavailable={data.unavailable}
 	message={form?.message}
