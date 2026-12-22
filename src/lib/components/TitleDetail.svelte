@@ -405,12 +405,19 @@
                     <path d="M19 13v6H5V5h6" />
                   </svg>
                 </a>
-                <span class="text-sm opacity-70">
-                  {sonarrState.monitored ? "Überwacht" : "Nicht überwacht"}
-                  {#if sonarrState.episodeCount !== null}
-                    · {sonarrState.episodeFileCount ?? 0} von {sonarrState.episodeCount} Episoden vorhanden
-                  {/if}
-                </span>
+                {#if sonarrState.episodeCount !== null}
+                  <span
+                    class="tooltip text-sm opacity-70"
+                    data-tip={`${sonarrState.episodeFileCount ?? 0} von ${sonarrState.episodeCount} Episoden in Sonarr vorhanden`}
+                  >
+                    {sonarrState.monitored ? "Überwacht" : "Nicht überwacht"}
+                    · {sonarrState.episodeFileCount ?? 0}/{sonarrState.episodeCount}
+                  </span>
+                {:else}
+                  <span class="text-sm opacity-70">
+                    {sonarrState.monitored ? "Überwacht" : "Nicht überwacht"}
+                  </span>
+                {/if}
               {:else if sonarrState?.canAdd}
                 <button
                   class="btn btn-outline btn-sm"
