@@ -8,6 +8,7 @@ import {
 	ensureJellyfinSchema,
 	ensureRadarrSchema,
 	ensureSonarrSchema,
+	ensureTraktSchema,
 	ensureStatusSchema,
 	ensureThemeColumn,
 	ensureWatchHistoryTable
@@ -106,6 +107,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
 	ensureRadarrSchema();
+	ensureTraktSchema();
 	startJellyfinScheduler();
 	startSonarrScheduler();
 	startRadarrScheduler();

@@ -3,6 +3,8 @@ import { auth } from '#lib/server/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
 import { isInputError, readPassword } from '#lib/server/users.js';
+import { disconnectTraktUser, traktSettingsView } from '#lib/server/trakt-config.js';
+import { traktImportProgress } from '#lib/server/trakt-import.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth';
@@ -30,7 +32,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		theme: themePreference(row.theme),
 		pauseAfterDays: row.pauseAfterDays ?? 14,
 		hideTrackedRecommendations: row.hideTrackedRecommendations ?? true,
-		isAdmin: locals.user.role === 'admin'
+		isAdmin: locals.user.role === 'admin',
+		trakt: await traktSettingsView(locals.user.id),
+		traktImport: traktImportProgress(locals.user.id)
 	};
 };
 
@@ -101,5 +105,10 @@ export const actions: Actions = {
 			return fail(400, { message: 'Das aktuelle Passwort ist falsch.' });
 		}
 		return { saved: 'Passwort geändert.' };
+	},
+	traktDisconnect: async ({ locals }) => {
+		if (!locals.user) redirect(303, '/login');
+		await disconnectTraktUser(locals.user.id);
+		return { saved: 'Trakt getrennt.' };
 	}
 };

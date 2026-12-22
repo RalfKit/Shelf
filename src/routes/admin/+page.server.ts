@@ -41,6 +41,7 @@ import {
 	testRadarrConnection
 } from '#lib/server/radarr.js';
 import { radarrSyncProgress, triggerRadarrSyncInBackground } from '#lib/server/radarr-sync.js';
+import { saveTraktSettings, traktAdminView } from '#lib/server/trakt-config.js';
 import { jellyfinConfig } from '#lib/server/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { BETTER_AUTH_URL } from '$app/env/private';
@@ -125,7 +126,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		radarrRootFolders,
 		radarrQualityProfiles,
 		radarrSync: radarrSyncProgress(),
-		radarrListUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/lists/radarr?token=${radarr.listToken}`
+		radarrListUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/lists/radarr?token=${radarr.listToken}`,
+		trakt: await traktAdminView()
 	};
 };
 
@@ -310,6 +312,16 @@ export const actions: Actions = {
 			syncIntervalMinutes: interval
 		});
 		return { saved: 'Radarr gespeichert.' };
+	},
+	trakt: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const form = await request.formData();
+		await saveTraktSettings({
+			clientId: String(form.get('clientId') ?? ''),
+			clientSecret: String(form.get('clientSecret') ?? ''),
+			clearSecret: form.get('clearSecret') === 'on'
+		});
+		return { saved: 'Trakt gespeichert.' };
 	},
 	jellyfinUser: async ({ request, locals }) => {
 		requireAdmin(locals);

@@ -28,7 +28,7 @@ export function ensureWatchHistoryTable() {
 			watched_at TEXT,
 			source TEXT NOT NULL DEFAULT 'manual',
 			created_at TEXT NOT NULL,
-			CHECK (source IN ('manual', 'jellyfin', 'import'))
+			CHECK (source IN ('manual', 'jellyfin', 'import', 'trakt'))
 		)
 	`);
 	client.exec(
@@ -37,8 +37,44 @@ export function ensureWatchHistoryTable() {
 	client.exec(
 		'CREATE INDEX IF NOT EXISTS watch_history_user_title_id ON watch_history (user_id, title_id)'
 	);
+	ensureTraktHistorySource();
 	clearJellyfinEpochDates();
 	dedupeWatchHistory();
+}
+
+export function ensureTraktHistorySource() {
+	const sqlText = tableSql('watch_history');
+	if (!sqlText || sqlText.includes("'trakt'")) return;
+	client.exec('PRAGMA foreign_keys = OFF');
+	client.exec('DROP INDEX IF EXISTS watch_history_undated_unique');
+	client.exec('DROP INDEX IF EXISTS watch_history_dated_unique');
+	client.exec(`
+		CREATE TABLE watch_history_new (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+			title_id INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
+			season_number INTEGER,
+			episode_number INTEGER,
+			watched_at TEXT,
+			source TEXT NOT NULL DEFAULT 'manual',
+			created_at TEXT NOT NULL,
+			CHECK (source IN ('manual', 'jellyfin', 'import', 'trakt'))
+		)
+	`);
+	client.exec(`
+		INSERT INTO watch_history_new (id, user_id, title_id, season_number, episode_number, watched_at, source, created_at)
+		SELECT id, user_id, title_id, season_number, episode_number, watched_at, source, created_at
+		FROM watch_history
+	`);
+	client.exec('DROP TABLE watch_history');
+	client.exec('ALTER TABLE watch_history_new RENAME TO watch_history');
+	client.exec(
+		'CREATE INDEX IF NOT EXISTS watch_history_user_watched_at ON watch_history (user_id, watched_at)'
+	);
+	client.exec(
+		'CREATE INDEX IF NOT EXISTS watch_history_user_title_id ON watch_history (user_id, title_id)'
+	);
+	client.exec('PRAGMA foreign_keys = ON');
 }
 
 export function clearJellyfinEpochDates() {
@@ -338,6 +374,42 @@ export function ensureRadarrSchema() {
 		.run();
 }
 
+export function ensureTraktSchema() {
+	const userTable = client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'").get();
+	if (!userTable) return;
+	client.exec(`
+		CREATE TABLE IF NOT EXISTS trakt_config (
+			id INTEGER PRIMARY KEY,
+			client_id TEXT,
+			client_secret TEXT,
+			CHECK (id = 1)
+		)
+	`);
+	client.exec(`
+		CREATE TABLE IF NOT EXISTS trakt_user_auth (
+			user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+			access_token TEXT NOT NULL,
+			refresh_token TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			trakt_username TEXT,
+			connected_at TEXT NOT NULL,
+			last_import_at TEXT,
+			last_import_status TEXT NOT NULL DEFAULT 'idle',
+			last_import_summary TEXT,
+			last_import_error TEXT
+		)
+	`);
+	client.exec(`
+		CREATE TABLE IF NOT EXISTS trakt_device_pending (
+			user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+			device_code TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			interval_seconds INTEGER NOT NULL DEFAULT 5
+		)
+	`);
+	client.prepare('INSERT OR IGNORE INTO trakt_config (id) VALUES (1)').run();
+}
+
 export function ensureThemeColumn() {
 	const table = client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'").get();
 	if (!table) return;
@@ -352,5 +424,6 @@ ensureStatusSchema();
 ensureJellyfinSchema();
 ensureSonarrSchema();
 ensureRadarrSchema();
+ensureTraktSchema();
 
 export const db = drizzle({ client });

@@ -65,5 +65,13 @@ export const variables = defineEnvVars({
 	RADARR_ALLOW_INSECURE_TLS: {
 		description: 'Optional true, um lokale oder selbstsignierte Radarr-HTTPS-Zertifikate zu erlauben',
 		schema: optional
+	},
+	TRAKT_CLIENT_ID: {
+		description: 'Optionale Trakt.tv Client-ID für den Import',
+		schema: optional
+	},
+	TRAKT_CLIENT_SECRET: {
+		description: 'Optionales Trakt.tv Client-Secret für den Import',
+		schema: optional
 	}
 });

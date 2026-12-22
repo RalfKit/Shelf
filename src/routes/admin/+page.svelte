@@ -629,6 +629,59 @@
 		</div>
 	</section>
 
+	<section class="card bg-base-100 shadow-md">
+		<div class="card-body gap-4">
+			<div class="flex flex-wrap items-center gap-2">
+				<h2 class="text-xl font-semibold">Trakt.tv</h2>
+				<span class={['badge', data.trakt.configured ? 'badge-success' : 'badge-ghost']}>
+					{data.trakt.configured ? 'Konfiguriert' : 'Nicht konfiguriert'}
+				</span>
+				{#if data.trakt.envConfigured}
+					<span class="badge badge-outline">.env</span>
+				{/if}
+			</div>
+			<p class="text-sm opacity-70">
+				App-Zugang für den Trakt-Import. Secret:
+				{data.trakt.secretSource === 'db'
+					? 'in der Datenbank'
+					: data.trakt.secretSource === 'env'
+						? 'aus .env'
+						: 'nicht gesetzt'}.
+			</p>
+			<form method="POST" action="?/trakt" class="grid gap-3">
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Client ID</span>
+					<input class="input w-full" name="clientId" value={data.trakt.clientId} autocomplete="off" />
+				</label>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Client Secret</span>
+					<input
+						class="input w-full"
+						name="clientSecret"
+						type="password"
+						autocomplete="off"
+						placeholder={data.trakt.secretSet ? 'Gesetzt, leer lassen zum Behalten' : ''}
+					/>
+				</label>
+				<label class="flex cursor-pointer items-center gap-2">
+					<input class="checkbox checkbox-sm" type="checkbox" name="clearSecret" />
+					<span class="text-sm">Datenbank-Secret entfernen, damit .env wieder gilt</span>
+				</label>
+				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
+			</form>
+			<div class="rounded-box bg-base-200 p-3 text-sm">
+				<p>
+					Lege unter
+					<a class="link" href="https://trakt.tv/oauth/applications/new" target="_blank" rel="noopener noreferrer">
+						trakt.tv/oauth/applications/new
+					</a>
+					eine kostenlose API-App an. Name: <span class="font-medium">Shelf</span>. Redirect URI:
+					<span class="font-mono">urn:ietf:wg:oauth:2.0:oob</span>.
+				</p>
+			</div>
+		</div>
+	</section>
+
 	<section class="grid gap-3">
 		<h2 class="px-1 text-xl font-semibold">Personen</h2>
 		{#each data.people as person (person.id)}

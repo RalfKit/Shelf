@@ -6,7 +6,9 @@ export const watchStatuses = ['planned', 'watching', 'watched', 'paused', 'dropp
 export const manualStatuses = ['paused', 'dropped'] as const;
 export const watchedAtKinds = ['now', 'release', 'custom', 'unknown'] as const;
 export const viewSources = ['jellyfin', 'manual'] as const;
-export const historySources = ['manual', 'jellyfin', 'import'] as const;
+export const historySources = ['manual', 'jellyfin', 'import', 'trakt'] as const;
+export const traktImportStatuses = ['idle', 'ok', 'error'] as const;
+export const traktDuplicateModes = ['skip_existing_item', 'skip_nearby_timestamp'] as const;
 export const userRoles = ['admin', 'user'] as const;
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
@@ -234,7 +236,7 @@ export const watchHistory = sqliteTable(
 		createdAt: text('created_at').notNull().default(now)
 	},
 	(table) => [
-		check('watch_history_source', sql`${table.source} IN ('manual', 'jellyfin', 'import')`),
+		check('watch_history_source', sql`${table.source} IN ('manual', 'jellyfin', 'import', 'trakt')`),
 		index('watch_history_user_watched_at').on(table.userId, table.watchedAt),
 		index('watch_history_user_title_id').on(table.userId, table.titleId)
 	]
@@ -411,3 +413,37 @@ export const radarrMovies = sqliteTable(
 	},
 	(table) => [index('radarr_movies_tmdb_id').on(table.tmdbId)]
 );
+
+export const traktConfig = sqliteTable(
+	'trakt_config',
+	{
+		id: integer('id').primaryKey(),
+		clientId: text('client_id'),
+		clientSecret: text('client_secret')
+	},
+	(table) => [check('trakt_config_singleton', sql`${table.id} = 1`)]
+);
+
+export const traktUserAuth = sqliteTable('trakt_user_auth', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	accessToken: text('access_token').notNull(),
+	refreshToken: text('refresh_token').notNull(),
+	expiresAt: text('expires_at').notNull(),
+	traktUsername: text('trakt_username'),
+	connectedAt: text('connected_at').notNull(),
+	lastImportAt: text('last_import_at'),
+	lastImportStatus: text('last_import_status', { enum: traktImportStatuses }).notNull().default('idle'),
+	lastImportSummary: text('last_import_summary'),
+	lastImportError: text('last_import_error')
+});
+
+export const traktDevicePending = sqliteTable('trakt_device_pending', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	deviceCode: text('device_code').notNull(),
+	expiresAt: text('expires_at').notNull(),
+	intervalSeconds: integer('interval_seconds').notNull().default(5)
+});

@@ -41,6 +41,7 @@
 
 	function sourceLabel(source: string) {
 		if (source === 'jellyfin') return 'Jellyfin';
+		if (source === 'trakt') return 'Trakt';
 		if (source === 'import') return 'Import';
 		return 'Manuell';
 	}
@@ -130,7 +131,7 @@
 						<p class="mt-1 flex flex-wrap items-center gap-1.5 text-sm opacity-70">
 							{#if badge}<span class="badge badge-outline badge-sm">{badge}</span>{/if}
 							<span>{formatWatchedAt(entry.watchedAt)}</span>
-							<span class={entry.source === 'jellyfin' ? 'badge badge-outline badge-xs' : 'badge badge-ghost badge-sm'}>
+							<span class={entry.source === 'jellyfin' || entry.source === 'trakt' ? 'badge badge-outline badge-xs' : 'badge badge-ghost badge-sm'}>
 								{sourceLabel(entry.source)}
 							</span>
 						</p>
