@@ -215,8 +215,12 @@ export async function getJellyfinUsers(config: JellyfinConnection): Promise<Jell
 	return users.flatMap((entry) => (entry.Id && entry.Name ? [{ id: entry.Id, name: entry.Name }] : []));
 }
 
-export async function getJellyfinLibraryItems(config: JellyfinConnection): Promise<JellyfinLibraryItem[]> {
-	const items = await jellyfinItems(config, '/Items', {
+export async function getJellyfinLibraryItems(
+	config: JellyfinConnection,
+	jellyfinUserId?: string
+): Promise<JellyfinLibraryItem[]> {
+	const path = jellyfinUserId ? `/Users/${jellyfinUserId}/Items` : '/Items';
+	const items = await jellyfinItems(config, path, {
 		Recursive: 'true',
 		IncludeItemTypes: 'Movie,Series',
 		Fields: 'ProviderIds'

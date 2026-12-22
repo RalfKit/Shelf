@@ -86,6 +86,15 @@ export async function cacheTitleTvdbId(tmdbId: number, tvdbId: number) {
 		.where(and(eq(titles.kind, 'series'), eq(titles.tmdbId, tmdbId)));
 }
 
+export async function findSeriesByTvdbId(tvdbId: number) {
+	const [row] = await db
+		.select()
+		.from(titles)
+		.where(and(eq(titles.kind, 'series'), eq(titles.tvdbId, tvdbId)))
+		.limit(1);
+	return row ?? null;
+}
+
 export async function findTitle(kind: TitleKind, tmdbId: number) {
 	const [row] = await db
 		.select()

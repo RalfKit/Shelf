@@ -408,7 +408,7 @@
                 <span class="text-sm opacity-70">
                   {sonarrState.monitored ? "Überwacht" : "Nicht überwacht"}
                   {#if sonarrState.episodeCount !== null}
-                    · {sonarrState.episodeFileCount ?? 0}/{sonarrState.episodeCount}
+                    · {sonarrState.episodeFileCount ?? 0} von {sonarrState.episodeCount} Episoden vorhanden
                   {/if}
                 </span>
               {:else if sonarrState?.canAdd}

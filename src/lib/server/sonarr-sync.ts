@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { cacheTitleTvdbId, findTitle } from './catalog.js';
+import { cacheTitleTvdbId, findSeriesByTvdbId, findTitle, metadataLanguageFor, upsertTitle } from './catalog.js';
 import { db } from './db/index.js';
-import { sonarrConfig, sonarrSeries, titles, watchlist } from './db/schema.js';
+import { sonarrConfig, sonarrSeries, titles, user, watchlist } from './db/schema.js';
 import { effectiveSonarrConnection, sonarrConfigRow } from './sonarr-config.js';
 import {
 	getSonarrSeries,
@@ -9,7 +9,7 @@ import {
 	testSonarrConnection,
 	type SonarrSeries
 } from './sonarr.js';
-import { getTvExternalIds } from './tmdb.js';
+import { findTmdbIdByTvdb, getTitle, getTvExternalIds, tmdbLanguage } from './tmdb.js';
 
 type SyncResult = {
 	ok: boolean;
@@ -126,6 +126,108 @@ export async function upsertSonarrSeries(series: SonarrSeries, tmdbId?: number |
 		});
 }
 
+async function mapPool<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
+	let index = 0;
+	async function run() {
+		while (index < items.length) {
+			const current = items[index];
+			index += 1;
+			await worker(current);
+		}
+	}
+	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => run()));
+}
+
+async function resolveSonarrTmdbId(row: typeof sonarrSeries.$inferSelect) {
+	if (row.tmdbId && row.tmdbId > 0) return row.tmdbId;
+	const stored = await findSeriesByTvdbId(row.tvdbId);
+	if (stored) {
+		await db.update(sonarrSeries).set({ tmdbId: stored.tmdbId }).where(eq(sonarrSeries.sonarrId, row.sonarrId));
+		return stored.tmdbId;
+	}
+	const tmdbId = await findTmdbIdByTvdb(row.tvdbId);
+	if (!tmdbId) return null;
+	await db.update(sonarrSeries).set({ tmdbId }).where(eq(sonarrSeries.sonarrId, row.sonarrId));
+	return tmdbId;
+}
+
+async function importSonarrWatchlist() {
+	const people = await db.select({ id: user.id }).from(user);
+	if (people.length === 0) return 0;
+	const language = (await metadataLanguageFor(people[0].id)) ?? 'de';
+	const rows = await db.select().from(sonarrSeries);
+	setProgress({ phase: 'TMDB', processed: 0, total: rows.length });
+	const resolved: { tmdbId: number; tvdbId: number }[] = [];
+	let processed = 0;
+	await mapPool(rows, 4, async (row) => {
+		try {
+			const tmdbId = await resolveSonarrTmdbId(row);
+			if (tmdbId) resolved.push({ tmdbId, tvdbId: row.tvdbId });
+		} catch {
+			// skip series TMDB cannot match
+		}
+		processed += 1;
+		setProgress({ processed });
+		await yieldLoop();
+	});
+
+	const unique = new Map<number, number>();
+	for (const item of resolved) unique.set(item.tmdbId, item.tvdbId);
+	const missing: number[] = [];
+	for (const tmdbId of unique.keys()) {
+		const stored = await findTitle('series', tmdbId);
+		if (!stored || stored.episodeCount === null) missing.push(tmdbId);
+	}
+	setProgress({ phase: 'Titel laden', processed: 0, total: missing.length });
+	let hydrated = 0;
+	await mapPool(missing, 4, async (tmdbId) => {
+		try {
+			const remote = await getTitle('tv', tmdbId, tmdbLanguage(language));
+			if (remote.ok) await upsertTitle(remote.title, language);
+		} catch {
+			// skip titles TMDB cannot hydrate
+		}
+		hydrated += 1;
+		setProgress({ processed: hydrated });
+		await yieldLoop();
+	});
+
+	for (const [tmdbId, tvdbId] of unique) {
+		const stored = await findTitle('series', tmdbId);
+		if (stored && stored.tvdbId !== tvdbId) await cacheTitleTvdbId(tmdbId, tvdbId);
+	}
+
+	const titleIds: number[] = [];
+	for (const tmdbId of unique.keys()) {
+		const stored = await findTitle('series', tmdbId);
+		if (stored) titleIds.push(stored.id);
+		await yieldLoop();
+	}
+
+	let added = 0;
+	setProgress({ phase: 'Watchlist', processed: 0, total: people.length });
+	for (const person of people) {
+		const existing = await db
+			.select({ titleId: watchlist.titleId })
+			.from(watchlist)
+			.where(eq(watchlist.userId, person.id));
+		const listed = new Set(existing.map((row) => row.titleId));
+		const inserts: { userId: string; titleId: number; status: 'planned'; updatedAt: string }[] = [];
+		for (const titleId of titleIds) {
+			if (listed.has(titleId)) continue;
+			listed.add(titleId);
+			inserts.push({ userId: person.id, titleId, status: 'planned', updatedAt: stamp() });
+		}
+		for (let index = 0; index < inserts.length; index += 50) {
+			await db.insert(watchlist).values(inserts.slice(index, index + 50)).onConflictDoNothing();
+			await yieldLoop();
+		}
+		added += inserts.length;
+		setProgress({ processed: people.indexOf(person) + 1 });
+	}
+	return added;
+}
+
 async function runSync(): Promise<SyncResult> {
 	const connection = await effectiveSonarrConnection();
 	if (!connection) return { ok: false, summary: '', error: 'Sonarr ist nicht eingerichtet.' };
@@ -160,7 +262,7 @@ async function runSync(): Promise<SyncResult> {
 					target: sonarrSeries.sonarrId,
 					set: {
 						tvdbId: sql`excluded.tvdb_id`,
-						tmdbId: sql`excluded.tmdb_id`,
+						tmdbId: sql`coalesce(excluded.tmdb_id, ${sonarrSeries.tmdbId})`,
 						title: sql`excluded.title`,
 						titleSlug: sql`excluded.title_slug`,
 						monitored: sql`excluded.monitored`,
@@ -180,7 +282,8 @@ async function runSync(): Promise<SyncResult> {
 			await db.delete(sonarrSeries).where(inArray(sonarrSeries.sonarrId, stale.slice(index, index + 50)));
 			await yieldLoop();
 		}
-		const summary = `${series.length} Serien`;
+		const watchlistAdded = await importSonarrWatchlist();
+		const summary = `${series.length} Serien, ${watchlistAdded} neu auf der Watchlist`;
 		await db
 			.update(sonarrConfig)
 			.set({

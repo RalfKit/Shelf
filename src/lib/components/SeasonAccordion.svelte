@@ -316,10 +316,12 @@
 													E{String(episode.episodeNumber).padStart(2, '0')} · {episode.name}
 												</p>
 												<p class="text-sm opacity-70">
-													{#if formatAirDate(episode.airDate)}{formatAirDate(episode.airDate)}{/if}
-													{#if episode.runtimeMinutes}
-														{#if formatAirDate(episode.airDate)} · {/if}{episode.runtimeMinutes} Min.
-													{/if}
+													{[
+														formatAirDate(episode.airDate),
+														episode.runtimeMinutes ? `${episode.runtimeMinutes} Min.` : null
+													]
+														.filter(Boolean)
+														.join(' · ')}
 												</p>
 												{#if episode.overview}
 													<p class="mt-1 line-clamp-3 text-sm opacity-80 sm:line-clamp-2">{episode.overview}</p>
