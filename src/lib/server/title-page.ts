@@ -18,7 +18,9 @@ import {
 	titleState,
 	episodeWatchCounts,
 	findTitle,
+	hideTrackedRecommendationsFor,
 	movieWatchSummary,
+	trackedTitleKeys,
 	upsertTitle,
 	watchStatusesFor
 } from './catalog.js';
@@ -99,6 +101,11 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		...resolved.title.similar.map((item) => ({ mediaType: item.mediaType, id: item.tmdbId }))
 	];
 	const statuses = await watchStatusesFor(current.id, hits);
+	const hideTracked = await hideTrackedRecommendationsFor(current.id);
+	const tracked = hideTracked ? await trackedTitleKeys(current.id) : null;
+	const similar = tracked
+		? resolved.title.similar.filter((item) => !tracked.has(`${item.mediaType}-${item.tmdbId}`))
+		: resolved.title.similar;
 	const seasonWatched: Record<number, number> = {};
 	const episodeWatched: Record<string, number> = {};
 	if (mediaType === 'tv') {
@@ -119,7 +126,7 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 	return {
 		configured: true,
 		unavailable: null,
-		title: resolved.title,
+		title: { ...resolved.title, similar },
 		listed: Object.fromEntries(statuses),
 		watchCount: history.count,
 		lastWatchedAt: history.lastWatchedAt,

@@ -16,7 +16,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			name: user.name,
 			metadataLanguage: user.metadataLanguage,
 			theme: user.theme,
-			pauseAfterDays: user.pauseAfterDays
+			pauseAfterDays: user.pauseAfterDays,
+			hideTrackedRecommendations: user.hideTrackedRecommendations
 		})
 		.from(user)
 		.where(eq(user.id, locals.user.id))
@@ -28,6 +29,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		metadataLanguage: row.metadataLanguage === 'en' ? 'en' : 'de',
 		theme: themePreference(row.theme),
 		pauseAfterDays: row.pauseAfterDays ?? 14,
+		hideTrackedRecommendations: row.hideTrackedRecommendations ?? true,
 		isAdmin: locals.user.role === 'admin'
 	};
 };
@@ -63,6 +65,16 @@ export const actions: Actions = {
 		}
 		await db.update(user).set({ pauseAfterDays: days, updatedAt: new Date() }).where(eq(user.id, locals.user.id));
 		return { saved: 'Automatisches Pausieren gespeichert.' };
+	},
+	vorschlaege: async ({ request, locals }) => {
+		if (!locals.user) redirect(303, '/login');
+		const form = await request.formData();
+		const hideTrackedRecommendations = form.get('hideTrackedRecommendations') === 'on';
+		await db
+			.update(user)
+			.set({ hideTrackedRecommendations, updatedAt: new Date() })
+			.where(eq(user.id, locals.user.id));
+		return { saved: 'Vorschläge gespeichert.' };
 	},
 	design: async ({ request, locals }) => {
 		if (!locals.user) redirect(303, '/login');

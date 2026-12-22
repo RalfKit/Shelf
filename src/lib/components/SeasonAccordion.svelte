@@ -246,30 +246,32 @@
 		{#each orderedSeasons as season (season.seasonNumber)}
 			{@const watched = seasonProgress(season)}
 			<li class="rounded-box bg-base-100 shadow-sm">
-				<div class="flex items-center gap-2 p-3">
+				<div class="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
 					<button
-						class="flex min-w-0 flex-1 items-center gap-3 text-left"
+						class="flex min-w-0 flex-1 flex-col gap-2 text-left sm:flex-row sm:items-center sm:gap-3"
 						type="button"
 						aria-expanded={openSeason === season.seasonNumber}
 						onclick={() => toggleSeason(season.seasonNumber)}
 					>
 						<div class="min-w-0 flex-1">
-							<p class="font-medium">{seasonTitle(season)}</p>
+							<p class="font-medium wrap-break-word">{seasonTitle(season)}</p>
 							<p class="text-sm opacity-70">
 								{season.episodeCount === 1 ? '1 Folge' : `${season.episodeCount} Folgen`}
 							</p>
 						</div>
-						<div class="w-16 shrink-0 sm:w-28">
-							<progress
-								class="progress progress-primary w-full"
-								value={watched}
-								max={Math.max(season.episodeCount, 1)}
-							></progress>
+						<div class="flex min-w-0 items-center gap-2">
+							<div class="min-w-0 flex-1 sm:w-28 sm:flex-none">
+								<progress
+									class="progress progress-primary w-full"
+									value={watched}
+									max={Math.max(season.episodeCount, 1)}
+								></progress>
+							</div>
+							<span class="shrink-0 text-sm opacity-70">{watched} / {season.episodeCount} gesehen</span>
 						</div>
-						<span class="shrink-0 text-sm opacity-70">{watched} / {season.episodeCount} gesehen</span>
 					</button>
 					<button
-						class="btn btn-outline btn-sm shrink-0"
+						class="btn btn-outline btn-sm w-full sm:w-auto"
 						type="button"
 						disabled={busy}
 						onclick={(event) => {
@@ -291,58 +293,60 @@
 								{#each episodesBySeason[season.seasonNumber] ?? [] as episode (episode.episodeNumber)}
 									{@const count = watchedCount(season.seasonNumber, episode.episodeNumber)}
 									{@const still = tmdbImage(episode.stillPath, 'w300')}
-									<li class="flex gap-3 rounded-box bg-base-200 p-2">
-										<button
-											class={['btn btn-circle btn-sm mt-1 shrink-0', count > 0 ? 'btn-success' : 'btn-outline']}
-											type="button"
-											aria-label={count > 0
-												? `${episode.name} bereits gesehen`
-												: `${episode.name} als gesehen markieren`}
-											disabled={busy || count > 0}
-											onclick={() => onWatchClick(season.seasonNumber, episode.episodeNumber)}
-										>
-											{#if count > 0}
-												<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-													<path d="M5 12.5 9.5 17 19 7" />
-												</svg>
-											{/if}
-										</button>
-										<div class="aspect-video w-28 shrink-0 overflow-hidden rounded-md bg-base-300 sm:w-36">
+									<li class="flex min-w-0 flex-col gap-2 overflow-x-hidden rounded-box bg-base-200 p-2 sm:flex-row sm:gap-3">
+										<div class="aspect-video w-full overflow-hidden rounded-lg bg-base-300 sm:order-2 sm:w-36 sm:shrink-0 sm:rounded-md">
 											{#if still}
 												<img class="h-full w-full object-cover" src={still} alt="" loading="lazy" />
 											{/if}
 										</div>
-										<div class="min-w-0 flex-1">
-											<p class="font-medium">
-												E{String(episode.episodeNumber).padStart(2, '0')} · {episode.name}
-											</p>
-											<p class="text-sm opacity-70">
-												{#if formatAirDate(episode.airDate)}{formatAirDate(episode.airDate)}{/if}
-												{#if episode.runtimeMinutes}
-													{#if formatAirDate(episode.airDate)} · {/if}{episode.runtimeMinutes} Min.
+										<div class="flex min-w-0 items-start gap-2 sm:contents">
+											<button
+												class={['btn btn-circle btn-sm mt-1 shrink-0 sm:order-1', count > 0 ? 'btn-success' : 'btn-outline']}
+												type="button"
+												aria-label={count > 0
+													? `${episode.name} bereits gesehen`
+													: `${episode.name} als gesehen markieren`}
+												disabled={busy || count > 0}
+												onclick={() => onWatchClick(season.seasonNumber, episode.episodeNumber)}
+											>
+												{#if count > 0}
+													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+														<path d="M5 12.5 9.5 17 19 7" />
+													</svg>
 												{/if}
-											</p>
-											{#if episode.overview}
-												<p class="mt-1 line-clamp-2 text-sm opacity-80">{episode.overview}</p>
-											{/if}
+											</button>
+											<div class="min-w-0 flex-1 sm:order-3">
+												<p class="font-medium wrap-break-word">
+													E{String(episode.episodeNumber).padStart(2, '0')} · {episode.name}
+												</p>
+												<p class="text-sm opacity-70">
+													{#if formatAirDate(episode.airDate)}{formatAirDate(episode.airDate)}{/if}
+													{#if episode.runtimeMinutes}
+														{#if formatAirDate(episode.airDate)} · {/if}{episode.runtimeMinutes} Min.
+													{/if}
+												</p>
+												{#if episode.overview}
+													<p class="mt-1 line-clamp-3 text-sm opacity-80 sm:line-clamp-2">{episode.overview}</p>
+												{/if}
+											</div>
+											<button
+												class="btn btn-ghost btn-sm shrink-0 gap-1 sm:order-4"
+												type="button"
+												aria-label={`Verlauf für ${episode.name}`}
+												onclick={() =>
+													(history = {
+														seasonNumber: season.seasonNumber,
+														episodeNumber: episode.episodeNumber,
+														name: episode.name
+													})}
+											>
+												<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+													<circle cx="12" cy="12" r="8" />
+													<path d="M12 8v4l3 2" />
+												</svg>
+												{#if count > 0}<span>{count}×</span>{/if}
+											</button>
 										</div>
-										<button
-											class="btn btn-ghost btn-sm shrink-0 gap-1"
-											type="button"
-											aria-label={`Verlauf für ${episode.name}`}
-											onclick={() =>
-												(history = {
-													seasonNumber: season.seasonNumber,
-													episodeNumber: episode.episodeNumber,
-													name: episode.name
-												})}
-										>
-											<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-												<circle cx="12" cy="12" r="8" />
-												<path d="M12 8v4l3 2" />
-											</svg>
-											{#if count > 0}<span>{count}×</span>{/if}
-										</button>
 									</li>
 								{/each}
 							</ul>
@@ -355,20 +359,20 @@
 </section>
 
 <dialog class="modal" {@attach syncGapDialog} onclose={() => (gapOpen = false)}>
-	<div class="modal-box">
+	<div class="modal-box max-w-full overflow-x-hidden">
 		<h3 class="text-lg font-semibold">Davor auch gesehen?</h3>
 		{#if gap}
-			<p class="mt-2 text-sm">
+			<p class="mt-2 text-sm wrap-break-word">
 				Davor gibt es noch {gap.prior} ungesehene Folgen (inkl. vorheriger Staffeln). Auch als gesehen markieren?
 			</p>
-			<div class="mt-3">
+			<div class="mt-3 min-w-0 max-w-full overflow-x-hidden">
 				<DateModeFields mediaType="tv" {tmdbId} bind:choice={gapChoice} />
 			</div>
 		{/if}
 		<div class="modal-action flex-wrap">
 			<button class="btn btn-ghost" type="button" onclick={() => (gapOpen = false)}>Abbrechen</button>
 			<button
-				class="btn btn-outline"
+				class="btn btn-outline whitespace-normal"
 				type="button"
 				disabled={busy || !gap}
 				onclick={() => gap && logEpisode(gap.seasonNumber, gap.episodeNumber, false, gapChoice)}
@@ -376,7 +380,7 @@
 				Nur diese Folge
 			</button>
 			<button
-				class="btn btn-primary"
+				class="btn btn-primary whitespace-normal"
 				type="button"
 				disabled={busy || !gap}
 				onclick={() => gap && logEpisode(gap.seasonNumber, gap.episodeNumber, true, gapChoice)}

@@ -12,10 +12,12 @@ import {
 } from '#lib/media.js';
 import {
 	clearWatchStatus,
+	hideTrackedRecommendationsFor,
 	listHighRatings,
 	listWatchlist,
 	metadataLanguageFor,
 	saveWatchStatus,
+	trackedTitleKeys,
 	watchStatusesFor
 } from '#lib/server/catalog.js';
 import {
@@ -148,7 +150,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const watching = watchRows.filter((row) => row.status === 'watching').map(localCard);
 	const watchlist = watchRows.slice(0, 8).map(localCard);
-	const listed = new Set(watchRows.map((row) => cardKey(mediaTypeFor(row.kind), row.tmdbId)));
+	const hideTracked = await hideTrackedRecommendationsFor(locals.user.id);
+	const hidden = hideTracked ? await trackedTitleKeys(locals.user.id) : new Set<string>();
 
 	const seeds = pickSeeds(rated, watchRows);
 	const configured = tmdbConfigured();
@@ -168,7 +171,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		]);
 
 		if (seeds.length > 0) {
-			recommendations = await withStatus(locals.user.id, interleave(recommendationLists, listed, 16));
+			recommendations = await withStatus(locals.user.id, interleave(recommendationLists, hidden, 16));
 		}
 
 		if ('error' in trend) {

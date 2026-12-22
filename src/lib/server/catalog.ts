@@ -28,6 +28,33 @@ function asGenres(value: unknown) {
 	return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
 }
 
+export async function hideTrackedRecommendationsFor(userId: string) {
+	const [row] = await db
+		.select({ hideTrackedRecommendations: user.hideTrackedRecommendations })
+		.from(user)
+		.where(eq(user.id, userId))
+		.limit(1);
+	return row?.hideTrackedRecommendations ?? true;
+}
+
+export async function trackedTitleKeys(userId: string) {
+	const keys = new Set<string>();
+	const listed = await db
+		.select({ kind: titles.kind, tmdbId: titles.tmdbId })
+		.from(watchlist)
+		.innerJoin(titles, eq(titles.id, watchlist.titleId))
+		.where(eq(watchlist.userId, userId));
+	const watched = await db
+		.select({ kind: titles.kind, tmdbId: titles.tmdbId })
+		.from(watchHistory)
+		.innerJoin(titles, eq(titles.id, watchHistory.titleId))
+		.where(eq(watchHistory.userId, userId));
+	for (const row of [...listed, ...watched]) {
+		keys.add(`${mediaTypeFor(row.kind)}-${row.tmdbId}`);
+	}
+	return keys;
+}
+
 export async function pauseAfterDaysFor(userId: string) {
 	const [row] = await db
 		.select({ pauseAfterDays: user.pauseAfterDays })

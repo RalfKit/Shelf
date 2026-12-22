@@ -80,27 +80,27 @@
 	}
 </script>
 
-<div class="grid gap-3">
-	<div class="grid gap-1">
+<div class="grid min-w-0 max-w-full gap-3 overflow-x-hidden">
+	<div class="grid min-w-0 gap-1">
 		{#each modes as mode (mode.id)}
-			<label class="flex cursor-pointer items-center gap-2">
+			<label class="flex min-w-0 cursor-pointer items-start gap-2">
 				<input
-					class="radio radio-sm"
+					class="radio radio-sm mt-0.5 shrink-0"
 					type="radio"
 					name="date-mode"
 					checked={choice.mode === mode.id}
 					onchange={() => setMode(mode.id)}
 				/>
-				<span class="text-sm">{mode.label}</span>
+				<span class="min-w-0 wrap-break-word text-sm">{mode.label}</span>
 			</label>
 		{/each}
 	</div>
 
 	{#if choice.mode === 'custom'}
-		<label class="grid gap-1">
+		<label class="grid min-w-0 gap-1">
 			<span class="text-sm font-medium">Datum und Uhrzeit</span>
 			<input
-				class="input w-full"
+				class="input w-full max-w-full min-w-0"
 				type="datetime-local"
 				value={choice.customAt ?? ''}
 				oninput={(event) => (choice = { mode: 'custom', customAt: event.currentTarget.value })}
@@ -114,13 +114,13 @@
 				<span class="loading loading-spinner loading-sm"></span>
 			</div>
 		{:else}
-			<p class="text-sm opacity-70">Wähle einen Eintrag und ordne davor oder danach ein.</p>
+			<p class="text-sm opacity-70 wrap-break-word">Wähle einen Eintrag und ordne davor oder danach ein.</p>
 			{#if (anchors?.sameTitle.length ?? 0) > 0}
 				<p class="text-xs font-medium opacity-70">Dieser Titel</p>
-				<ul class="grid max-h-40 gap-1 overflow-y-auto">
+				<ul class="grid max-h-40 min-w-0 max-w-full gap-1 overflow-x-hidden overflow-y-auto">
 					{#each anchors?.sameTitle ?? [] as entry (entry.id)}
-						<li class="flex items-center justify-between gap-2 rounded-box bg-base-200 px-2 py-1">
-							<span class="min-w-0 truncate text-xs">{anchorLabel(entry)}</span>
+						<li class="grid min-w-0 max-w-full gap-1 overflow-x-hidden rounded-box bg-base-200 px-2 py-2 sm:flex sm:items-center sm:justify-between sm:gap-2">
+							<span class="min-w-0 max-w-full wrap-break-word text-xs sm:truncate">{anchorLabel(entry)}</span>
 							<span class="flex shrink-0 gap-1">
 								<button class="btn btn-ghost btn-xs" type="button" onclick={() => neighbors(entry, 'before')}>Davor</button>
 								<button class="btn btn-ghost btn-xs" type="button" onclick={() => neighbors(entry, 'after')}>Danach</button>
@@ -131,10 +131,10 @@
 			{/if}
 			{#if (anchors?.others.length ?? 0) > 0}
 				<p class="text-xs font-medium opacity-70">Weitere Einträge</p>
-				<ul class="grid max-h-40 gap-1 overflow-y-auto">
+				<ul class="grid max-h-40 min-w-0 max-w-full gap-1 overflow-x-hidden overflow-y-auto">
 					{#each anchors?.others ?? [] as entry (entry.id)}
-						<li class="flex items-center justify-between gap-2 rounded-box bg-base-200 px-2 py-1">
-							<span class="min-w-0 truncate text-xs">{anchorLabel(entry)}</span>
+						<li class="grid min-w-0 max-w-full gap-1 overflow-x-hidden rounded-box bg-base-200 px-2 py-2 sm:flex sm:items-center sm:justify-between sm:gap-2">
+							<span class="min-w-0 max-w-full wrap-break-word text-xs sm:truncate">{anchorLabel(entry)}</span>
 							<span class="flex shrink-0 gap-1">
 								<button class="btn btn-ghost btn-xs" type="button" onclick={() => neighbors(entry, 'before')}>Davor</button>
 								<button class="btn btn-ghost btn-xs" type="button" onclick={() => neighbors(entry, 'after')}>Danach</button>

@@ -64,6 +64,23 @@
 				</label>
 				<button class="btn btn-primary" type="submit">Speichern</button>
 			</form>
+			<form method="POST" action="?/vorschlaege" class="grid gap-3">
+				<label class="flex cursor-pointer items-start gap-3">
+					<input
+						class="toggle toggle-primary mt-0.5"
+						type="checkbox"
+						name="hideTrackedRecommendations"
+						checked={data.hideTrackedRecommendations}
+					/>
+					<span class="grid gap-1">
+						<span class="text-sm font-medium">Titel aus meiner Liste in Vorschlägen ausblenden</span>
+						<span class="text-xs opacity-70">
+							Blendet Titel auf deiner Liste oder im Verlauf bei „Für dich empfohlen“ und „Ähnliche Filme/Serien“ aus. „Aktuell angesagt“ bleibt unverändert.
+						</span>
+					</span>
+				</label>
+				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
+			</form>
 			<form method="POST" action="?/design" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Design</span>

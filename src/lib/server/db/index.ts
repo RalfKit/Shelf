@@ -54,6 +54,9 @@ export function ensureStatusSchema() {
 	if (userTable && !hasColumn('user', 'pause_after_days')) {
 		client.exec('ALTER TABLE user ADD COLUMN pause_after_days INTEGER NOT NULL DEFAULT 14');
 	}
+	if (userTable && !hasColumn('user', 'hide_tracked_recommendations')) {
+		client.exec('ALTER TABLE user ADD COLUMN hide_tracked_recommendations INTEGER NOT NULL DEFAULT 1');
+	}
 
 	const titlesTable = client
 		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'titles'")

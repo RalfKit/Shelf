@@ -124,8 +124,8 @@
 </script>
 
 <dialog class="modal" {@attach syncDialog} onclose={onClose}>
-	<div class="modal-box">
-		<h3 class="text-lg font-semibold">{heading}</h3>
+	<div class="modal-box max-w-full overflow-x-hidden">
+		<h3 class="text-lg font-semibold wrap-break-word">{heading}</h3>
 		{#if errorMessage}
 			<p class="alert alert-error mt-3" role="alert"><span>{errorMessage}</span></p>
 		{/if}
@@ -136,11 +136,11 @@
 		{:else if entries.length === 0}
 			<p class="mt-3 text-sm opacity-70">Noch keine Einträge.</p>
 		{:else}
-			<ul class="mt-3 grid gap-2">
+			<ul class="mt-3 grid min-w-0 max-w-full gap-2 overflow-x-hidden">
 				{#each entries as entry (entry.id)}
-					<li class="flex items-center justify-between gap-3 rounded-box bg-base-200 px-3 py-2">
+					<li class="flex min-w-0 max-w-full items-center justify-between gap-3 overflow-x-hidden rounded-box bg-base-200 px-3 py-2">
 						<div class="min-w-0">
-							<p class="text-sm">{formatWatchedAt(entry.watchedAt)}</p>
+							<p class="text-sm wrap-break-word">{formatWatchedAt(entry.watchedAt)}</p>
 							<span class="badge badge-ghost badge-sm">{sourceLabel(entry.source)}</span>
 						</div>
 						<button
@@ -167,7 +167,7 @@
 				{/each}
 			</ul>
 		{/if}
-		<div class="modal-action">
+		<div class="modal-action flex-wrap">
 			<button class="btn btn-ghost" type="button" onclick={onClose}>Schließen</button>
 			<button class="btn btn-outline" type="button" disabled={pending || loading} onclick={() => (dateOpen = true)}>
 				Mit Datum nachtragen

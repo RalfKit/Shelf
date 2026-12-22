@@ -32,7 +32,10 @@ export const user = sqliteTable(
 		jellyfinUserId: text('jellyfin_user_id').unique(),
 		metadataLanguage: text('metadata_language').default('de'),
 		theme: text('theme').default('system'),
-		pauseAfterDays: integer('pause_after_days').notNull().default(14)
+		pauseAfterDays: integer('pause_after_days').notNull().default(14),
+		hideTrackedRecommendations: integer('hide_tracked_recommendations', { mode: 'boolean' })
+			.notNull()
+			.default(true)
 	},
 	(table) => [check('user_role', sql`${table.role} IS NULL OR ${table.role} IN ('admin', 'user')`)]
 );

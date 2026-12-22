@@ -92,16 +92,16 @@
 </script>
 
 <dialog class="modal" {@attach syncDialog} onclose={onClose}>
-	<div class="modal-box">
-		<h3 class="text-lg font-semibold">{heading}</h3>
+	<div class="modal-box max-w-full overflow-x-hidden">
+		<h3 class="text-lg font-semibold wrap-break-word">{heading}</h3>
 		<p class="mt-1 text-sm opacity-70">Wann hast du das gesehen?</p>
 		{#if errorMessage}
 			<p class="alert alert-error mt-3" role="alert"><span>{errorMessage}</span></p>
 		{/if}
-		<div class="mt-3">
+		<div class="mt-3 min-w-0 max-w-full overflow-x-hidden">
 			<DateModeFields {mediaType} {tmdbId} bind:choice />
 		</div>
-		<div class="modal-action">
+		<div class="modal-action flex-wrap">
 			<button class="btn btn-ghost" type="button" onclick={onClose}>Abbrechen</button>
 			<button class="btn btn-primary" type="button" disabled={pending} onclick={confirm}>
 				{#if pending}<span class="loading loading-spinner loading-sm"></span>{/if}
