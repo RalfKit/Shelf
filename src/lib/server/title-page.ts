@@ -36,7 +36,7 @@ async function languageFor(userId: string) {
 }
 
 async function resolveTitle(mediaType: MediaType, tmdbId: number, language: 'de' | 'en') {
-	const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
+	const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language), true);
 	if (remote.ok) return { ok: true as const, title: remote.title };
 	const stored = await findTitle(kindFor(mediaType), tmdbId);
 	if (stored) return { ok: true as const, title: titleFromRow(stored) };

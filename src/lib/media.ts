@@ -21,6 +21,33 @@ export type SeasonInfo = {
 	posterPath: string | null;
 };
 
+export type CastMember = {
+	id: number;
+	name: string;
+	character: string | null;
+	profilePath: string | null;
+};
+
+export type TitleVideo = {
+	key: string;
+	name: string;
+	type: string;
+};
+
+export type RelatedTitle = {
+	tmdbId: number;
+	mediaType: MediaType;
+	title: string;
+	year: string | null;
+	posterPath: string | null;
+};
+
+export type TitleCollection = {
+	id: number;
+	name: string;
+	parts: RelatedTitle[];
+};
+
 export type TitleInfo = {
 	mediaType: MediaType;
 	tmdbId: number;
@@ -36,6 +63,10 @@ export type TitleInfo = {
 	seasonCount: number | null;
 	episodeCount: number | null;
 	seasons: SeasonInfo[];
+	cast: CastMember[];
+	videos: TitleVideo[];
+	collection: TitleCollection | null;
+	similar: RelatedTitle[];
 };
 
 export function isWatchStatus(value: string): value is WatchStatus {
@@ -78,7 +109,10 @@ export function positiveId(value: unknown) {
 
 const imageBase = 'https://image.tmdb.org/t/p';
 
-export function tmdbImage(path: string | null | undefined, size: 'w92' | 'w154' | 'w342' | 'w780') {
+export function tmdbImage(
+	path: string | null | undefined,
+	size: 'w92' | 'w154' | 'w185' | 'w342' | 'w780'
+) {
 	if (!path) return null;
 	return `${imageBase}/${size}${path}`;
 }

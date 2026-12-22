@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import PosterCard from '#lib/components/PosterCard.svelte';
 	import {
 		mediaLabel,
 		ratingScores,
+		titleHref,
 		tmdbImage,
 		watchStatusLabels,
 		watchStatuses,
 		type TitleInfo,
+		type TitleVideo,
 		type WatchStatus
 	} from '#lib/media.js';
 
@@ -35,6 +38,9 @@
 	);
 	let preview = $state<number | null>(null);
 	let shownRating = $derived(preview ?? rating);
+	let dialog = $state<HTMLDialogElement | null>(null);
+	let activeVideo = $state<TitleVideo | null>(null);
+	let brokenPortraits = $state<Record<number, true>>({});
 
 	function leaveRating(event: PointerEvent & { currentTarget: HTMLInputElement }) {
 		const next = event.relatedTarget;
@@ -66,6 +72,25 @@
 
 	function episodeLabel(count: number) {
 		return count === 1 ? '1 Folge' : `${count} Folgen`;
+	}
+
+	function initials(name: string) {
+		return name
+			.split(/\s+/)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((part) => part[0]?.toUpperCase() ?? '')
+			.join('');
+	}
+
+	function videoLabel(type: string) {
+		if (type === 'Trailer' || type === 'Teaser') return type;
+		return 'Video';
+	}
+
+	function openVideo(video: TitleVideo) {
+		activeVideo = video;
+		dialog?.showModal();
 	}
 </script>
 
@@ -245,6 +270,141 @@
 					</ul>
 				</section>
 			{/if}
+
+			{#if title.cast.length > 0}
+				<section class="grid gap-3">
+					<h2 class="text-xl font-semibold">Darsteller</h2>
+					<ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
+						{#each title.cast as person (person.id)}
+							{@const portrait = tmdbImage(person.profilePath, 'w185')}
+							<li class="w-24 shrink-0 sm:w-28">
+								<div class="aspect-[2/3] overflow-hidden rounded-box bg-base-300">
+									{#if portrait && !brokenPortraits[person.id]}
+										<img
+											class="h-full w-full object-cover"
+											src={portrait}
+											alt=""
+											loading="lazy"
+											onerror={() => (brokenPortraits[person.id] = true)}
+										/>
+									{:else}
+										<div class="grid h-full place-items-center text-lg font-semibold opacity-60">
+											{initials(person.name)}
+										</div>
+									{/if}
+								</div>
+								<p class="mt-2 line-clamp-2 text-sm font-medium leading-tight">{person.name}</p>
+								{#if person.character}
+									<p class="line-clamp-2 text-xs opacity-70">{person.character}</p>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+
+			{#if title.videos.length > 0}
+				<section class="grid gap-3">
+					<h2 class="text-xl font-semibold">Trailer & Videos</h2>
+					<ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
+						{#each title.videos as video (video.key)}
+							<li class="w-56 shrink-0 sm:w-64">
+								<button class="w-full text-left" type="button" onclick={() => openVideo(video)}>
+									<div class="relative aspect-video overflow-hidden rounded-box bg-base-300">
+										<img
+											class="h-full w-full object-cover"
+											src={`https://i.ytimg.com/vi/${video.key}/hqdefault.jpg`}
+											alt=""
+											loading="lazy"
+										/>
+										<span class="absolute inset-0 grid place-items-center bg-black/25">
+											<span
+											class="grid size-10 place-items-center rounded-full bg-black/70 text-lg text-white"
+											aria-hidden="true">▶</span
+										>
+										</span>
+									</div>
+									<p class="mt-2 line-clamp-2 text-sm font-medium leading-tight">{video.name}</p>
+									<span class="badge badge-outline badge-sm mt-1">{videoLabel(video.type)}</span>
+								</button>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+
+			{#if title.collection && title.collection.parts.length > 0}
+				<section class="grid gap-3">
+					<h2 class="text-xl font-semibold">Teil der Sammlung: {title.collection.name}</h2>
+					<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
+						{#each title.collection.parts as part (part.tmdbId)}
+							<PosterCard
+								href={titleHref(part.mediaType, part.tmdbId)}
+								title={part.title}
+								year={part.year}
+								mediaType={part.mediaType}
+								posterUrl={tmdbImage(part.posterPath, 'w342')}
+								current={part.tmdbId === title.tmdbId}
+							/>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+
+			{#if title.similar.length > 0}
+				<section class="grid gap-3">
+					<h2 class="text-xl font-semibold">
+						{title.mediaType === 'movie' ? 'Ähnliche Filme' : 'Ähnliche Serien'}
+					</h2>
+					<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
+						{#each title.similar as item (item.tmdbId)}
+							<PosterCard
+								href={titleHref(item.mediaType, item.tmdbId)}
+								title={item.title}
+								year={item.year}
+								mediaType={item.mediaType}
+								posterUrl={tmdbImage(item.posterPath, 'w342')}
+							/>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+
+			<dialog
+				class="modal"
+				bind:this={dialog}
+				onclose={() => (activeVideo = null)}
+				aria-labelledby="video-title"
+			>
+				<div class="modal-box max-w-3xl">
+					{#if activeVideo}
+						<h3 class="text-lg font-semibold" id="video-title">{activeVideo.name}</h3>
+						<div class="mt-3 aspect-video overflow-hidden rounded-box bg-black">
+							<iframe
+								class="h-full w-full"
+								src={`https://www.youtube-nocookie.com/embed/${activeVideo.key}?autoplay=1`}
+								title={activeVideo.name}
+								allow="autoplay; encrypted-media; picture-in-picture"
+								allowfullscreen
+							></iframe>
+						</div>
+						<div class="modal-action">
+							<a
+								class="btn btn-ghost"
+								href={`https://www.youtube.com/watch?v=${activeVideo.key}`}
+								target="_blank"
+								rel="noreferrer"
+							>
+								Auf YouTube öffnen
+							</a>
+							<button class="btn" type="button" onclick={() => dialog?.close()}>Schließen</button>
+						</div>
+					{/if}
+				</div>
+				<form method="dialog" class="modal-backdrop">
+					<button type="submit">Schließen</button>
+				</form>
+			</dialog>
 		{/if}
 	</div>
 </main>

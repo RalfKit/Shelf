@@ -58,7 +58,11 @@ export function titleFromRow(row: typeof titles.$inferSelect): TitleInfo {
 		genres: asGenres(row.genres),
 		seasonCount: null,
 		episodeCount: null,
-		seasons: []
+		seasons: [],
+		cast: [],
+		videos: [],
+		collection: null,
+		similar: []
 	};
 }
 

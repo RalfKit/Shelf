@@ -1,5 +1,14 @@
 import { TMDB_API_KEY } from '$app/env/private';
-import { yearFrom, type MediaType, type SeasonInfo, type TitleInfo } from '#lib/media.js';
+import {
+	yearFrom,
+	type CastMember,
+	type MediaType,
+	type RelatedTitle,
+	type SeasonInfo,
+	type TitleCollection,
+	type TitleInfo,
+	type TitleVideo
+} from '#lib/media.js';
 
 export type MediaFilter = 'all' | 'movie' | 'tv';
 
@@ -35,6 +44,32 @@ type TmdbSeason = {
 	poster_path?: string | null;
 };
 
+type TmdbCast = {
+	id?: number;
+	name?: string;
+	character?: string;
+	profile_path?: string | null;
+	order?: number;
+};
+
+type TmdbVideo = {
+	key?: string;
+	name?: string;
+	site?: string;
+	type?: string;
+	official?: boolean;
+	iso_639_1?: string | null;
+};
+
+type TmdbRelated = {
+	id?: number;
+	title?: string;
+	name?: string;
+	poster_path?: string | null;
+	release_date?: string;
+	first_air_date?: string;
+};
+
 type TmdbTitle = {
 	id?: number;
 	title?: string;
@@ -52,6 +87,17 @@ type TmdbTitle = {
 	number_of_seasons?: number;
 	number_of_episodes?: number;
 	seasons?: TmdbSeason[];
+	belongs_to_collection?: { id?: number; name?: string } | null;
+	credits?: { cast?: TmdbCast[] };
+	videos?: { results?: TmdbVideo[] };
+	recommendations?: { results?: TmdbRelated[] };
+	similar?: { results?: TmdbRelated[] };
+};
+
+type TmdbCollection = {
+	id?: number;
+	name?: string;
+	parts?: TmdbRelated[];
 };
 
 const posterBase = 'https://image.tmdb.org/t/p/w342';
@@ -165,13 +211,123 @@ function countOrNull(value: number | undefined) {
 	return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : null;
 }
 
+function castFrom(cast: TmdbCast[] | undefined): CastMember[] {
+	return (cast ?? [])
+		.flatMap((member) => {
+			const name = textOrNull(member.name);
+			if (!name || typeof member.id !== 'number') return [];
+			return [
+				{
+					id: member.id,
+					name,
+					character: textOrNull(member.character),
+					profilePath: member.profile_path ?? null,
+					order: typeof member.order === 'number' ? member.order : Number.MAX_SAFE_INTEGER
+				}
+			];
+		})
+		.sort((a, b) => a.order - b.order)
+		.slice(0, 16)
+		.map(({ order: _order, ...member }) => member);
+}
+
+function videoLanguage(language: string) {
+	return language.startsWith('de') ? 'de' : 'en';
+}
+
+function videosFrom(videos: TmdbVideo[] | undefined, language: string): TitleVideo[] {
+	const preferred = videoLanguage(language);
+	return (videos ?? [])
+		.flatMap((video) => {
+			const key = video.key?.trim() ?? '';
+			const name = textOrNull(video.name);
+			if (video.site !== 'YouTube' || !/^[A-Za-z0-9_-]{6,20}$/.test(key) || !name) return [];
+			const typeRank = video.type === 'Trailer' ? 0 : video.type === 'Teaser' ? 1 : 2;
+			const officialRank = video.official ? 0 : 1;
+			const lang = video.iso_639_1 ?? '';
+			const langRank = lang === preferred ? 0 : lang === 'en' ? 1 : 2;
+			return [{ key, name, type: video.type?.trim() || 'Video', typeRank, officialRank, langRank }];
+		})
+		.sort(
+			(a, b) => a.typeRank - b.typeRank || a.officialRank - b.officialRank || a.langRank - b.langRank
+		)
+		.slice(0, 6)
+		.map(({ typeRank: _typeRank, officialRank: _officialRank, langRank: _langRank, ...video }) => video);
+}
+
+function relatedFrom(items: TmdbRelated[] | undefined, mediaType: MediaType, currentId: number, seen: Set<number>) {
+	const related: RelatedTitle[] = [];
+	for (const item of items ?? []) {
+		if (typeof item.id !== 'number' || item.id === currentId || seen.has(item.id)) continue;
+		const title = textOrNull(mediaType === 'movie' ? item.title : item.name);
+		if (!title) continue;
+		seen.add(item.id);
+		const date = mediaType === 'movie' ? item.release_date : item.first_air_date;
+		related.push({
+			tmdbId: item.id,
+			mediaType,
+			title,
+			year: yearFrom(date),
+			posterPath: item.poster_path ?? null
+		});
+	}
+	return related;
+}
+
+function similarFrom(body: TmdbTitle, mediaType: MediaType, currentId: number): RelatedTitle[] {
+	const seen = new Set<number>();
+	const recommended = relatedFrom(body.recommendations?.results, mediaType, currentId, seen);
+	const similar = recommended.length > 0 ? recommended : relatedFrom(body.similar?.results, mediaType, currentId, seen);
+	return similar.slice(0, 16);
+}
+
+async function collectionFrom(
+	collectionId: number,
+	language: string
+): Promise<TitleCollection | null> {
+	const response = await tmdbGet(`collection/${collectionId}`, { language });
+	if (!response.ok) return null;
+	const body = response.body as TmdbCollection;
+	const name = textOrNull(body.name);
+	if (!name || typeof body.id !== 'number') return null;
+	const parts = (body.parts ?? [])
+		.flatMap((part) => {
+			const title = textOrNull(part.title);
+			if (!title || typeof part.id !== 'number') return [];
+			return [
+				{
+					tmdbId: part.id,
+					mediaType: 'movie' as const,
+					title,
+					year: yearFrom(part.release_date),
+					posterPath: part.poster_path ?? null,
+					releaseDate: part.release_date ?? ''
+				}
+			];
+		})
+		.sort((a, b) => {
+			if (!a.releaseDate && !b.releaseDate) return 0;
+			if (!a.releaseDate) return 1;
+			if (!b.releaseDate) return -1;
+			return a.releaseDate.localeCompare(b.releaseDate);
+		})
+		.map(({ releaseDate: _releaseDate, ...part }) => part);
+	return { id: body.id, name, parts };
+}
+
 export async function getTitle(
 	mediaType: MediaType,
 	tmdbId: number,
-	language: string
+	language: string,
+	extras = false
 ): Promise<{ ok: true; title: TitleInfo } | { ok: false; reason: TmdbFailure }> {
 	const path = mediaType === 'movie' ? `movie/${tmdbId}` : `tv/${tmdbId}`;
-	const response = await tmdbGet(path, { language });
+	const params: Record<string, string> = { language };
+	if (extras) {
+		params.append_to_response = 'credits,videos,recommendations,similar';
+		params.include_video_language = language.startsWith('de') ? 'de,en,null' : 'en,null';
+	}
+	const response = await tmdbGet(path, params);
 	if (!response.ok) return response;
 
 	const body = response.body as TmdbTitle;
@@ -184,6 +340,12 @@ export async function getTitle(
 		mediaType === 'movie'
 			? positiveMinutes(body.runtime)
 			: positiveMinutes(body.episode_run_time?.find((minutes) => minutes > 0));
+
+	const collectionId = body.belongs_to_collection?.id;
+	const collection =
+		extras && mediaType === 'movie' && typeof collectionId === 'number'
+			? await collectionFrom(collectionId, language)
+			: null;
 
 	return {
 		ok: true,
@@ -201,7 +363,11 @@ export async function getTitle(
 			genres: genreNames(body.genres),
 			seasonCount: mediaType === 'tv' ? countOrNull(body.number_of_seasons) : null,
 			episodeCount: mediaType === 'tv' ? countOrNull(body.number_of_episodes) : null,
-			seasons: mediaType === 'tv' ? seasonsFrom(body.seasons) : []
+			seasons: mediaType === 'tv' ? seasonsFrom(body.seasons) : [],
+			cast: extras ? castFrom(body.credits?.cast) : [],
+			videos: extras ? videosFrom(body.videos?.results, language) : [],
+			collection,
+			similar: extras ? similarFrom(body, mediaType, tmdbId) : []
 		}
 	};
 }

@@ -8,6 +8,7 @@
 		year,
 		mediaType,
 		posterUrl,
+		current = false,
 		action,
 		footer
 	}: {
@@ -16,12 +17,18 @@
 		year: string | null;
 		mediaType: MediaType;
 		posterUrl: string | null;
-		action: Snippet;
+		current?: boolean;
+		action?: Snippet;
 		footer?: Snippet;
 	} = $props();
 </script>
 
-<li class="group relative overflow-hidden rounded-box bg-base-100 shadow-md">
+<li
+	class={[
+		'group relative overflow-hidden rounded-box bg-base-100 shadow-md',
+		current && 'ring-2 ring-primary'
+	]}
+>
 	<a class="block" {href}>
 		<div class="aspect-[2/3] bg-base-300">
 			{#if posterUrl}
@@ -38,9 +45,11 @@
 			</p>
 		</div>
 	</a>
-	<div class="absolute top-2 right-2 z-10">
-		{@render action()}
-	</div>
+	{#if action}
+		<div class="absolute top-2 right-2 z-10">
+			{@render action()}
+		</div>
+	{/if}
 	{#if footer}
 		<div class="px-2 pb-2 sm:px-3 sm:pb-3">
 			{@render footer()}
