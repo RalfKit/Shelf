@@ -8,7 +8,7 @@ import {
 	type TitleKind,
 	type WatchStatus
 } from '#lib/media.js';
-import { and, desc, eq, gte, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, or } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { ratings, titles, user, watchHistory, watchlist } from './db/schema.js';
 
@@ -71,7 +71,7 @@ export function titleFromRow(row: typeof titles.$inferSelect): TitleInfo {
 	};
 }
 
-async function upsertTitle(title: TitleInfo, language: MetadataLanguage) {
+export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) {
 	const values = {
 		kind: kindFor(title.mediaType),
 		tmdbId: title.tmdbId,
@@ -283,6 +283,66 @@ export async function listWatchHistory(userId: string) {
 		.from(watchHistory)
 		.innerJoin(titles, eq(titles.id, watchHistory.titleId))
 		.where(eq(watchHistory.userId, userId))
+		.orderBy(desc(watchHistory.watchedAt), desc(watchHistory.id));
+}
+
+export async function episodeWatchCounts(userId: string, titleId: number) {
+	return db
+		.select({
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber,
+			watchedAt: watchHistory.watchedAt
+		})
+		.from(watchHistory)
+		.where(
+			and(
+				eq(watchHistory.userId, userId),
+				eq(watchHistory.titleId, titleId),
+				isNotNull(watchHistory.seasonNumber),
+				isNotNull(watchHistory.episodeNumber)
+			)
+		);
+}
+
+export async function insertEpisodeWatches(
+	userId: string,
+	titleId: number,
+	entries: { seasonNumber: number; episodeNumber: number; watchedAt: string }[]
+) {
+	if (entries.length === 0) return;
+	const createdAt = stamp();
+	await db.insert(watchHistory).values(
+		entries.map((entry) => ({
+			userId,
+			titleId,
+			seasonNumber: entry.seasonNumber,
+			episodeNumber: entry.episodeNumber,
+			watchedAt: entry.watchedAt,
+			source: 'manual' as const,
+			createdAt
+		}))
+	);
+}
+
+export async function listTitleHistory(
+	userId: string,
+	titleId: number,
+	seasonNumber?: number,
+	episodeNumber?: number
+) {
+	const filters = [eq(watchHistory.userId, userId), eq(watchHistory.titleId, titleId)];
+	if (seasonNumber !== undefined) filters.push(eq(watchHistory.seasonNumber, seasonNumber));
+	if (episodeNumber !== undefined) filters.push(eq(watchHistory.episodeNumber, episodeNumber));
+	return db
+		.select({
+			id: watchHistory.id,
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber,
+			watchedAt: watchHistory.watchedAt,
+			source: watchHistory.source
+		})
+		.from(watchHistory)
+		.where(and(...filters))
 		.orderBy(desc(watchHistory.watchedAt), desc(watchHistory.id));
 }
 

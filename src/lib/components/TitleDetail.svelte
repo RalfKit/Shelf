@@ -1,6 +1,8 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
   import PosterCard from "#lib/components/PosterCard.svelte";
+  import SeasonAccordion from "#lib/components/SeasonAccordion.svelte";
+  import WatchHistoryModal from "#lib/components/WatchHistoryModal.svelte";
   import WatchlistToggle from "#lib/components/WatchlistToggle.svelte";
   import { markMovieWatched } from "#lib/history.remote.js";
   import {
@@ -26,6 +28,8 @@
     unavailable,
     watchCount = 0,
     lastWatchedAt = null,
+    seasonWatched = {},
+    episodeWatched = {},
   }: {
     title: TitleInfo | null;
     watchStatus: WatchStatus | null;
@@ -37,6 +41,8 @@
     unavailable: string | null;
     watchCount?: number;
     lastWatchedAt?: string | null;
+    seasonWatched?: Record<number, number>;
+    episodeWatched?: Record<string, number>;
   } = $props();
 
   let posterUrl = $derived(title ? tmdbImage(title.posterPath, "w342") : null);
@@ -63,6 +69,7 @@
     title && seenOverride?.tmdbId === title.tmdbId ? seenOverride.lastWatchedAt : lastWatchedAt,
   );
   let markingSeen = $state(false);
+  let movieHistoryOpen = $state(false);
 
   function formatWatchedAt(value: string) {
     const date = new Date(value);
@@ -122,16 +129,6 @@
         parts.push(countLabel(item.episodeCount, "Folge", "Folgen"));
     }
     return parts.join(" · ");
-  }
-
-  function seasonTitle(season: TitleInfo["seasons"][number]) {
-    if (season.name) return season.name;
-    if (season.seasonNumber === 0) return "Specials";
-    return `Staffel ${season.seasonNumber}`;
-  }
-
-  function episodeLabel(count: number) {
-    return count === 1 ? "1 Folge" : `${count} Folgen`;
   }
 
   function initials(name: string) {
@@ -429,13 +426,19 @@
               {/if}
               {seenCount > 0 ? "Nochmal gesehen" : "Als gesehen markieren"}
             </button>
-            {#if seenCount > 0}
-              <p class="text-sm opacity-70">
+            <button
+              class="btn btn-ghost btn-sm"
+              type="button"
+              onclick={() => (movieHistoryOpen = true)}
+            >
+              {#if seenCount > 0}
                 {seenCount}× gesehen{#if seenAt}
                   · zuletzt {formatWatchedAt(seenAt)}
                 {/if}
-              </p>
-            {/if}
+              {:else}
+                Verlauf
+              {/if}
+            </button>
           </div>
         {/if}
       </div>
@@ -445,39 +448,29 @@
       class="mx-auto grid w-full gap-6 px-4 pt-2 pb-4 sm:px-6 sm:pt-4 lg:px-8"
     >
       {#if title.seasons.length > 0}
-        <section class="grid gap-3">
-          <div class="divider divider-start text-lg font-semibold">
-            <h2>Staffeln</h2>
-          </div>
-          <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {#each title.seasons as season (season.seasonNumber)}
-              {@const seasonPoster = tmdbImage(season.posterPath, "w154")}
-              <li
-                class="flex items-center gap-3 rounded-box bg-base-100 p-2 shadow-sm"
-              >
-                <div
-                  class="aspect-2/3 w-12 shrink-0 overflow-hidden rounded-md bg-base-300"
-                >
-                  {#if seasonPoster}
-                    <img
-                      class="h-full w-full object-cover"
-                      src={seasonPoster}
-                      alt=""
-                      loading="lazy"
-                    />
-                  {/if}
-                </div>
-                <div class="min-w-0">
-                  <p class="font-medium">{seasonTitle(season)}</p>
-                  <p class="text-sm opacity-70">
-                    {#if season.year}{season.year} ·
-                    {/if}{episodeLabel(season.episodeCount)}
-                  </p>
-                </div>
-              </li>
-            {/each}
-          </ul>
-        </section>
+        <SeasonAccordion
+          tmdbId={title.tmdbId}
+          seasons={title.seasons}
+          {seasonWatched}
+          {episodeWatched}
+        />
+      {/if}
+
+      {#if movieHistoryOpen && title.mediaType === "movie"}
+        <WatchHistoryModal
+          open={true}
+          heading={title.title}
+          mediaType="movie"
+          tmdbId={title.tmdbId}
+          onClose={() => (movieHistoryOpen = false)}
+          onChanged={(count) => {
+            seenOverride = {
+              tmdbId: title.tmdbId,
+              count,
+              lastWatchedAt: seenAt,
+            };
+          }}
+        />
       {/if}
 
       {#if title.cast.length > 0}

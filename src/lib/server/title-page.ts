@@ -16,6 +16,7 @@ import {
 	saveWatchStatus,
 	titleFromRow,
 	titleState,
+	episodeWatchCounts,
 	findTitle,
 	movieWatchSummary,
 	watchStatusesFor
@@ -64,7 +65,9 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		title: null as TitleInfo | null,
 		listed: {} as Record<string, WatchStatus>,
 		watchCount: 0,
-		lastWatchedAt: null as string | null
+		lastWatchedAt: null as string | null,
+		seasonWatched: {} as Record<number, number>,
+		episodeWatched: {} as Record<string, number>
 	};
 
 	if (!resolved.ok) {
@@ -90,6 +93,23 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		...resolved.title.similar.map((item) => ({ mediaType: item.mediaType, id: item.tmdbId }))
 	];
 	const statuses = await watchStatusesFor(current.id, hits);
+	const seasonWatched: Record<number, number> = {};
+	const episodeWatched: Record<string, number> = {};
+	if (mediaType === 'tv') {
+		const stored = await findTitle('series', tmdbId);
+		if (stored) {
+			const rows = await episodeWatchCounts(current.id, stored.id);
+			const seen = new Set<string>();
+			for (const row of rows) {
+				if (row.seasonNumber === null || row.episodeNumber === null) continue;
+				const key = `${row.seasonNumber}-${row.episodeNumber}`;
+				episodeWatched[key] = (episodeWatched[key] ?? 0) + 1;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				seasonWatched[row.seasonNumber] = (seasonWatched[row.seasonNumber] ?? 0) + 1;
+			}
+		}
+	}
 	return {
 		configured: true,
 		unavailable: null,
@@ -97,6 +117,8 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		listed: Object.fromEntries(statuses),
 		watchCount: history.count,
 		lastWatchedAt: history.lastWatchedAt,
+		seasonWatched,
+		episodeWatched,
 		...state
 	};
 }

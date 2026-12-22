@@ -111,7 +111,7 @@ const imageBase = 'https://image.tmdb.org/t/p';
 
 export function tmdbImage(
 	path: string | null | undefined,
-	size: 'w92' | 'w154' | 'w185' | 'w342' | 'w780'
+	size: 'w92' | 'w154' | 'w185' | 'w300' | 'w342' | 'w780'
 ) {
 	if (!path) return null;
 	return `${imageBase}/${size}${path}`;

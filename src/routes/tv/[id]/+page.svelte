@@ -12,6 +12,8 @@
 	listed={data.listed}
 	configured={data.configured}
 	unavailable={data.unavailable}
+	seasonWatched={data.seasonWatched}
+	episodeWatched={data.episodeWatched}
 	message={form?.message}
 	messageOk={form?.ok === true}
 />

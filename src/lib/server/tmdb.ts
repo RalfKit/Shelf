@@ -153,6 +153,57 @@ async function tmdbGet(
 	}
 }
 
+export type SeasonEpisode = {
+	episodeNumber: number;
+	name: string;
+	overview: string | null;
+	airDate: string | null;
+	runtimeMinutes: number | null;
+	stillPath: string | null;
+};
+
+export async function getSeasonEpisodes(
+	tvId: number,
+	seasonNumber: number,
+	language: string
+): Promise<{ ok: true; episodes: SeasonEpisode[] } | { ok: false; reason: TmdbFailure }> {
+	const response = await tmdbGet(`tv/${tvId}/season/${seasonNumber}`, { language });
+	if (!response.ok) return response;
+	const body = response.body as {
+		episodes?: {
+			episode_number?: number;
+			name?: string;
+			overview?: string;
+			air_date?: string | null;
+			runtime?: number | null;
+			still_path?: string | null;
+		}[];
+	};
+	const episodes = (body.episodes ?? [])
+		.flatMap((episode) => {
+			if (typeof episode.episode_number !== 'number' || !Number.isInteger(episode.episode_number)) {
+				return [];
+			}
+			if (episode.episode_number < 0) return [];
+			const name = episode.name?.trim() || `Folge ${episode.episode_number}`;
+			return [
+				{
+					episodeNumber: episode.episode_number,
+					name,
+					overview: episode.overview?.trim() || null,
+					airDate: episode.air_date?.trim() || null,
+					runtimeMinutes:
+						typeof episode.runtime === 'number' && episode.runtime > 0
+							? Math.round(episode.runtime)
+							: null,
+					stillPath: episode.still_path ?? null
+				}
+			];
+		})
+		.sort((a, b) => a.episodeNumber - b.episodeNumber);
+	return { ok: true, episodes };
+}
+
 export async function titleRecommendations(
 	mediaType: MediaType,
 	tmdbId: number,
