@@ -1,519 +1,631 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
-	import PosterCard from '#lib/components/PosterCard.svelte';
-	import {
-		mediaLabel,
-		ratingScores,
-		titleHref,
-		tmdbImage,
-		watchStatusLabels,
-		watchStatuses,
-		type RelatedTitle,
-		type TitleInfo,
-		type WatchStatus
-	} from '#lib/media.js';
+  import { enhance, type SubmitFunction } from "$app/forms";
+  import PosterCard from "#lib/components/PosterCard.svelte";
+  import {
+    mediaLabel,
+    ratingScores,
+    titleHref,
+    tmdbImage,
+    watchStatusLabels,
+    watchStatuses,
+    type RelatedTitle,
+    type TitleInfo,
+    type WatchStatus,
+  } from "#lib/media.js";
 
-	let {
-		title,
-		watchStatus,
-		rating,
-		listed = {},
-		message,
-		messageOk = false,
-		configured,
-		unavailable
-	}: {
-		title: TitleInfo | null;
-		watchStatus: WatchStatus | null;
-		rating: number | null;
-		listed?: Record<string, WatchStatus>;
-		message?: string | null;
-		messageOk?: boolean;
-		configured: boolean;
-		unavailable: string | null;
-	} = $props();
+  let {
+    title,
+    watchStatus,
+    rating,
+    listed = {},
+    message,
+    messageOk = false,
+    configured,
+    unavailable,
+  }: {
+    title: TitleInfo | null;
+    watchStatus: WatchStatus | null;
+    rating: number | null;
+    listed?: Record<string, WatchStatus>;
+    message?: string | null;
+    messageOk?: boolean;
+    configured: boolean;
+    unavailable: string | null;
+  } = $props();
 
-	let posterUrl = $derived(title ? tmdbImage(title.posterPath, 'w342') : null);
-	let backdropUrl = $derived(title ? tmdbImage(title.backdropPath, 'w780') : null);
-	let showOriginal = $derived(
-		Boolean(title?.originalTitle && title.originalTitle.trim() !== title.title.trim())
-	);
-	let preview = $state<number | null>(null);
-	let shownRating = $derived(preview ?? rating);
-	let brokenPortraits = $state<Record<number, true>>({});
-	let pending = $state<Record<string, boolean>>({});
+  let posterUrl = $derived(title ? tmdbImage(title.posterPath, "w342") : null);
+  let backdropUrl = $derived(
+    title ? tmdbImage(title.backdropPath, "w780") : null,
+  );
+  let showOriginal = $derived(
+    Boolean(
+      title?.originalTitle && title.originalTitle.trim() !== title.title.trim(),
+    ),
+  );
+  let preview = $state<number | null>(null);
+  let shownRating = $derived(preview ?? rating);
+  let brokenPortraits = $state<Record<number, true>>({});
+  let pending = $state<Record<string, boolean>>({});
 
-	function leaveRating(event: PointerEvent & { currentTarget: HTMLInputElement }) {
-		const next = event.relatedTarget;
-		if (!(next instanceof Node) || !event.currentTarget.parentElement?.contains(next)) {
-			preview = null;
-		}
-	}
+  function leaveRating(
+    event: PointerEvent & { currentTarget: HTMLInputElement },
+  ) {
+    const next = event.relatedTarget;
+    if (
+      !(next instanceof Node) ||
+      !event.currentTarget.parentElement?.contains(next)
+    ) {
+      preview = null;
+    }
+  }
 
-	function countLabel(count: number, singular: string, plural: string) {
-		return `${count} ${count === 1 ? singular : plural}`;
-	}
+  function countLabel(count: number, singular: string, plural: string) {
+    return `${count} ${count === 1 ? singular : plural}`;
+  }
 
-	function metaLine(item: TitleInfo) {
-		const parts: string[] = [];
-		if (item.year) parts.push(item.year);
-		if (item.mediaType === 'movie' && item.runtimeMinutes) parts.push(`${item.runtimeMinutes} Min.`);
-		if (item.mediaType === 'tv') {
-			if (item.seasonCount) parts.push(countLabel(item.seasonCount, 'Staffel', 'Staffeln'));
-			if (item.episodeCount) parts.push(countLabel(item.episodeCount, 'Folge', 'Folgen'));
-		}
-		return parts.join(' · ');
-	}
+  function metaLine(item: TitleInfo) {
+    const parts: string[] = [];
+    if (item.year) parts.push(item.year);
+    if (item.mediaType === "movie" && item.runtimeMinutes)
+      parts.push(`${item.runtimeMinutes} Min.`);
+    if (item.mediaType === "tv") {
+      if (item.seasonCount)
+        parts.push(countLabel(item.seasonCount, "Staffel", "Staffeln"));
+      if (item.episodeCount)
+        parts.push(countLabel(item.episodeCount, "Folge", "Folgen"));
+    }
+    return parts.join(" · ");
+  }
 
-	function seasonTitle(season: TitleInfo['seasons'][number]) {
-		if (season.name) return season.name;
-		if (season.seasonNumber === 0) return 'Specials';
-		return `Staffel ${season.seasonNumber}`;
-	}
+  function seasonTitle(season: TitleInfo["seasons"][number]) {
+    if (season.name) return season.name;
+    if (season.seasonNumber === 0) return "Specials";
+    return `Staffel ${season.seasonNumber}`;
+  }
 
-	function episodeLabel(count: number) {
-		return count === 1 ? '1 Folge' : `${count} Folgen`;
-	}
+  function episodeLabel(count: number) {
+    return count === 1 ? "1 Folge" : `${count} Folgen`;
+  }
 
-	function initials(name: string) {
-		return name
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((part) => part[0]?.toUpperCase() ?? '')
-			.join('');
-	}
+  function initials(name: string) {
+    return name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("");
+  }
 
-	function videoLabel(type: string) {
-		if (type === 'Trailer' || type === 'Teaser') return type;
-		return 'Video';
-	}
+  function videoLabel(type: string) {
+    if (type === "Trailer" || type === "Teaser") return type;
+    return "Video";
+  }
 
-	function relatedKey(item: RelatedTitle) {
-		return `${item.mediaType}-${item.tmdbId}`;
-	}
+  function relatedKey(item: RelatedTitle) {
+    return `${item.mediaType}-${item.tmdbId}`;
+  }
 
-	function isListed(item: RelatedTitle) {
-		if (title && item.mediaType === title.mediaType && item.tmdbId === title.tmdbId) {
-			return watchStatus !== null;
-		}
-		return Boolean(listed[relatedKey(item)]);
-	}
+  function isListed(item: RelatedTitle) {
+    if (
+      title &&
+      item.mediaType === title.mediaType &&
+      item.tmdbId === title.tmdbId
+    ) {
+      return watchStatus !== null;
+    }
+    return Boolean(listed[relatedKey(item)]);
+  }
 
-	function toggle(id: string): SubmitFunction {
-		return () => {
-			pending[id] = true;
-			return async ({ update }) => {
-				try {
-					await update({ reset: false });
-				} finally {
-					pending[id] = false;
-				}
-			};
-		};
-	}
+  function toggle(id: string): SubmitFunction {
+    return () => {
+      pending[id] = true;
+      return async ({ update }) => {
+        try {
+          await update({ reset: false });
+        } finally {
+          pending[id] = false;
+        }
+      };
+    };
+  }
 </script>
 
 <svelte:head>
-	<title>{title ? `${title.title} · Shelf` : 'Titel · Shelf'}</title>
+  <title>{title ? `${title.title} · Shelf` : "Titel · Shelf"}</title>
 </svelte:head>
 
 {#snippet watchToggle(item: RelatedTitle, id: string)}
-	{#if isListed(item)}
-		<form method="POST" action="?/remove" use:enhance={toggle(id)}>
-			<input type="hidden" name="mediaType" value={item.mediaType} />
-			<input type="hidden" name="tmdbId" value={item.tmdbId} />
-			<button
-				class="btn btn-circle btn-success size-10 shadow-md sm:size-11"
-				type="submit"
-				aria-label={`${item.title} von der Watchlist entfernen`}
-				disabled={pending[id]}
-				aria-busy={pending[id] || undefined}
-			>
-				{#if pending[id]}
-					<span class="loading loading-spinner loading-sm"></span>
-				{:else}
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						viewBox="0 0 24 24"
-						class="size-5"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2.4"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M5 12.5 9.5 17 19 7" />
-					</svg>
-				{/if}
-			</button>
-		</form>
-	{:else}
-		<form method="POST" action="?/add" use:enhance={toggle(id)}>
-			<input type="hidden" name="mediaType" value={item.mediaType} />
-			<input type="hidden" name="tmdbId" value={item.tmdbId} />
-			<button
-				class="btn btn-circle btn-primary size-10 shadow-md sm:size-11 md:opacity-80 md:transition md:group-hover:opacity-100 md:focus-visible:opacity-100"
-				type="submit"
-				aria-label={`${item.title} zur Watchlist`}
-				disabled={pending[id]}
-				aria-busy={pending[id] || undefined}
-			>
-				{#if pending[id]}
-					<span class="loading loading-spinner loading-sm"></span>
-				{:else}
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						viewBox="0 0 24 24"
-						class="size-5"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2.4"
-						stroke-linecap="round"
-						aria-hidden="true"
-					>
-						<path d="M12 5v14M5 12h14" />
-					</svg>
-				{/if}
-			</button>
-		</form>
-	{/if}
+  {#if isListed(item)}
+    <form method="POST" action="?/remove" use:enhance={toggle(id)}>
+      <input type="hidden" name="mediaType" value={item.mediaType} />
+      <input type="hidden" name="tmdbId" value={item.tmdbId} />
+      <button
+        class="btn btn-circle btn-success size-10 shadow-md sm:size-11"
+        type="submit"
+        aria-label={`${item.title} von der Watchlist entfernen`}
+        disabled={pending[id]}
+        aria-busy={pending[id] || undefined}
+      >
+        {#if pending[id]}
+          <span class="loading loading-spinner loading-sm"></span>
+        {:else}
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            class="size-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12.5 9.5 17 19 7" />
+          </svg>
+        {/if}
+      </button>
+    </form>
+  {:else}
+    <form method="POST" action="?/add" use:enhance={toggle(id)}>
+      <input type="hidden" name="mediaType" value={item.mediaType} />
+      <input type="hidden" name="tmdbId" value={item.tmdbId} />
+      <button
+        class="btn btn-circle btn-primary size-10 shadow-md sm:size-11 md:opacity-80 md:transition md:group-hover:opacity-100 md:focus-visible:opacity-100"
+        type="submit"
+        aria-label={`${item.title} zur Watchlist`}
+        disabled={pending[id]}
+        aria-busy={pending[id] || undefined}
+      >
+        {#if pending[id]}
+          <span class="loading loading-spinner loading-sm"></span>
+        {:else}
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            class="size-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        {/if}
+      </button>
+    </form>
+  {/if}
 {/snippet}
 
 <main>
-	{#if backdropUrl}
-		<div class="pointer-events-none relative h-28 overflow-hidden sm:h-40" aria-hidden="true">
-			<img class="h-full w-full object-cover opacity-40" src={backdropUrl} alt="" />
-			<div class="absolute inset-0 bg-gradient-to-b from-transparent via-base-200/80 to-base-200"></div>
-		</div>
-	{/if}
+  {#if backdropUrl}
+    <div
+      class="pointer-events-none relative h-28 overflow-hidden sm:h-40"
+      aria-hidden="true"
+    >
+      <img
+        class="h-full w-full object-cover opacity-40"
+        src={backdropUrl}
+        alt=""
+      />
+      <div
+        class="absolute inset-0 bg-linear-to-b from-transparent via-base-200/80 to-base-200"
+      ></div>
+    </div>
+  {/if}
 
-	<div class="relative mx-auto grid w-full gap-6 px-4 pt-2 pb-4 sm:px-6 sm:pt-4 lg:px-8">
-		{#if !configured}
-			<p class="alert alert-info" role="status">
-				<span>
-					Die Filmdaten sind noch nicht eingerichtet. Trage
-					<span class="font-mono font-semibold whitespace-nowrap">TMDB_API_KEY</span>
-					in der Datei <span class="font-mono font-semibold whitespace-nowrap">.env</span> ein und starte den
-					Server neu.
-				</span>
-			</p>
-		{:else if unavailable}
-			<p class="alert alert-error" role="alert"><span>{unavailable}</span></p>
-		{:else if title}
-			<article class="flex flex-col gap-5 sm:flex-row sm:items-start">
-				<div class="mx-auto w-36 shrink-0 overflow-hidden rounded-box bg-base-300 shadow-xl sm:mx-0 sm:w-48 md:w-56">
-					{#if posterUrl}
-						<img class="aspect-[2/3] w-full object-cover" src={posterUrl} alt="" />
-					{:else}
-						<div class="grid aspect-[2/3] place-items-center px-3 text-center text-sm opacity-60">Kein Poster</div>
-					{/if}
-				</div>
+  <div
+    class="relative mx-auto grid w-full gap-6 px-4 pt-2 pb-4 sm:px-6 sm:pt-4 lg:px-8"
+  >
+    {#if !configured}
+      <p class="alert alert-info" role="status">
+        <span>
+          Die Filmdaten sind noch nicht eingerichtet. Trage
+          <span class="font-mono font-semibold whitespace-nowrap">
+            TMDB_API_KEY
+          </span>
+          in der Datei
+          <span class="font-mono font-semibold whitespace-nowrap">.env</span> ein
+          und starte den Server neu.
+        </span>
+      </p>
+    {:else if unavailable}
+      <p class="alert alert-error" role="alert"><span>{unavailable}</span></p>
+    {:else if title}
+      <article class="flex flex-col gap-5 sm:flex-row sm:items-start">
+        <div
+          class="mx-auto w-36 shrink-0 overflow-hidden rounded-box bg-base-300 shadow-xl sm:mx-0 sm:w-48 md:w-56"
+        >
+          {#if posterUrl}
+            <img
+              class="aspect-2/3 w-full object-cover"
+              src={posterUrl}
+              alt=""
+            />
+          {:else}
+            <div
+              class="grid aspect-2/3 place-items-center px-3 text-center text-sm opacity-60"
+            >
+              Kein Poster
+            </div>
+          {/if}
+        </div>
 
-				<div class="min-w-0 flex-1">
-					<p class="text-sm opacity-70">{metaLine(title) || mediaLabel(title.mediaType)}</p>
-					<div class="mt-2 flex flex-wrap items-center gap-2">
-						<h1 class="text-2xl font-semibold sm:text-3xl">{title.title}</h1>
-						<span class="badge badge-outline">{mediaLabel(title.mediaType)}</span>
-						<a
-							class="btn btn-outline btn-sm gap-1"
-							href={`https://www.themoviedb.org/${title.mediaType}/${title.tmdbId}`}
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							Auf TMDB ansehen
-							<svg
-								xmlns="http://www.w3.org/2000/svg"
-								viewBox="0 0 24 24"
-								class="size-4"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M14 5h5v5" />
-								<path d="M10 14 19 5" />
-								<path d="M19 13v6H5V5h6" />
-							</svg>
-						</a>
-					</div>
-					{#if showOriginal}
-						<p class="mt-1 text-sm opacity-70">{title.originalTitle}</p>
-					{/if}
-					{#if title.genres.length > 0}
-						<ul class="mt-3 flex flex-wrap gap-1">
-							{#each title.genres as genre (genre)}
-								<li class="badge badge-ghost">{genre}</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if title.overview}
-						<p class="mt-4 text-sm leading-relaxed sm:text-base">{title.overview}</p>
-					{/if}
-				</div>
-			</article>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm opacity-70">
+            {metaLine(title) || mediaLabel(title.mediaType)}
+          </p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <h1 class="text-2xl font-semibold sm:text-3xl">{title.title}</h1>
+            <span class="badge badge-outline">
+              {mediaLabel(title.mediaType)}
+            </span>
+            <a
+              class="btn btn-outline btn-sm gap-1"
+              href={`https://www.themoviedb.org/${title.mediaType}/${title.tmdbId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Auf TMDB ansehen
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                class="size-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M14 5h5v5" />
+                <path d="M10 14 19 5" />
+                <path d="M19 13v6H5V5h6" />
+              </svg>
+            </a>
+          </div>
+          {#if showOriginal}
+            <p class="mt-1 text-sm opacity-70">{title.originalTitle}</p>
+          {/if}
+          {#if title.genres.length > 0}
+            <ul class="mt-3 flex flex-wrap gap-1">
+              {#each title.genres as genre (genre)}
+                <li class="badge badge-ghost">{genre}</li>
+              {/each}
+            </ul>
+          {/if}
+          {#if title.overview}
+            <p class="mt-4 text-sm leading-relaxed sm:text-base">
+              {title.overview}
+            </p>
+          {/if}
+        </div>
+      </article>
 
-			{#if message}
-				<p class={['alert', messageOk ? 'alert-success' : 'alert-error']} role={messageOk ? 'status' : 'alert'}>
-					<span>{message}</span>
-				</p>
-			{/if}
+      {#if message}
+        <p
+          class={["alert", messageOk ? "alert-success" : "alert-error"]}
+          role={messageOk ? "status" : "alert"}
+        >
+          <span>{message}</span>
+        </p>
+      {/if}
 
-			<section class="grid gap-4 md:grid-cols-2">
-				<form class="card bg-base-100 shadow-md" method="POST" action="?/status" use:enhance>
-					<div class="card-body gap-3">
-						<label class="grid gap-1">
-							<span class="text-sm font-medium">Watchlist</span>
-							<select
-								class="select w-full"
-								name="status"
-								value={watchStatus ?? ''}
-								onchange={(event) => event.currentTarget.form?.requestSubmit()}
-							>
-								<option value="">Nicht auf der Watchlist</option>
-								{#each watchStatuses as status (status)}
-									<option value={status}>{watchStatusLabels[status]}</option>
-								{/each}
-							</select>
-						</label>
-						<noscript>
-							<button class="btn btn-primary btn-sm" type="submit">Status speichern</button>
-						</noscript>
-					</div>
-				</form>
+      <section class="grid gap-4 md:grid-cols-2">
+        <form
+          class="card bg-base-100 shadow-md"
+          method="POST"
+          action="?/status"
+          use:enhance
+        >
+          <div class="card-body gap-3">
+            <label class="grid gap-1">
+              <span class="text-sm font-medium">Watchlist</span>
+              <select
+                class="select w-full"
+                name="status"
+                value={watchStatus ?? ""}
+                onchange={(event) => event.currentTarget.form?.requestSubmit()}
+              >
+                <option value="">Nicht auf der Watchlist</option>
+                {#each watchStatuses as status (status)}
+                  <option value={status}>{watchStatusLabels[status]}</option>
+                {/each}
+              </select>
+            </label>
+            <noscript>
+              <button class="btn btn-primary btn-sm" type="submit">
+                Status speichern
+              </button>
+            </noscript>
+          </div>
+        </form>
 
-				<div class="card bg-base-100 shadow-md">
-					<div class="card-body gap-3">
-						<span class="text-sm font-medium" id="bewertung">Bewertung</span>
-						<form
-							method="POST"
-							action="?/rating"
-							use:enhance
-							onchange={(event) => {
-								if (event.target instanceof HTMLInputElement && event.target.type === 'radio') {
-									event.currentTarget.requestSubmit();
-								}
-							}}
-						>
-							<div class="flex flex-wrap items-center gap-3">
-								<div
-									class={[
-										'rating rating-lg rating-half rating-touch',
-										preview !== null && 'rating-preview'
-									]}
-									role="radiogroup"
-									aria-labelledby="bewertung"
-								>
-									<input
-										type="radio"
-										name="score"
-										value=""
-										class="rating-hidden"
-										aria-label="Bewertung entfernen"
-										checked={rating === null}
-									/>
-									{#each ratingScores as score (score)}
-										<input
-											type="radio"
-											name="score"
-											value={score}
-											class={[
-												'mask mask-star-2 bg-warning',
-												score % 2 === 1 ? 'mask-half-1' : 'mask-half-2'
-											]}
-											aria-label={`${score} von 10`}
-											aria-current={preview === score ? 'true' : undefined}
-											checked={rating === score}
-											onpointerenter={(event) => {
-												if (event.pointerType === 'mouse') preview = score;
-											}}
-											onpointerleave={leaveRating}
-											onpointercancel={() => (preview = null)}
-										/>
-									{/each}
-								</div>
-								<span class="text-sm opacity-70">
-									{shownRating === null ? 'Noch nicht bewertet' : `${shownRating}/10`}
-								</span>
-							</div>
-							<noscript>
-								<button class="btn btn-primary btn-sm mt-2" type="submit">Bewertung speichern</button>
-							</noscript>
-						</form>
-						{#if rating !== null}
-							<form method="POST" action="?/rating" use:enhance>
-								<input type="hidden" name="score" value="" />
-								<button class="btn btn-ghost btn-sm w-fit" type="submit">Entfernen</button>
-							</form>
-						{/if}
-					</div>
-				</div>
-			</section>
+        <div class="card bg-base-100 shadow-md">
+          <div class="card-body gap-3">
+            <span class="text-sm font-medium" id="bewertung">Bewertung</span>
+            <form
+              method="POST"
+              action="?/rating"
+              use:enhance
+              onchange={(event) => {
+                if (
+                  event.target instanceof HTMLInputElement &&
+                  event.target.type === "radio"
+                ) {
+                  event.currentTarget.requestSubmit();
+                }
+              }}
+            >
+              <div class="flex flex-wrap items-center gap-3">
+                <div
+                  class={[
+                    "rating rating-lg rating-half rating-touch",
+                    preview !== null && "rating-preview",
+                  ]}
+                  role="radiogroup"
+                  aria-labelledby="bewertung"
+                >
+                  <input
+                    type="radio"
+                    name="score"
+                    value=""
+                    class="rating-hidden"
+                    aria-label="Bewertung entfernen"
+                    checked={rating === null}
+                  />
+                  {#each ratingScores as score (score)}
+                    <input
+                      type="radio"
+                      name="score"
+                      value={score}
+                      class={[
+                        "mask mask-star-2 bg-warning",
+                        score % 2 === 1 ? "mask-half-1" : "mask-half-2",
+                      ]}
+                      aria-label={`${score} von 10`}
+                      aria-current={preview === score ? "true" : undefined}
+                      checked={rating === score}
+                      onpointerenter={(event) => {
+                        if (event.pointerType === "mouse") preview = score;
+                      }}
+                      onpointerleave={leaveRating}
+                      onpointercancel={() => (preview = null)}
+                    />
+                  {/each}
+                </div>
+                <span class="text-sm opacity-70">
+                  {shownRating === null
+                    ? "Noch nicht bewertet"
+                    : `${shownRating}/10`}
+                </span>
+              </div>
+              <noscript>
+                <button class="btn btn-primary btn-sm mt-2" type="submit">
+                  Bewertung speichern
+                </button>
+              </noscript>
+            </form>
+            {#if rating !== null}
+              <form method="POST" action="?/rating" use:enhance>
+                <input type="hidden" name="score" value="" />
+                <button class="btn btn-ghost btn-sm w-fit" type="submit">
+                  Entfernen
+                </button>
+              </form>
+            {/if}
+          </div>
+        </div>
+      </section>
 
-			{#if title.seasons.length > 0}
-				<section class="grid gap-3">
-					<div class="divider divider-start text-lg font-semibold"><h2>Staffeln</h2></div>
-					<ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-						{#each title.seasons as season (season.seasonNumber)}
-							{@const seasonPoster = tmdbImage(season.posterPath, 'w154')}
-							<li class="flex items-center gap-3 rounded-box bg-base-100 p-2 shadow-sm">
-								<div class="aspect-[2/3] w-12 shrink-0 overflow-hidden rounded-md bg-base-300">
-									{#if seasonPoster}
-										<img class="h-full w-full object-cover" src={seasonPoster} alt="" loading="lazy" />
-									{/if}
-								</div>
-								<div class="min-w-0">
-									<p class="font-medium">{seasonTitle(season)}</p>
-									<p class="text-sm opacity-70">
-										{#if season.year}{season.year} · {/if}{episodeLabel(season.episodeCount)}
-									</p>
-								</div>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
+      {#if title.seasons.length > 0}
+        <section class="grid gap-3">
+          <div class="divider divider-start text-lg font-semibold">
+            <h2>Staffeln</h2>
+          </div>
+          <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {#each title.seasons as season (season.seasonNumber)}
+              {@const seasonPoster = tmdbImage(season.posterPath, "w154")}
+              <li
+                class="flex items-center gap-3 rounded-box bg-base-100 p-2 shadow-sm"
+              >
+                <div
+                  class="aspect-2/3 w-12 shrink-0 overflow-hidden rounded-md bg-base-300"
+                >
+                  {#if seasonPoster}
+                    <img
+                      class="h-full w-full object-cover"
+                      src={seasonPoster}
+                      alt=""
+                      loading="lazy"
+                    />
+                  {/if}
+                </div>
+                <div class="min-w-0">
+                  <p class="font-medium">{seasonTitle(season)}</p>
+                  <p class="text-sm opacity-70">
+                    {#if season.year}{season.year} ·
+                    {/if}{episodeLabel(season.episodeCount)}
+                  </p>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
 
-			{#if title.cast.length > 0}
-				<section class="grid gap-3">
-					<div class="divider divider-start text-lg font-semibold"><h2>Darsteller</h2></div>
-					<ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
-						{#each title.cast as person (person.id)}
-							{@const portrait = tmdbImage(person.profilePath, 'w185')}
-							<li class="w-24 shrink-0 sm:w-28">
-								<div class="aspect-[2/3] overflow-hidden rounded-box bg-base-300">
-									{#if portrait && !brokenPortraits[person.id]}
-										<img
-											class="h-full w-full object-cover"
-											src={portrait}
-											alt=""
-											loading="lazy"
-											onerror={() => (brokenPortraits[person.id] = true)}
-										/>
-									{:else}
-										<div class="grid h-full place-items-center text-lg font-semibold opacity-60">
-											{initials(person.name)}
-										</div>
-									{/if}
-								</div>
-								<p class="mt-2 line-clamp-2 text-sm font-medium leading-tight">{person.name}</p>
-								{#if person.character}
-									<p class="line-clamp-2 text-xs opacity-70">{person.character}</p>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
+      {#if title.cast.length > 0}
+        <section class="grid gap-3">
+          <div class="divider divider-start text-lg font-semibold">
+            <h2>Darsteller</h2>
+          </div>
+          <ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
+            {#each title.cast as person (person.id)}
+              {@const portrait = tmdbImage(person.profilePath, "w185")}
+              <li class="w-24 shrink-0 sm:w-28">
+                <div class="aspect-2/3 overflow-hidden rounded-box bg-base-300">
+                  {#if portrait && !brokenPortraits[person.id]}
+                    <img
+                      class="h-full w-full object-cover"
+                      src={portrait}
+                      alt=""
+                      loading="lazy"
+                      onerror={() => (brokenPortraits[person.id] = true)}
+                    />
+                  {:else}
+                    <div
+                      class="grid h-full place-items-center text-lg font-semibold opacity-60"
+                    >
+                      {initials(person.name)}
+                    </div>
+                  {/if}
+                </div>
+                <p class="mt-2 line-clamp-2 text-sm font-medium leading-tight">
+                  {person.name}
+                </p>
+                {#if person.character}
+                  <p class="line-clamp-2 text-xs opacity-70">
+                    {person.character}
+                  </p>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
 
-			{#if title.videos.length > 0}
-				<section class="grid gap-3">
-					<div class="divider divider-start text-lg font-semibold"><h2>Trailer & Videos</h2></div>
-					<ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
-						{#each title.videos as video (video.key)}
-							<li class="w-56 shrink-0 sm:w-64">
-								<a
-									class="block"
-									href={`https://www.youtube.com/watch?v=${video.key}`}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									<div class="relative aspect-video overflow-hidden rounded-box bg-base-300">
-										<img
-											class="h-full w-full object-cover"
-											src={`https://i.ytimg.com/vi/${video.key}/hqdefault.jpg`}
-											alt=""
-											loading="lazy"
-										/>
-										<span class="absolute inset-0 grid place-items-center bg-black/25">
-											<span class="grid size-10 place-items-center rounded-full bg-black/70 text-white" aria-hidden="true">
-												<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="size-5" fill="currentColor">
-													<path d="M8 6.5v11l9-5.5z" />
-												</svg>
-											</span>
-										</span>
-									</div>
-									<p class="mt-2 line-clamp-2 text-sm font-medium leading-tight">{video.name}</p>
-									<span class="badge badge-outline badge-sm mt-1">{videoLabel(video.type)}</span>
-								</a>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
+      {#if title.videos.length > 0}
+        <section class="grid gap-3">
+          <div class="divider divider-start text-lg font-semibold">
+            <h2>Trailer & Videos</h2>
+          </div>
+          <ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
+            {#each title.videos as video (video.key)}
+              <li class="w-56 shrink-0 sm:w-64">
+                <a
+                  class="block"
+                  href={`https://www.youtube.com/watch?v=${video.key}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <div
+                    class="relative aspect-video overflow-hidden rounded-box bg-base-300"
+                  >
+                    <img
+                      class="h-full w-full object-cover"
+                      src={`https://i.ytimg.com/vi/${video.key}/hqdefault.jpg`}
+                      alt=""
+                      loading="lazy"
+                    />
+                    <span
+                      class="absolute inset-0 grid place-items-center bg-black/25"
+                    >
+                      <span
+                        class="grid size-10 place-items-center rounded-full bg-black/70 text-white"
+                        aria-hidden="true"
+                      >
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          viewBox="0 0 24 24"
+                          class="size-5"
+                          fill="currentColor"
+                        >
+                          <path d="M8 6.5v11l9-5.5z" />
+                        </svg>
+                      </span>
+                    </span>
+                  </div>
+                  <p
+                    class="mt-2 line-clamp-2 text-sm font-medium leading-tight"
+                  >
+                    {video.name}
+                  </p>
+                  <span class="badge badge-outline badge-sm mt-1">
+                    {videoLabel(video.type)}
+                  </span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
 
-			{#if title.collection && title.collection.parts.length > 0}
-				<section class="grid gap-3">
-					<div class="divider divider-start text-lg font-semibold">
-						<h2>Teil der Sammlung: {title.collection.name}</h2>
-					</div>
-					<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
-						{#each title.collection.parts as part (part.tmdbId)}
-							{@const partId = relatedKey(part)}
-							<PosterCard
-								href={titleHref(part.mediaType, part.tmdbId)}
-								title={part.title}
-								year={part.year}
-								mediaType={part.mediaType}
-								posterUrl={tmdbImage(part.posterPath, 'w342')}
-								current={part.tmdbId === title.tmdbId}
-							>
-								{#snippet action()}
-									{@render watchToggle(part, partId)}
-								{/snippet}
-							</PosterCard>
-						{/each}
-					</ul>
-				</section>
-			{/if}
+      {#if title.collection && title.collection.parts.length > 0}
+        <section class="grid gap-3">
+          <div class="divider divider-start text-lg font-semibold">
+            <h2>Teil der Sammlung: {title.collection.name}</h2>
+          </div>
+          <ul
+            class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
+          >
+            {#each title.collection.parts as part (part.tmdbId)}
+              {@const partId = relatedKey(part)}
+              <PosterCard
+                href={titleHref(part.mediaType, part.tmdbId)}
+                title={part.title}
+                year={part.year}
+                mediaType={part.mediaType}
+                posterUrl={tmdbImage(part.posterPath, "w342")}
+                current={part.tmdbId === title.tmdbId}
+              >
+                {#snippet action()}
+                  {@render watchToggle(part, partId)}
+                {/snippet}
+              </PosterCard>
+            {/each}
+          </ul>
+        </section>
+      {/if}
 
-			{#if title.similar.length > 0}
-				<section class="grid gap-3">
-					<div class="divider divider-start text-lg font-semibold">
-						<h2>{title.mediaType === 'movie' ? 'Ähnliche Filme' : 'Ähnliche Serien'}</h2>
-					</div>
-					<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
-						{#each title.similar as item (item.tmdbId)}
-							{@const itemId = relatedKey(item)}
-							<PosterCard
-								href={titleHref(item.mediaType, item.tmdbId)}
-								title={item.title}
-								year={item.year}
-								mediaType={item.mediaType}
-								posterUrl={tmdbImage(item.posterPath, 'w342')}
-							>
-								{#snippet action()}
-									{@render watchToggle(item, itemId)}
-								{/snippet}
-							</PosterCard>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-
-		{/if}
-	</div>
+      {#if title.similar.length > 0}
+        <section class="grid gap-3">
+          <div class="divider divider-start text-lg font-semibold">
+            <h2>
+              {title.mediaType === "movie"
+                ? "Ähnliche Filme"
+                : "Ähnliche Serien"}
+            </h2>
+          </div>
+          <ul
+            class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
+          >
+            {#each title.similar as item (item.tmdbId)}
+              {@const itemId = relatedKey(item)}
+              <PosterCard
+                href={titleHref(item.mediaType, item.tmdbId)}
+                title={item.title}
+                year={item.year}
+                mediaType={item.mediaType}
+                posterUrl={tmdbImage(item.posterPath, "w342")}
+              >
+                {#snippet action()}
+                  {@render watchToggle(item, itemId)}
+                {/snippet}
+              </PosterCard>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+    {/if}
+  </div>
 </main>
 
 <style>
-	.rating-touch {
-		--size: 3rem;
-	}
+  .rating-touch {
+    --size: 3rem;
+  }
 
-	.rating-touch .rating-hidden {
-		width: 0.5rem;
-	}
+  .rating-touch .rating-hidden {
+    width: 0.5rem;
+  }
 
-	.rating-preview > :checked,
-	.rating-preview > :has(~ :checked) {
-		opacity: 0.2;
-	}
+  .rating-preview > :checked,
+  .rating-preview > :has(~ :checked) {
+    opacity: 0.2;
+  }
 
-	.rating-preview > [aria-current='true'],
-	.rating-preview > :has(~ [aria-current='true']) {
-		opacity: 1;
-	}
+  .rating-preview > [aria-current="true"],
+  .rating-preview > :has(~ [aria-current="true"]) {
+    opacity: 1;
+  }
 </style>
