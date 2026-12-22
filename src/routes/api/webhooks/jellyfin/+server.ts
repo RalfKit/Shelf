@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
 import { jellyfinConfigRow } from '#lib/server/jellyfin-config.js';
-import { syncJellyfin } from '#lib/server/jellyfin-sync.js';
+import { triggerJellyfinSyncInBackground } from '#lib/server/jellyfin-sync.js';
 import type { RequestHandler } from './$types';
 
 function secretsEqual(left: string, right: string) {
@@ -59,7 +59,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 				.limit(1);
 			userId = mapped?.id;
 		}
-		void syncJellyfin(userId ? { userId } : undefined);
+		triggerJellyfinSyncInBackground(userId ? { userId } : undefined);
 	}
 
 	return json({ ok: true });

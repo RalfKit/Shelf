@@ -10,7 +10,7 @@ import {
 	syncIntervals
 } from '#lib/server/jellyfin-config.js';
 import { getJellyfinUsers, jellyfinErrorMessage, testJellyfinConnection } from '#lib/server/jellyfin.js';
-import { syncJellyfin } from '#lib/server/jellyfin-sync.js';
+import { jellyfinSyncProgress, triggerJellyfinSyncInBackground } from '#lib/server/jellyfin-sync.js';
 import { jellyfinConfig } from '#lib/server/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { BETTER_AUTH_URL } from '$app/env/private';
@@ -41,7 +41,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const connection = await effectiveJellyfinConnection();
 	if (connection) {
 		try {
-			jellyfinUsers = await getJellyfinUsers(connection);
+			jellyfinUsers = await getJellyfinUsers({ ...connection, timeoutMs: 5000 });
 		} catch {
 			jellyfinUsers = [];
 		}
@@ -52,6 +52,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		openRegistration: await registrationOpen(),
 		jellyfin,
 		jellyfinUsers,
+		sync: jellyfinSyncProgress(),
 		webhookUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/webhooks/jellyfin`
 	};
 };
@@ -124,9 +125,10 @@ export const actions: Actions = {
 			}
 		}
 		if (intent === 'sync') {
-			const result = await syncJellyfin();
-			if (!result.ok) return fail(400, { message: result.error ?? 'Die Synchronisierung ist fehlgeschlagen.' });
-			return { saved: result.summary };
+			const connection = await effectiveJellyfinConnection();
+			if (!connection) return fail(400, { message: 'Jellyfin ist nicht eingerichtet.' });
+			const started = triggerJellyfinSyncInBackground();
+			return { saved: started ? 'Synchronisierung im Hintergrund gestartet.' : 'Synchronisierung läuft bereits.' };
 		}
 		const interval = Number(String(form.get('syncIntervalMinutes') ?? ''));
 		if (!syncIntervals.includes(interval as (typeof syncIntervals)[number])) {

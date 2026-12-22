@@ -4,6 +4,7 @@ export type JellyfinConnection = {
 	url: string;
 	apiKey: string;
 	allowInsecureTls?: boolean;
+	timeoutMs?: number;
 };
 
 export type JellyfinServerInfo = {
@@ -94,7 +95,16 @@ export function jellyfinErrorMessage(error: unknown) {
 	return `Jellyfin-Anfrage fehlgeschlagen: ${detail}.${hint}`;
 }
 
-function insecureGet(url: URL, apiKey: string, redirects = 0): Promise<{ status: number; body: string }> {
+function requestTimeout(config: JellyfinConnection) {
+	return config.timeoutMs && config.timeoutMs > 0 ? config.timeoutMs : 20000;
+}
+
+function insecureGet(
+	url: URL,
+	apiKey: string,
+	timeoutMs: number,
+	redirects = 0
+): Promise<{ status: number; body: string }> {
 	return new Promise((resolve, reject) => {
 		const request = https.request(
 			url,
@@ -102,7 +112,7 @@ function insecureGet(url: URL, apiKey: string, redirects = 0): Promise<{ status:
 				method: 'GET',
 				headers: jellyfinHeaders(apiKey),
 				rejectUnauthorized: false,
-				timeout: 20000
+				timeout: timeoutMs
 			},
 			(response) => {
 				const status = response.statusCode ?? 0;
@@ -114,7 +124,7 @@ function insecureGet(url: URL, apiKey: string, redirects = 0): Promise<{ status:
 						reject(new Error('Jellyfin hat auf eine Nicht-HTTPS-Adresse umgeleitet.'));
 						return;
 					}
-					resolve(insecureGet(next, apiKey, redirects + 1));
+					resolve(insecureGet(next, apiKey, timeoutMs, redirects + 1));
 					return;
 				}
 				const chunks: Buffer[] = [];
@@ -139,14 +149,15 @@ async function jellyfinGet<T>(config: JellyfinConnection, path: string, params?:
 	try {
 		let status = 0;
 		let body = '';
+		const timeoutMs = requestTimeout(config);
 		if (config.allowInsecureTls && url.protocol === 'https:') {
-			const response = await insecureGet(url, config.apiKey);
+			const response = await insecureGet(url, config.apiKey, timeoutMs);
 			status = response.status;
 			body = response.body;
 		} else {
 			const response = await fetch(url, {
 				headers: jellyfinHeaders(config.apiKey),
-				signal: AbortSignal.timeout(20000)
+				signal: AbortSignal.timeout(timeoutMs)
 			});
 			status = response.status;
 			body = await response.text();

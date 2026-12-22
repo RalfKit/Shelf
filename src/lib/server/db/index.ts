@@ -9,6 +9,8 @@ if (!DATABASE_URL) throw new Error('DATABASE_URL ist nicht gesetzt');
 mkdirSync(dirname(DATABASE_URL), { recursive: true });
 
 const client = new DatabaseSync(DATABASE_URL);
+client.exec('PRAGMA journal_mode = WAL');
+client.exec('PRAGMA busy_timeout = 5000');
 client.exec('PRAGMA foreign_keys = ON');
 
 export function ensureWatchHistoryTable() {

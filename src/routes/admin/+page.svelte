@@ -1,7 +1,37 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	let sync = $state(
+		untrack(() => ({
+			running: data.sync.running,
+			phase: data.sync.phase,
+			processed: data.sync.processed,
+			total: data.sync.total,
+			startedAt: data.sync.startedAt,
+			lastSyncAt: data.jellyfin.lastSyncAt,
+			lastSyncStatus: data.jellyfin.lastSyncStatus,
+			lastSyncSummary: data.jellyfin.lastSyncSummary,
+			lastSyncError: data.jellyfin.lastSyncError
+		}))
+	);
+
+	async function refreshSyncStatus() {
+		const response = await fetch('/api/admin/jellyfin/status');
+		if (!response.ok) return;
+		sync = await response.json();
+	}
+
+	function pollSyncStatus() {
+		void refreshSyncStatus();
+		const timer = setInterval(() => {
+			void refreshSyncStatus();
+		}, 2000);
+		return () => clearInterval(timer);
+	}
 </script>
 
 <svelte:head>
@@ -104,16 +134,47 @@
 					<input type="hidden" name="intent" value="test" />
 					<button class="btn btn-outline btn-sm" type="submit">Verbindung testen</button>
 				</form>
-				<form method="POST" action="?/jellyfin">
+				<form
+					method="POST"
+					action="?/jellyfin"
+					use:enhance={() => {
+						return async ({ result, update }) => {
+							await update();
+							if (result.type === 'success') {
+								sync.running = true;
+								void refreshSyncStatus();
+							}
+						};
+					}}
+				>
 					<input type="hidden" name="intent" value="sync" />
-					<button class="btn btn-outline btn-sm" type="submit">Jetzt synchronisieren</button>
+					<button class="btn btn-outline btn-sm" type="submit" disabled={sync.running}>
+						Jetzt synchronisieren
+					</button>
 				</form>
 			</div>
-			{#if data.jellyfin.lastSyncAt || data.jellyfin.lastSyncSummary || data.jellyfin.lastSyncError}
+			{#if sync.running}
+				<div class="grid gap-2" role="status" {@attach pollSyncStatus}>
+					<p class="flex items-center gap-2 text-sm">
+						<span class="loading loading-spinner loading-sm"></span>
+						Synchronisiere im Hintergrund…
+						{#if sync.total > 0}
+							({sync.processed} / {sync.total} Titel)
+						{:else if sync.phase}
+							({sync.phase})
+						{/if}
+					</p>
+					{#if sync.total > 0}
+						<progress class="progress progress-primary w-full" value={sync.processed} max={sync.total}></progress>
+					{:else}
+						<progress class="progress progress-primary w-full"></progress>
+					{/if}
+				</div>
+			{:else if sync.lastSyncAt || sync.lastSyncSummary || sync.lastSyncError}
 				<p class="text-sm opacity-70">
-					Letzter Sync: {data.jellyfin.lastSyncStatus}
-					{#if data.jellyfin.lastSyncSummary} · {data.jellyfin.lastSyncSummary}{/if}
-					{#if data.jellyfin.lastSyncError} · {data.jellyfin.lastSyncError}{/if}
+					Letzter Sync: {sync.lastSyncStatus}
+					{#if sync.lastSyncSummary} · {sync.lastSyncSummary}{/if}
+					{#if sync.lastSyncError} · {sync.lastSyncError}{/if}
 				</p>
 			{/if}
 			<div class="grid gap-2">

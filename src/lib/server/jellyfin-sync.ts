@@ -1,8 +1,8 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { kindFor, type MediaType } from '#lib/media.js';
 import { findTitle, metadataLanguageFor, trackAfterWatch, upsertTitle } from './catalog.js';
 import { db } from './db/index.js';
-import { jellyfinConfig, jellyfinLibrary, user, watchHistory } from './db/schema.js';
+import { jellyfinConfig, jellyfinLibrary, titles, user, watchHistory } from './db/schema.js';
 import { effectiveJellyfinConnection, jellyfinConfigRow } from './jellyfin-config.js';
 import {
 	getJellyfinLibraryItems,
@@ -19,15 +19,43 @@ type SyncResult = {
 	error?: string;
 };
 
+export type JellyfinSyncProgress = {
+	running: boolean;
+	phase: string;
+	processed: number;
+	total: number;
+	startedAt: string | null;
+};
+
 type SyncGlobal = typeof globalThis & {
 	shelfJellyfinSync?: Promise<SyncResult>;
 	shelfJellyfinTimer?: ReturnType<typeof setInterval>;
+	shelfJellyfinProgress?: JellyfinSyncProgress;
 };
 
 const syncGlobal = globalThis as SyncGlobal;
+const idleProgress: JellyfinSyncProgress = {
+	running: false,
+	phase: '',
+	processed: 0,
+	total: 0,
+	startedAt: null
+};
 
 function stamp() {
 	return new Date().toISOString();
+}
+
+function yieldLoop() {
+	return new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+function setProgress(patch: Partial<JellyfinSyncProgress>) {
+	syncGlobal.shelfJellyfinProgress = { ...jellyfinSyncProgress(), ...patch };
+}
+
+export function jellyfinSyncProgress(): JellyfinSyncProgress {
+	return syncGlobal.shelfJellyfinProgress ?? idleProgress;
 }
 
 async function mapPool<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
@@ -42,68 +70,17 @@ async function mapPool<T>(items: T[], limit: number, worker: (item: T) => Promis
 	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => run()));
 }
 
-async function refreshLibrary(serverId: string | null) {
-	const connection = await effectiveJellyfinConnection();
-	if (!connection) return 0;
-	const items = await getJellyfinLibraryItems(connection);
-	const updatedAt = stamp();
-	const keep = new Set(items.map((item) => `${item.mediaType}-${item.tmdbId}`));
-	for (const item of items) {
-		await db
-			.insert(jellyfinLibrary)
-			.values({
-				mediaType: item.mediaType,
-				tmdbId: item.tmdbId,
-				jellyfinItemId: item.jellyfinItemId,
-				jellyfinServerId: serverId,
-				updatedAt
-			})
-			.onConflictDoUpdate({
-				target: [jellyfinLibrary.mediaType, jellyfinLibrary.tmdbId],
-				set: {
-					jellyfinItemId: item.jellyfinItemId,
-					jellyfinServerId: serverId,
-					updatedAt
-				}
-			});
-	}
-	const existing = await db.select().from(jellyfinLibrary);
-	for (const row of existing) {
-		if (!keep.has(`${row.mediaType}-${row.tmdbId}`)) {
-			await db
-				.delete(jellyfinLibrary)
-				.where(and(eq(jellyfinLibrary.mediaType, row.mediaType), eq(jellyfinLibrary.tmdbId, row.tmdbId)));
-		}
-	}
-	return items.length;
+function titleKey(mediaType: MediaType, tmdbId: number) {
+	return `${mediaType}-${tmdbId}`;
 }
 
-async function ensureTitle(mediaType: MediaType, tmdbId: number, language: 'de' | 'en') {
-	const stored = await findTitle(kindFor(mediaType), tmdbId);
-	if (stored && (mediaType === 'movie' || stored.episodeCount !== null)) return stored.id;
-	const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
-	if (!remote.ok) return stored?.id ?? null;
-	return upsertTitle(remote.title, language);
+function historyKey(titleId: number, seasonNumber: number | null, episodeNumber: number | null) {
+	return `${titleId}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
 }
 
-async function alreadyImported(
-	userId: string,
-	titleId: number,
-	item: JellyfinPlayedItem
-) {
-	const filters = [eq(watchHistory.userId, userId), eq(watchHistory.titleId, titleId)];
-	if (item.seasonNumber === null) filters.push(isNull(watchHistory.seasonNumber));
-	else filters.push(eq(watchHistory.seasonNumber, item.seasonNumber));
-	if (item.episodeNumber === null) filters.push(isNull(watchHistory.episodeNumber));
-	else filters.push(eq(watchHistory.episodeNumber, item.episodeNumber));
-
-	const rows = await db
-		.select({ watchedAt: watchHistory.watchedAt })
-		.from(watchHistory)
-		.where(and(...filters));
-
-	if (!item.lastPlayedAt) return rows.length > 0;
-	const played = new Date(item.lastPlayedAt).getTime();
+function alreadyImported(rows: { watchedAt: string | null }[], lastPlayedAt: string | null) {
+	if (!lastPlayedAt) return rows.length > 0;
+	const played = new Date(lastPlayedAt).getTime();
 	if (Number.isNaN(played)) return rows.length > 0;
 	return rows.some((row) => {
 		if (!row.watchedAt) return false;
@@ -112,51 +89,197 @@ async function alreadyImported(
 	});
 }
 
+async function refreshLibrary(serverId: string | null) {
+	const connection = await effectiveJellyfinConnection();
+	if (!connection) return 0;
+	const items = await getJellyfinLibraryItems(connection);
+	const updatedAt = stamp();
+	const keep = new Set(items.map((item) => titleKey(item.mediaType, item.tmdbId)));
+	setProgress({ phase: 'Bibliothek', processed: 0, total: items.length });
+
+	for (let index = 0; index < items.length; index += 50) {
+		const chunk = items.slice(index, index + 50);
+		await db
+			.insert(jellyfinLibrary)
+			.values(
+				chunk.map((item) => ({
+					mediaType: item.mediaType,
+					tmdbId: item.tmdbId,
+					jellyfinItemId: item.jellyfinItemId,
+					jellyfinServerId: serverId,
+					updatedAt
+				}))
+			)
+			.onConflictDoUpdate({
+				target: [jellyfinLibrary.mediaType, jellyfinLibrary.tmdbId],
+				set: {
+					jellyfinItemId: sql`excluded.jellyfin_item_id`,
+					jellyfinServerId: serverId,
+					updatedAt
+				}
+			});
+		setProgress({ processed: Math.min(index + chunk.length, items.length) });
+		await yieldLoop();
+	}
+
+	const existing = await db.select().from(jellyfinLibrary);
+	const stale = existing.filter((row) => !keep.has(titleKey(row.mediaType, row.tmdbId)));
+	for (let index = 0; index < stale.length; index += 50) {
+		const chunk = stale.slice(index, index + 50);
+		for (const row of chunk) {
+			await db
+				.delete(jellyfinLibrary)
+				.where(and(eq(jellyfinLibrary.mediaType, row.mediaType), eq(jellyfinLibrary.tmdbId, row.tmdbId)));
+		}
+		await yieldLoop();
+	}
+	return items.length;
+}
+
+async function loadStoredTitles(keys: { mediaType: MediaType; tmdbId: number }[]) {
+	const stored = new Map<string, typeof titles.$inferSelect>();
+	const movieIds = keys.filter((key) => key.mediaType === 'movie').map((key) => key.tmdbId);
+	const seriesIds = keys.filter((key) => key.mediaType === 'tv').map((key) => key.tmdbId);
+	for (const [kind, ids] of [
+		['movie', movieIds],
+		['series', seriesIds]
+	] as const) {
+		for (let index = 0; index < ids.length; index += 200) {
+			const chunk = ids.slice(index, index + 200);
+			if (chunk.length === 0) continue;
+			const rows = await db
+				.select()
+				.from(titles)
+				.where(and(eq(titles.kind, kind), inArray(titles.tmdbId, chunk)));
+			for (const row of rows) {
+				stored.set(titleKey(kind === 'movie' ? 'movie' : 'tv', row.tmdbId), row);
+			}
+			await yieldLoop();
+		}
+	}
+	return stored;
+}
+
+async function ensureTitle(
+	mediaType: MediaType,
+	tmdbId: number,
+	language: 'de' | 'en',
+	stored: Map<string, typeof titles.$inferSelect>
+) {
+	const key = titleKey(mediaType, tmdbId);
+	const existing = stored.get(key);
+	if (existing && (mediaType === 'movie' || existing.episodeCount !== null)) return existing.id;
+	const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
+	if (!remote.ok) return existing?.id ?? null;
+	const id = await upsertTitle(remote.title, language);
+	const saved = await findTitle(kindFor(mediaType), tmdbId);
+	if (saved) stored.set(key, saved);
+	return id;
+}
+
 async function importUser(userId: string, jellyfinUserId: string) {
 	const connection = await effectiveJellyfinConnection();
 	if (!connection) return { movies: 0, episodes: 0 };
 	const language = (await metadataLanguageFor(userId)) ?? 'de';
 	const played = await getJellyfinPlayedItems(connection, jellyfinUserId);
-	const missing = new Map<string, { mediaType: MediaType; tmdbId: number }>();
+	const groups = new Map<string, JellyfinPlayedItem[]>();
 	for (const item of played) {
-		const stored = await findTitle(kindFor(item.mediaType), item.tmdbId);
-		if (!stored || (item.mediaType === 'tv' && stored.episodeCount === null)) {
-			missing.set(`${item.mediaType}-${item.tmdbId}`, { mediaType: item.mediaType, tmdbId: item.tmdbId });
-		}
+		const key = titleKey(item.mediaType, item.tmdbId);
+		const list = groups.get(key) ?? [];
+		list.push(item);
+		groups.set(key, list);
 	}
-	await mapPool([...missing.values()], 4, async (item) => {
+
+	const stored = await loadStoredTitles(
+		[...groups.values()].map((items) => ({ mediaType: items[0].mediaType, tmdbId: items[0].tmdbId }))
+	);
+	const missing = [...groups.values()]
+		.map((items) => items[0])
+		.filter((item) => {
+			const row = stored.get(titleKey(item.mediaType, item.tmdbId));
+			return !row || (item.mediaType === 'tv' && row.episodeCount === null);
+		});
+	setProgress({ phase: 'Titel laden', processed: 0, total: missing.length });
+	let hydrated = 0;
+	await mapPool(missing, 4, async (item) => {
 		try {
-			await ensureTitle(item.mediaType, item.tmdbId, language);
+			await ensureTitle(item.mediaType, item.tmdbId, language, stored);
 		} catch {
 			// skip titles TMDB cannot hydrate
 		}
+		hydrated += 1;
+		setProgress({ processed: hydrated });
+		await yieldLoop();
 	});
+
+	const historyRows = await db
+		.select({
+			titleId: watchHistory.titleId,
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber,
+			watchedAt: watchHistory.watchedAt
+		})
+		.from(watchHistory)
+		.where(eq(watchHistory.userId, userId));
+	const history = new Map<string, { watchedAt: string | null }[]>();
+	for (const row of historyRows) {
+		const key = historyKey(row.titleId, row.seasonNumber, row.episodeNumber);
+		const list = history.get(key) ?? [];
+		list.push({ watchedAt: row.watchedAt });
+		history.set(key, list);
+	}
 
 	let movies = 0;
 	let episodes = 0;
-	const touched = new Set<number>();
-	for (const item of played) {
-		const titleId = await ensureTitle(item.mediaType, item.tmdbId, language);
-		if (!titleId) continue;
-		if (await alreadyImported(userId, titleId, item)) {
-			touched.add(titleId);
+	let processed = 0;
+	setProgress({ phase: 'Verlauf', processed: 0, total: groups.size });
+	for (const items of groups.values()) {
+		const first = items[0];
+		const titleId = await ensureTitle(first.mediaType, first.tmdbId, language, stored);
+		if (!titleId) {
+			processed += 1;
+			setProgress({ processed });
+			await yieldLoop();
 			continue;
 		}
-		const createdAt = stamp();
-		await db.insert(watchHistory).values({
-			userId,
-			titleId,
-			seasonNumber: item.seasonNumber,
-			episodeNumber: item.episodeNumber,
-			watchedAt: item.lastPlayedAt,
-			source: 'jellyfin',
-			createdAt
-		});
-		touched.add(titleId);
-		if (item.mediaType === 'movie') movies += 1;
-		else episodes += 1;
+
+		const inserts: {
+			userId: string;
+			titleId: number;
+			seasonNumber: number | null;
+			episodeNumber: number | null;
+			watchedAt: string | null;
+			source: 'jellyfin';
+			createdAt: string;
+		}[] = [];
+		for (const item of items) {
+			const key = historyKey(titleId, item.seasonNumber, item.episodeNumber);
+			const existing = history.get(key) ?? [];
+			if (alreadyImported(existing, item.lastPlayedAt)) continue;
+			const createdAt = stamp();
+			inserts.push({
+				userId,
+				titleId,
+				seasonNumber: item.seasonNumber,
+				episodeNumber: item.episodeNumber,
+				watchedAt: item.lastPlayedAt,
+				source: 'jellyfin',
+				createdAt
+			});
+			existing.push({ watchedAt: item.lastPlayedAt });
+			history.set(key, existing);
+			if (item.mediaType === 'movie') movies += 1;
+			else episodes += 1;
+		}
+
+		for (let index = 0; index < inserts.length; index += 50) {
+			await db.insert(watchHistory).values(inserts.slice(index, index + 50));
+		}
+		await trackAfterWatch(userId, titleId);
+		processed += 1;
+		setProgress({ processed });
+		await yieldLoop();
 	}
-	for (const titleId of touched) await trackAfterWatch(userId, titleId);
 	return { movies, episodes };
 }
 
@@ -167,6 +290,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 	}
 
 	try {
+		setProgress({ phase: 'Verbindung', processed: 0, total: 0 });
 		const info = await testJellyfinConnection(connection);
 		await db
 			.update(jellyfinConfig)
@@ -212,11 +336,25 @@ async function runSync(userId?: string): Promise<SyncResult> {
 
 export async function syncJellyfin(options?: { userId?: string }) {
 	if (syncGlobal.shelfJellyfinSync) return syncGlobal.shelfJellyfinSync;
+	setProgress({
+		running: true,
+		phase: 'Start',
+		processed: 0,
+		total: 0,
+		startedAt: stamp()
+	});
 	const pending = runSync(options?.userId).finally(() => {
 		syncGlobal.shelfJellyfinSync = undefined;
+		setProgress({ ...idleProgress });
 	});
 	syncGlobal.shelfJellyfinSync = pending;
 	return pending;
+}
+
+export function triggerJellyfinSyncInBackground(options?: { userId?: string }) {
+	if (syncGlobal.shelfJellyfinSync) return false;
+	void syncJellyfin(options);
+	return true;
 }
 
 export async function jellyfinLibraryLink(mediaType: MediaType, tmdbId: number) {
@@ -240,7 +378,7 @@ async function maybeSync() {
 		const age = Date.now() - new Date(row.lastSyncAt).getTime();
 		if (age < row.syncIntervalMinutes * 60_000) return;
 	}
-	await syncJellyfin();
+	triggerJellyfinSyncInBackground();
 }
 
 export function startJellyfinScheduler() {
