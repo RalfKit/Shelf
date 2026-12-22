@@ -3,9 +3,11 @@ import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { auth } from '#lib/server/auth.js';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
-import { db } from '#lib/server/db/index.js';
+import { db, ensureThemeColumn } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
+import { themeFor } from '#lib/server/catalog.js';
 import { registrationOpen } from '#lib/server/settings.js';
+import { themePreference } from '#lib/theme.js';
 
 async function hasUsers() {
 	const existing = await db.select({ id: user.id }).from(user).limit(1);
@@ -32,9 +34,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return new Response('Registrierung ist geschlossen.', { status: 403 });
 	}
 
+	ensureThemeColumn();
 	const session = await auth.api.getSession({ headers: event.request.headers });
 	event.locals.user = session?.user ?? null;
 	event.locals.session = session?.session ?? null;
+	event.locals.theme = 'system';
+	if (event.locals.user) {
+		event.locals.theme = themePreference(await themeFor(event.locals.user.id));
+	}
 
 	if (!pathname.startsWith('/api/auth')) {
 		const setup = !(await hasUsers());
@@ -51,5 +58,20 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (!setup && !event.locals.user && !isLogin && !(isRegister && open)) redirect(303, '/login');
 	}
 
-	return svelteKitHandler({ event, resolve, auth, building });
+	return svelteKitHandler({
+		event,
+		resolve: (resolvedEvent) =>
+			resolve(resolvedEvent, {
+				transformPageChunk: async ({ html }) => {
+					const theme = event.locals.user
+						? themePreference(await themeFor(event.locals.user.id))
+						: 'system';
+					event.locals.theme = theme;
+					if (theme === 'system') return html;
+					return html.replace('<html lang="de">', `<html lang="de" data-theme="${theme}">`);
+				}
+			}),
+		auth,
+		building
+	});
 };

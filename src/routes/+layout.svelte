@@ -1,10 +1,16 @@
 <script lang="ts">
-	import './layout.css';
+	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { applyTheme, themePreference } from '#lib/theme.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+
+	afterNavigate(() => {
+		applyTheme(themePreference(data.theme));
+	});
 
 	const links = [
 		{ href: '/watchlist', label: 'Watchlist' },

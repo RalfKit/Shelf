@@ -7,6 +7,7 @@ declare global {
 		interface Locals {
 			user: AuthSession['user'] | null;
 			session: AuthSession['session'] | null;
+			theme: import('#lib/theme.js').ThemePreference;
 		}
 	}
 }

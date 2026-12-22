@@ -1,3 +1,4 @@
+import { isThemePreference, themePreference } from '#lib/theme.js';
 import { auth } from '#lib/server/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
@@ -13,7 +14,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.select({
 			email: user.email,
 			name: user.name,
-			metadataLanguage: user.metadataLanguage
+			metadataLanguage: user.metadataLanguage,
+			theme: user.theme
 		})
 		.from(user)
 		.where(eq(user.id, locals.user.id))
@@ -23,6 +25,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		email: row.email,
 		name: row.name,
 		metadataLanguage: row.metadataLanguage === 'en' ? 'en' : 'de',
+		theme: themePreference(row.theme),
 		isAdmin: locals.user.role === 'admin'
 	};
 };
@@ -48,6 +51,15 @@ export const actions: Actions = {
 		if (language !== 'de' && language !== 'en') return fail(400, { message: 'Die Sprache ist ungültig.' });
 		await db.update(user).set({ metadataLanguage: language, updatedAt: new Date() }).where(eq(user.id, locals.user.id));
 		return { saved: 'Sprache gespeichert.' };
+	},
+	design: async ({ request, locals }) => {
+		if (!locals.user) redirect(303, '/login');
+		const form = await request.formData();
+		const theme = String(form.get('theme') ?? '');
+		if (!isThemePreference(theme)) return fail(400, { message: 'Das Design ist ungültig.' });
+		await db.update(user).set({ theme, updatedAt: new Date() }).where(eq(user.id, locals.user.id));
+		locals.theme = theme;
+		return { saved: 'Design gespeichert.' };
 	},
 	passwort: async ({ request, locals }) => {
 		if (!locals.user) redirect(303, '/login');

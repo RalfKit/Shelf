@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { applyTheme, themeLabels, themePreferences, themePreference } from '#lib/theme.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -45,6 +46,21 @@
 					</select>
 				</label>
 				<button class="btn btn-primary" type="submit">Sprache speichern</button>
+			</form>
+			<form method="POST" action="?/design" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Design</span>
+					<select
+						class="select w-full"
+						name="theme"
+						onchange={(event) => applyTheme(themePreference(event.currentTarget.value))}
+					>
+						{#each themePreferences as theme (theme)}
+							<option value={theme} selected={data.theme === theme}>{themeLabels[theme]}</option>
+						{/each}
+					</select>
+				</label>
+				<button class="btn btn-primary" type="submit">Design speichern</button>
 			</form>
 		</div>
 	</section>

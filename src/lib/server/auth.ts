@@ -33,7 +33,8 @@ export const auth = betterAuth({
 	user: {
 		additionalFields: {
 			jellyfinUserId: { type: 'string', required: false, input: false },
-			metadataLanguage: { type: 'string', required: false, defaultValue: 'de', input: false }
+			metadataLanguage: { type: 'string', required: false, defaultValue: 'de', input: false },
+			theme: { type: 'string', required: false, defaultValue: 'system', input: false }
 		}
 	},
 	databaseHooks: {

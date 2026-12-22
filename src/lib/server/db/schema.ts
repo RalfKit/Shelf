@@ -28,7 +28,8 @@ export const user = sqliteTable(
 		banReason: text('ban_reason'),
 		banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
 		jellyfinUserId: text('jellyfin_user_id').unique(),
-		metadataLanguage: text('metadata_language').default('de')
+		metadataLanguage: text('metadata_language').default('de'),
+		theme: text('theme').default('system')
 	},
 	(table) => [check('user_role', sql`${table.role} IS NULL OR ${table.role} IN ('admin', 'user')`)]
 );

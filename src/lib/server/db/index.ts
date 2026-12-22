@@ -11,4 +11,14 @@ mkdirSync(dirname(DATABASE_URL), { recursive: true });
 const client = new DatabaseSync(DATABASE_URL);
 client.exec('PRAGMA foreign_keys = ON');
 
+export function ensureThemeColumn() {
+	const table = client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'").get();
+	if (!table) return;
+	const columns = client.prepare('PRAGMA table_info(user)').all() as { name: string }[];
+	if (columns.some((column) => column.name === 'theme')) return;
+	client.exec("ALTER TABLE user ADD COLUMN theme TEXT DEFAULT 'system'");
+}
+
+ensureThemeColumn();
+
 export const db = drizzle({ client });

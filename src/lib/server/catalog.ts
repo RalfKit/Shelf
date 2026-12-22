@@ -23,6 +23,11 @@ function asGenres(value: unknown) {
 	return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
 }
 
+export async function themeFor(userId: string) {
+	const [row] = await db.select({ theme: user.theme }).from(user).where(eq(user.id, userId)).limit(1);
+	return row?.theme ?? null;
+}
+
 export async function metadataLanguageFor(userId: string): Promise<MetadataLanguage | null> {
 	const [row] = await db
 		.select({ metadataLanguage: user.metadataLanguage })
