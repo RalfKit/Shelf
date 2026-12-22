@@ -362,3 +362,52 @@ export const sonarrSeries = sqliteTable(
 		index('sonarr_series_tmdb_id').on(table.tmdbId)
 	]
 );
+
+export const radarrAvailabilityModes = ['announced', 'inCinemas', 'released'] as const;
+export const radarrSyncStatuses = ['idle', 'ok', 'error'] as const;
+
+export const radarrConfig = sqliteTable(
+	'radarr_config',
+	{
+		id: integer('id').primaryKey(),
+		url: text('url'),
+		apiKey: text('api_key'),
+		allowInsecureTls: integer('allow_insecure_tls', { mode: 'boolean' }),
+		rootFolderPath: text('root_folder_path'),
+		qualityProfileId: integer('quality_profile_id'),
+		minimumAvailability: text('minimum_availability', { enum: radarrAvailabilityModes })
+			.notNull()
+			.default('released'),
+		searchOnAdd: integer('search_on_add', { mode: 'boolean' }).notNull().default(true),
+		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(30),
+		listToken: text('list_token'),
+		lastSyncAt: text('last_sync_at'),
+		lastSyncStatus: text('last_sync_status', { enum: radarrSyncStatuses }).notNull().default('idle'),
+		lastSyncSummary: text('last_sync_summary'),
+		lastSyncError: text('last_sync_error')
+	},
+	(table) => [
+		check('radarr_config_singleton', sql`${table.id} = 1`),
+		check(
+			'radarr_config_availability',
+			sql`${table.minimumAvailability} IN ('announced', 'inCinemas', 'released')`
+		),
+		check('radarr_config_status', sql`${table.lastSyncStatus} IN ('idle', 'ok', 'error')`)
+	]
+);
+
+export const radarrMovies = sqliteTable(
+	'radarr_movies',
+	{
+		radarrId: integer('radarr_id').primaryKey(),
+		tmdbId: integer('tmdb_id').notNull(),
+		title: text('title').notNull(),
+		titleSlug: text('title_slug').notNull(),
+		monitored: integer('monitored', { mode: 'boolean' }).notNull().default(false),
+		hasFile: integer('has_file', { mode: 'boolean' }).notNull().default(false),
+		status: text('status'),
+		path: text('path'),
+		updatedAt: text('updated_at').notNull()
+	},
+	(table) => [index('radarr_movies_tmdb_id').on(table.tmdbId)]
+);

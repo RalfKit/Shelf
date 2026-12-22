@@ -6,6 +6,7 @@ import { svelteKitHandler } from 'better-auth/svelte-kit';
 import {
 	db,
 	ensureJellyfinSchema,
+	ensureRadarrSchema,
 	ensureSonarrSchema,
 	ensureStatusSchema,
 	ensureThemeColumn,
@@ -17,6 +18,9 @@ import { jellyfinErrorMessage, testJellyfinConnection } from '#lib/server/jellyf
 import { startSonarrScheduler } from '#lib/server/sonarr-sync.js';
 import { effectiveSonarrConnection } from '#lib/server/sonarr-config.js';
 import { sonarrErrorMessage, testSonarrConnection } from '#lib/server/sonarr.js';
+import { startRadarrScheduler } from '#lib/server/radarr-sync.js';
+import { effectiveRadarrConnection } from '#lib/server/radarr-config.js';
+import { radarrErrorMessage, testRadarrConnection } from '#lib/server/radarr.js';
 import { user } from '#lib/server/db/schema.js';
 import { themeFor } from '#lib/server/catalog.js';
 import { registrationOpen } from '#lib/server/settings.js';
@@ -59,6 +63,22 @@ function checkSonarrOnStartup() {
 	})();
 }
 
+function checkRadarrOnStartup() {
+	const globalState = globalThis as typeof globalThis & { shelfRadarrStartupCheck?: boolean };
+	if (globalState.shelfRadarrStartupCheck) return;
+	globalState.shelfRadarrStartupCheck = true;
+	void (async () => {
+		const connection = await effectiveRadarrConnection();
+		if (!connection) return;
+		try {
+			const info = await testRadarrConnection(connection);
+			console.log(`[radarr] Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`);
+		} catch (cause) {
+			console.error(`[radarr] Verbindung fehlgeschlagen: ${radarrErrorMessage(cause)}`);
+		}
+	})();
+}
+
 function isAsset(pathname: string) {
 	if (pathname.startsWith('/_app/remote/')) return false;
 	return pathname.startsWith('/_app/') || pathname === '/robots.txt' || pathname === '/favicon.ico';
@@ -85,10 +105,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	ensureStatusSchema();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
+	ensureRadarrSchema();
 	startJellyfinScheduler();
 	startSonarrScheduler();
+	startRadarrScheduler();
 	checkJellyfinOnStartup();
 	checkSonarrOnStartup();
+	checkRadarrOnStartup();
 	const session = await auth.api.getSession({ headers: event.request.headers });
 	event.locals.user = session?.user ?? null;
 	event.locals.session = session?.session ?? null;
@@ -100,7 +123,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (
 		!pathname.startsWith('/api/auth') &&
 		pathname !== '/api/webhooks/jellyfin' &&
-		pathname !== '/api/lists/sonarr'
+		pathname !== '/api/lists/sonarr' &&
+		pathname !== '/api/lists/radarr'
 	) {
 		const setup = !(await hasUsers());
 		const open = setup ? false : await registrationOpen();

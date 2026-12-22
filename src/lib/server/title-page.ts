@@ -26,6 +26,7 @@ import {
 } from './catalog.js';
 import { jellyfinLibraryLink } from './jellyfin-sync.js';
 import { sonarrTitleState } from './sonarr-sync.js';
+import { radarrTitleState } from './radarr-sync.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 
 type PageEvent = {
@@ -76,7 +77,8 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		listedOnWatchlist: false,
 		manualStatus: null as 'paused' | 'dropped' | null,
 		jellyfinHref: null as string | null,
-		sonarr: null as Awaited<ReturnType<typeof sonarrTitleState>> | null
+		sonarr: null as Awaited<ReturnType<typeof sonarrTitleState>> | null,
+		radarr: null as Awaited<ReturnType<typeof radarrTitleState>> | null
 	};
 
 	if (!resolved.ok) {
@@ -141,7 +143,8 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		watchStatus: state.watchStatus,
 		rating: state.rating,
 		jellyfinHref: await jellyfinLibraryLink(mediaType, tmdbId),
-		sonarr: mediaType === 'tv' ? await sonarrTitleState(tmdbId) : null
+		sonarr: mediaType === 'tv' ? await sonarrTitleState(tmdbId) : null,
+		radarr: mediaType === 'movie' ? await radarrTitleState(tmdbId) : null
 	};
 }
 

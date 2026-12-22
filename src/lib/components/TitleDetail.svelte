@@ -8,6 +8,7 @@
   import { getMovieWatchState, markMovieWatched } from "#lib/history.remote.js";
   import { setWatchOverride } from "#lib/status.remote.js";
   import { addSeriesToSonarr } from "#lib/sonarr.remote.js";
+  import { addMovieToRadarr } from "#lib/radarr.remote.js";
   import { toggleWatchlist } from "#lib/watchlist.remote.js";
   import {
     mediaLabel,
@@ -38,6 +39,7 @@
     manualStatus = null,
     jellyfinHref = null,
     sonarr = null,
+    radarr = null,
   }: {
     title: TitleInfo | null;
     watchStatus: WatchStatus | null;
@@ -61,6 +63,13 @@
       monitored: boolean | null;
       episodeFileCount: number | null;
       episodeCount: number | null;
+    } | null;
+    radarr?: {
+      configured: boolean;
+      canAdd: boolean;
+      href: string | null;
+      monitored: boolean | null;
+      hasFile: boolean | null;
     } | null;
   } = $props();
 
@@ -88,6 +97,43 @@
       sonarrPending = false;
     }
   }
+
+  let addedRadarr = $state<typeof radarr>(null);
+  let radarrState = $derived(addedRadarr ?? radarr);
+  let radarrPending = $state(false);
+  let radarrMessage = $state<string | null>(null);
+  let radarrMessageOk = $state(false);
+
+  async function addToRadarr() {
+    if (!title || radarrPending) return;
+    radarrPending = true;
+    try {
+      const result = await addMovieToRadarr({ tmdbId: title.tmdbId });
+      addedRadarr = result;
+      radarrMessage = "message" in result && result.message ? result.message : "Der Film wurde zu Radarr hinzugefügt.";
+      radarrMessageOk = true;
+    } catch (cause) {
+      radarrMessage =
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Der Film konnte nicht zu Radarr hinzugefügt werden.";
+      radarrMessageOk = false;
+    } finally {
+      radarrPending = false;
+    }
+  }
+
+  let radarrBadge = $derived.by(() => {
+    if (!radarrState?.href) return null;
+    if (radarrState.monitored) {
+      return radarrState.hasFile
+        ? { label: "Überwacht · Vorhanden", tip: "Der Film ist in Radarr vorhanden." }
+        : { label: "Überwacht · Fehlt", tip: "Der Film wird überwacht, die Datei fehlt in Radarr." };
+    }
+    return radarrState.hasFile
+      ? { label: "Nicht überwacht", tip: "Der Film ist in Radarr vorhanden, wird aber nicht überwacht." }
+      : { label: "Nicht überwacht", tip: "Der Film fehlt in Radarr und wird nicht überwacht." };
+  });
 
   let posterUrl = $derived(title ? tmdbImage(title.posterPath, "w342") : null);
   let backdropUrl = $derived(
@@ -432,6 +478,49 @@
                   Zu Sonarr hinzufügen
                 </button>
               {/if}
+              {#if radarrState?.href}
+                <a
+                  class="btn btn-outline btn-sm gap-1"
+                  href={radarrState.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  In Radarr öffnen
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    class="size-4"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M14 5h5v5" />
+                    <path d="M10 14 19 5" />
+                    <path d="M19 13v6H5V5h6" />
+                  </svg>
+                </a>
+                {#if radarrBadge}
+                  <span class="tooltip text-sm opacity-70" data-tip={radarrBadge.tip}>
+                    {radarrBadge.label}
+                  </span>
+                {/if}
+              {:else if radarrState?.canAdd}
+                <button
+                  class="btn btn-outline btn-sm"
+                  type="button"
+                  disabled={radarrPending}
+                  aria-busy={radarrPending || undefined}
+                  onclick={() => addToRadarr()}
+                >
+                  {#if radarrPending}
+                    <span class="loading loading-spinner loading-sm"></span>
+                  {/if}
+                  Zu Radarr hinzufügen
+                </button>
+              {/if}
               <a
                 class="btn btn-outline btn-sm gap-1"
                 href={`https://www.themoviedb.org/${title.mediaType}/${title.tmdbId}`}
@@ -459,6 +548,11 @@
             {#if sonarrMessage}
               <p class={sonarrMessageOk ? "mt-2 text-sm text-success" : "mt-2 text-sm text-error"} role="status">
                 {sonarrMessage}
+              </p>
+            {/if}
+            {#if radarrMessage}
+              <p class={radarrMessageOk ? "mt-2 text-sm text-success" : "mt-2 text-sm text-error"} role="status">
+                {radarrMessage}
               </p>
             {/if}
             {#if showOriginal}

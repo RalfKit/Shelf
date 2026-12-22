@@ -232,6 +232,53 @@ export function ensureSonarrSchema() {
 		.run();
 }
 
+export function ensureRadarrSchema() {
+	const titlesTable = client
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'titles'")
+		.get();
+	if (!titlesTable) return;
+	client.exec(`
+		CREATE TABLE IF NOT EXISTS radarr_config (
+			id INTEGER PRIMARY KEY,
+			url TEXT,
+			api_key TEXT,
+			allow_insecure_tls INTEGER,
+			root_folder_path TEXT,
+			quality_profile_id INTEGER,
+			minimum_availability TEXT NOT NULL DEFAULT 'released',
+			search_on_add INTEGER NOT NULL DEFAULT 1,
+			sync_interval_minutes INTEGER NOT NULL DEFAULT 30,
+			list_token TEXT,
+			last_sync_at TEXT,
+			last_sync_status TEXT NOT NULL DEFAULT 'idle',
+			last_sync_summary TEXT,
+			last_sync_error TEXT,
+			CHECK (id = 1),
+			CHECK (minimum_availability IN ('announced', 'inCinemas', 'released')),
+			CHECK (last_sync_status IN ('idle', 'ok', 'error'))
+		)
+	`);
+	client.exec(`
+		CREATE TABLE IF NOT EXISTS radarr_movies (
+			radarr_id INTEGER PRIMARY KEY,
+			tmdb_id INTEGER NOT NULL,
+			title TEXT NOT NULL,
+			title_slug TEXT NOT NULL,
+			monitored INTEGER NOT NULL DEFAULT 0,
+			has_file INTEGER NOT NULL DEFAULT 0,
+			status TEXT,
+			path TEXT,
+			updated_at TEXT NOT NULL
+		)
+	`);
+	client.exec('CREATE INDEX IF NOT EXISTS radarr_movies_tmdb_id ON radarr_movies (tmdb_id)');
+	client
+		.prepare(
+			"INSERT OR IGNORE INTO radarr_config (id, minimum_availability, search_on_add, sync_interval_minutes, last_sync_status) VALUES (1, 'released', 1, 30, 'idle')"
+		)
+		.run();
+}
+
 export function ensureThemeColumn() {
 	const table = client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'").get();
 	if (!table) return;
@@ -245,5 +292,6 @@ ensureWatchHistoryTable();
 ensureStatusSchema();
 ensureJellyfinSchema();
 ensureSonarrSchema();
+ensureRadarrSchema();
 
 export const db = drizzle({ client });

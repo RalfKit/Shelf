@@ -53,5 +53,17 @@ export const variables = defineEnvVars({
 	SONARR_ALLOW_INSECURE_TLS: {
 		description: 'Optional true, um lokale oder selbstsignierte Sonarr-HTTPS-Zertifikate zu erlauben',
 		schema: optional
+	},
+	RADARR_URL: {
+		description: 'Optionale Radarr-Adresse, zum Beispiel http://localhost:7878',
+		schema: optional
+	},
+	RADARR_API_KEY: {
+		description: 'Optionaler Radarr-API-Schlüssel',
+		schema: optional
+	},
+	RADARR_ALLOW_INSECURE_TLS: {
+		description: 'Optional true, um lokale oder selbstsignierte Radarr-HTTPS-Zertifikate zu erlauben',
+		schema: optional
 	}
 });
