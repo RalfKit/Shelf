@@ -1,15 +1,34 @@
-export const watchStatuses = ['wanted', 'watching', 'watched', 'paused', 'dropped'] as const;
+export const watchStatuses = ['planned', 'watching', 'watched', 'paused', 'dropped'] as const;
 export type WatchStatus = (typeof watchStatuses)[number];
+export type ManualStatus = 'paused' | 'dropped';
 export type MediaType = 'movie' | 'tv';
 export type TitleKind = 'movie' | 'series';
 
 export const watchStatusLabels: Record<WatchStatus, string> = {
-	wanted: 'Möchte ich sehen',
-	watching: 'Wird geschaut',
+	planned: 'Möchte ich sehen',
+	watching: 'Schaue ich',
 	watched: 'Gesehen',
 	paused: 'Pausiert',
 	dropped: 'Abgebrochen'
 };
+
+export const dateModes = ['now', 'custom', 'release', 'unknown', 'between'] as const;
+export type DateMode = (typeof dateModes)[number];
+
+export type DateChoice = {
+	mode: DateMode;
+	customAt?: string;
+	beforeId?: number;
+	afterId?: number;
+};
+
+export function isDateMode(value: string): value is DateMode {
+	return (dateModes as readonly string[]).includes(value);
+}
+
+export function isManualStatus(value: string): value is ManualStatus {
+	return value === 'paused' || value === 'dropped';
+}
 
 export const ratingScores = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 

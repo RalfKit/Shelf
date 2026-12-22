@@ -1,5 +1,5 @@
 import { command, getRequestEvent } from '$app/server';
-import { isMediaType, kindFor, positiveId, type MediaType } from '#lib/media.js';
+import { isDateMode, isMediaType, kindFor, positiveId, type DateChoice, type MediaType } from '#lib/media.js';
 import {
 	episodeWatchCounts,
 	findTitle,
@@ -7,8 +7,10 @@ import {
 	listTitleHistory,
 	metadataLanguageFor,
 	titleFromRow,
+	trackAfterWatch,
 	upsertTitle
 } from '#lib/server/catalog.js';
+import { timestampsForChoice } from '#lib/server/watch-dates.js';
 import { getSeasonEpisodes, getTitle, tmdbLanguage, type SeasonEpisode } from '#lib/server/tmdb.js';
 import { error, redirect } from '@sveltejs/kit';
 
@@ -45,7 +47,18 @@ type LogInput = {
 	episodeNumber?: number;
 	includePrior?: boolean;
 	markSeasonWatched?: boolean;
-};
+} & Partial<DateChoice>;
+
+function dateChoiceFrom(value: object): DateChoice | null {
+	const mode = 'mode' in value && typeof value.mode === 'string' ? value.mode : 'now';
+	if (!isDateMode(mode)) return null;
+	const customAt = 'customAt' in value && typeof value.customAt === 'string' ? value.customAt : undefined;
+	const beforeId = 'beforeId' in value ? positiveId(value.beforeId) ?? undefined : undefined;
+	const afterId = 'afterId' in value ? positiveId(value.afterId) ?? undefined : undefined;
+	if (mode === 'custom' && !customAt) return null;
+	if (mode === 'between' && !beforeId && !afterId) return null;
+	return { mode, customAt, beforeId, afterId };
+}
 
 const logInput = schema((value): LogInput | null => {
 	if (!value || typeof value !== 'object') return null;
@@ -58,13 +71,15 @@ const logInput = schema((value): LogInput | null => {
 		'episodeNumber' in value && value.episodeNumber !== undefined
 			? intField(value.episodeNumber, 0)
 			: null;
-	if (!markSeasonWatched && episodeNumber === null) return null;
+	const choice = dateChoiceFrom(value);
+	if ((!markSeasonWatched && episodeNumber === null) || !choice) return null;
 	return {
 		tmdbId,
 		seasonNumber,
 		episodeNumber: episodeNumber ?? undefined,
 		includePrior,
-		markSeasonWatched
+		markSeasonWatched,
+		...choice
 	};
 }, 'Die Folge ist ungültig.');
 
@@ -120,24 +135,6 @@ function runtimeOf(episode: SeasonEpisode, showRuntime: number | null) {
 	return episode.runtimeMinutes ?? showRuntime ?? 45;
 }
 
-function reverseTimestamps(
-	episodes: { seasonNumber: number; episode: SeasonEpisode }[],
-	showRuntime: number | null,
-	now: Date
-) {
-	const stamps = new Array<string>(episodes.length);
-	let cursor = now.getTime();
-	for (let index = episodes.length - 1; index >= 0; index -= 1) {
-		stamps[index] = new Date(cursor).toISOString();
-		cursor -= runtimeOf(episodes[index].episode, showRuntime) * 60_000;
-	}
-	return episodes.map((entry, index) => ({
-		seasonNumber: entry.seasonNumber,
-		episodeNumber: entry.episode.episodeNumber,
-		watchedAt: stamps[index]
-	}));
-}
-
 export const fetchSeasonEpisodes = command(seasonInput, async ({ tmdbId, seasonNumber }) => {
 	const user = await requireUser();
 	const language = await languageOf(user.id);
@@ -162,7 +159,6 @@ export const logEpisodesWatched = command(logInput, async (input) => {
 		watched.map((row) => `${row.seasonNumber}-${row.episodeNumber}`)
 	);
 	const showRuntime = title.runtimeMinutes;
-	const now = new Date();
 
 	let targets: { seasonNumber: number; episode: SeasonEpisode }[] = [];
 
@@ -197,19 +193,20 @@ export const logEpisodesWatched = command(logInput, async (input) => {
 		targets.push({ seasonNumber: input.seasonNumber, episode: current });
 	}
 
-	const entries =
-		targets.length === 1 && !input.includePrior && !input.markSeasonWatched
-			? [
-					{
-						seasonNumber: targets[0].seasonNumber,
-						episodeNumber: targets[0].episode.episodeNumber,
-						watchedAt: now.toISOString()
-					}
-				]
-			: reverseTimestamps(targets, showRuntime, now);
+	const stamps = await timestampsForChoice(user.id, { ...input, mode: input.mode ?? 'now' }, {
+		count: targets.length,
+		runtimes: targets.map((entry) => runtimeOf(entry.episode, showRuntime)),
+		releaseDates: targets.map((entry) => entry.episode.airDate)
+	});
+	const entries = targets.map((entry, index) => ({
+		seasonNumber: entry.seasonNumber,
+		episodeNumber: entry.episode.episodeNumber,
+		watchedAt: stamps[index] ?? null
+	}));
 
 	await insertEpisodeWatches(user.id, titleId, entries);
-	return { logged: entries.length };
+	const status = await trackAfterWatch(user.id, titleId);
+	return { logged: entries.length, ...status };
 });
 
 export const getWatchHistoryEntries = command(historyInput, async (input) => {

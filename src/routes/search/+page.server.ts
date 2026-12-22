@@ -61,7 +61,7 @@ export const actions: Actions = {
 			return fail(503, { message: 'Die Filmdaten sind gerade nicht erreichbar.' });
 		}
 
-		await saveWatchStatus(locals.user.id, remote.title, language, 'wanted');
+		await saveWatchStatus(locals.user.id, remote.title, language, 'planned');
 		redirect(303, searchLocation(url));
 	},
 	remove: async ({ locals, request, url }) => {

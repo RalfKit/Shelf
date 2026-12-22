@@ -2,7 +2,8 @@ import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const titleKinds = ['movie', 'series'] as const;
-export const watchStatuses = ['wanted', 'watching', 'watched', 'paused', 'dropped'] as const;
+export const watchStatuses = ['planned', 'watching', 'watched', 'paused', 'dropped'] as const;
+export const manualStatuses = ['paused', 'dropped'] as const;
 export const watchedAtKinds = ['now', 'release', 'custom', 'unknown'] as const;
 export const viewSources = ['jellyfin', 'manual'] as const;
 export const historySources = ['manual', 'jellyfin', 'import'] as const;
@@ -30,7 +31,8 @@ export const user = sqliteTable(
 		banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
 		jellyfinUserId: text('jellyfin_user_id').unique(),
 		metadataLanguage: text('metadata_language').default('de'),
-		theme: text('theme').default('system')
+		theme: text('theme').default('system'),
+		pauseAfterDays: integer('pause_after_days').notNull().default(14)
 	},
 	(table) => [check('user_role', sql`${table.role} IS NULL OR ${table.role} IN ('admin', 'user')`)]
 );
@@ -106,6 +108,7 @@ export const titles = sqliteTable(
 		overview: text('overview'),
 		releaseDate: text('release_date'),
 		runtimeMinutes: integer('runtime_minutes'),
+		episodeCount: integer('episode_count'),
 		posterPath: text('poster_path'),
 		backdropPath: text('backdrop_path'),
 		genres: text('genres', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
@@ -162,6 +165,7 @@ export const watchlist = sqliteTable(
 			.notNull()
 			.references(() => titles.id, { onDelete: 'restrict' }),
 		status: text('status', { enum: watchStatuses }).notNull(),
+		manualStatus: text('manual_status', { enum: manualStatuses }),
 		updatedAt: text('updated_at').notNull().default(now)
 	},
 	(table) => [
@@ -169,7 +173,11 @@ export const watchlist = sqliteTable(
 		index('watchlist_title_id').on(table.titleId),
 		check(
 			'watchlist_status',
-			sql`${table.status} IN ('wanted', 'watching', 'watched', 'paused', 'dropped')`
+			sql`${table.status} IN ('planned', 'watching', 'watched', 'paused', 'dropped')`
+		),
+		check(
+			'watchlist_manual_status',
+			sql`${table.manualStatus} IS NULL OR ${table.manualStatus} IN ('paused', 'dropped')`
 		)
 	]
 );

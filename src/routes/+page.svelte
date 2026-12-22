@@ -83,7 +83,7 @@
 		</div>
 		{#if data.watching.length === 0}
 			<p class="text-sm opacity-70">
-				Titel mit dem Status „Wird geschaut“ erscheinen hier, sobald du etwas anschaust.
+				Titel mit dem Status „Schaue ich“ erscheinen hier, sobald du etwas anschaust.
 			</p>
 		{:else}
 			{@render posterGrid(data.watching, false)}

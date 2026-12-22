@@ -5,7 +5,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 const emptyCounts = {
 	all: 0,
-	wanted: 0,
+	planned: 0,
 	watching: 0,
 	watched: 0,
 	paused: 0,

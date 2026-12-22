@@ -19,6 +19,7 @@ import {
 	episodeWatchCounts,
 	findTitle,
 	movieWatchSummary,
+	upsertTitle,
 	watchStatusesFor
 } from './catalog.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
@@ -67,7 +68,9 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		watchCount: 0,
 		lastWatchedAt: null as string | null,
 		seasonWatched: {} as Record<number, number>,
-		episodeWatched: {} as Record<string, number>
+		episodeWatched: {} as Record<string, number>,
+		listedOnWatchlist: false,
+		manualStatus: null as 'paused' | 'dropped' | null
 	};
 
 	if (!resolved.ok) {
@@ -80,6 +83,9 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		};
 	}
 
+	if (resolved.title.episodeCount !== null || mediaType === 'movie') {
+		await upsertTitle(resolved.title, language);
+	}
 	const state = await titleState(current.id, kindFor(mediaType), tmdbId);
 	const history =
 		mediaType === 'movie'
@@ -119,7 +125,10 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		lastWatchedAt: history.lastWatchedAt,
 		seasonWatched,
 		episodeWatched,
-		...state
+		listedOnWatchlist: state.listed,
+		manualStatus: state.manualStatus,
+		watchStatus: state.watchStatus,
+		rating: state.rating
 	};
 }
 
@@ -196,7 +205,7 @@ export function titleActions(mediaType: MediaType) {
 				return fail(503, { message: 'Die Filmdaten sind gerade nicht erreichbar.' });
 			}
 
-			await saveWatchStatus(current.id, remote.title, language, 'wanted');
+			await saveWatchStatus(current.id, remote.title, language, 'planned');
 			return { ok: true };
 		},
 		remove: async ({ locals, request }: PageEvent) => {

@@ -1,8 +1,11 @@
 import {
+	isManualStatus,
 	isWatchStatus,
 	kindFor,
 	mediaTypeFor,
 	yearFrom,
+	type DateChoice,
+	type ManualStatus,
 	type MediaType,
 	type TitleInfo,
 	type TitleKind,
@@ -11,6 +14,8 @@ import {
 import { and, desc, eq, gte, inArray, isNotNull, or } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { ratings, titles, user, watchHistory, watchlist } from './db/schema.js';
+import { computeEffectiveStatus } from './status.js';
+import { timestampsForChoice } from './watch-dates.js';
 
 export type MetadataLanguage = 'de' | 'en';
 
@@ -21,6 +26,15 @@ function stamp() {
 function asGenres(value: unknown) {
 	if (!Array.isArray(value)) return [];
 	return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+}
+
+export async function pauseAfterDaysFor(userId: string) {
+	const [row] = await db
+		.select({ pauseAfterDays: user.pauseAfterDays })
+		.from(user)
+		.where(eq(user.id, userId))
+		.limit(1);
+	return row?.pauseAfterDays ?? 14;
 }
 
 export async function themeFor(userId: string) {
@@ -62,7 +76,7 @@ export function titleFromRow(row: typeof titles.$inferSelect): TitleInfo {
 		backdropPath: row.backdropPath,
 		genres: asGenres(row.genres),
 		seasonCount: null,
-		episodeCount: null,
+		episodeCount: row.episodeCount,
 		seasons: [],
 		cast: [],
 		videos: [],
@@ -80,6 +94,7 @@ export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) 
 		overview: title.overview,
 		releaseDate: title.releaseDate,
 		runtimeMinutes: title.runtimeMinutes,
+		episodeCount: title.episodeCount,
 		posterPath: title.posterPath,
 		backdropPath: title.backdropPath,
 		genres: title.genres,
@@ -97,6 +112,7 @@ export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) 
 				overview: values.overview,
 				releaseDate: values.releaseDate,
 				runtimeMinutes: values.runtimeMinutes,
+				episodeCount: values.episodeCount,
 				posterPath: values.posterPath,
 				backdropPath: values.backdropPath,
 				genres: values.genres,
@@ -110,19 +126,90 @@ export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) 
 	return stored.id;
 }
 
+async function historyStatsFor(userId: string, titleIds: number[]) {
+	const stats = new Map<
+		number,
+		{
+			movieWatchCount: number;
+			distinctRegularEpisodes: number;
+			latestDatedWatchedAt: string | null;
+		}
+	>();
+	if (titleIds.length === 0) return stats;
+
+	const rows = await db
+		.select({
+			titleId: watchHistory.titleId,
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber,
+			watchedAt: watchHistory.watchedAt
+		})
+		.from(watchHistory)
+		.where(and(eq(watchHistory.userId, userId), inArray(watchHistory.titleId, titleIds)));
+
+	const seenEpisodes = new Map<number, Set<string>>();
+	for (const row of rows) {
+		const current = stats.get(row.titleId) ?? {
+			movieWatchCount: 0,
+			distinctRegularEpisodes: 0,
+			latestDatedWatchedAt: null
+		};
+		if (row.seasonNumber === null && row.episodeNumber === null) {
+			current.movieWatchCount += 1;
+		} else if (
+			row.seasonNumber !== null &&
+			row.seasonNumber >= 1 &&
+			row.episodeNumber !== null
+		) {
+			const seen = seenEpisodes.get(row.titleId) ?? new Set<string>();
+			seen.add(`${row.seasonNumber}-${row.episodeNumber}`);
+			seenEpisodes.set(row.titleId, seen);
+			current.distinctRegularEpisodes = seen.size;
+		}
+		if (row.watchedAt && (!current.latestDatedWatchedAt || row.watchedAt > current.latestDatedWatchedAt)) {
+			current.latestDatedWatchedAt = row.watchedAt;
+		}
+		stats.set(row.titleId, current);
+	}
+	return stats;
+}
+
+export async function effectiveStatusForTitle(userId: string, titleId: number) {
+	const [title] = await db.select().from(titles).where(eq(titles.id, titleId)).limit(1);
+	if (!title) return { watchStatus: null, listed: false, manualStatus: null as ManualStatus | null };
+
+	const [listed] = await db
+		.select({ status: watchlist.status, manualStatus: watchlist.manualStatus })
+		.from(watchlist)
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
+		.limit(1);
+	const stats = (await historyStatsFor(userId, [titleId])).get(titleId);
+	const manualStatus =
+		listed?.manualStatus && isManualStatus(listed.manualStatus) ? listed.manualStatus : null;
+	const watchStatus = computeEffectiveStatus({
+		kind: title.kind,
+		onWatchlist: Boolean(listed),
+		manualStatus,
+		episodeCount: title.episodeCount,
+		movieWatchCount: stats?.movieWatchCount ?? 0,
+		distinctRegularEpisodes: stats?.distinctRegularEpisodes ?? 0,
+		latestDatedWatchedAt: stats?.latestDatedWatchedAt ?? null,
+		pauseAfterDays: await pauseAfterDaysFor(userId)
+	});
+	return { watchStatus, listed: Boolean(listed), manualStatus };
+}
+
 export async function titleState(userId: string, kind: TitleKind, tmdbId: number) {
 	const [row] = await db
-		.select({ status: watchlist.status, score: ratings.score })
+		.select({ id: titles.id, score: ratings.score })
 		.from(titles)
-		.leftJoin(watchlist, and(eq(watchlist.titleId, titles.id), eq(watchlist.userId, userId)))
 		.leftJoin(ratings, and(eq(ratings.titleId, titles.id), eq(ratings.userId, userId)))
 		.where(and(eq(titles.kind, kind), eq(titles.tmdbId, tmdbId)))
 		.limit(1);
 
-	return {
-		watchStatus: row?.status && isWatchStatus(row.status) ? row.status : null,
-		rating: row?.score ?? null
-	};
+	if (!row) return { watchStatus: null, listed: false, manualStatus: null, rating: null };
+	const status = await effectiveStatusForTitle(userId, row.id);
+	return { ...status, rating: row.score ?? null };
 }
 
 export async function saveWatchStatus(
@@ -178,14 +265,35 @@ export async function watchStatusesFor(userId: string, hits: { mediaType: MediaT
 
 	const kindFilter = filters.length === 1 ? filters[0] : or(...filters);
 	const rows = await db
-		.select({ kind: titles.kind, tmdbId: titles.tmdbId, status: watchlist.status })
+		.select({
+			titleId: titles.id,
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			episodeCount: titles.episodeCount,
+			manualStatus: watchlist.manualStatus
+		})
 		.from(watchlist)
 		.innerJoin(titles, eq(titles.id, watchlist.titleId))
 		.where(and(eq(watchlist.userId, userId), kindFilter));
 
+	const stats = await historyStatsFor(
+		userId,
+		rows.map((row) => row.titleId)
+	);
+	const pauseAfterDays = await pauseAfterDaysFor(userId);
 	for (const row of rows) {
-		if (!isWatchStatus(row.status)) continue;
-		statuses.set(`${mediaTypeFor(row.kind)}-${row.tmdbId}`, row.status);
+		const status = computeEffectiveStatus({
+			kind: row.kind,
+			onWatchlist: true,
+			manualStatus: row.manualStatus && isManualStatus(row.manualStatus) ? row.manualStatus : null,
+			episodeCount: row.episodeCount,
+			movieWatchCount: stats.get(row.titleId)?.movieWatchCount ?? 0,
+			distinctRegularEpisodes: stats.get(row.titleId)?.distinctRegularEpisodes ?? 0,
+			latestDatedWatchedAt: stats.get(row.titleId)?.latestDatedWatchedAt ?? null,
+			pauseAfterDays
+		});
+		if (!status) continue;
+		statuses.set(`${mediaTypeFor(row.kind)}-${row.tmdbId}`, status);
 	}
 	return statuses;
 }
@@ -206,7 +314,7 @@ export async function listHighRatings(userId: string) {
 }
 
 export async function listWatchlist(userId: string) {
-	return db
+	const rows = await db
 		.select({
 			titleId: titles.id,
 			kind: titles.kind,
@@ -214,13 +322,34 @@ export async function listWatchlist(userId: string) {
 			title: titles.title,
 			releaseDate: titles.releaseDate,
 			posterPath: titles.posterPath,
-			status: watchlist.status,
+			episodeCount: titles.episodeCount,
+			manualStatus: watchlist.manualStatus,
 			updatedAt: watchlist.updatedAt
 		})
 		.from(watchlist)
 		.innerJoin(titles, eq(titles.id, watchlist.titleId))
 		.where(eq(watchlist.userId, userId))
 		.orderBy(desc(watchlist.updatedAt));
+
+	const stats = await historyStatsFor(
+		userId,
+		rows.map((row) => row.titleId)
+	);
+	const pauseAfterDays = await pauseAfterDaysFor(userId);
+	return rows.flatMap((row) => {
+		const status = computeEffectiveStatus({
+			kind: row.kind,
+			onWatchlist: true,
+			manualStatus: row.manualStatus && isManualStatus(row.manualStatus) ? row.manualStatus : null,
+			episodeCount: row.episodeCount,
+			movieWatchCount: stats.get(row.titleId)?.movieWatchCount ?? 0,
+			distinctRegularEpisodes: stats.get(row.titleId)?.distinctRegularEpisodes ?? 0,
+			latestDatedWatchedAt: stats.get(row.titleId)?.latestDatedWatchedAt ?? null,
+			pauseAfterDays
+		});
+		if (!status) return [];
+		return [{ ...row, status }];
+	});
 }
 
 export async function updateWatchItem(userId: string, titleId: number, status: WatchStatus) {
@@ -252,9 +381,83 @@ export async function movieWatchSummary(userId: string, tmdbId: number) {
 	};
 }
 
-export async function recordMovieWatch(userId: string, title: TitleInfo, language: MetadataLanguage) {
+export async function trackAfterWatch(userId: string, titleId: number) {
+	const updatedAt = stamp();
+	const [existing] = await db
+		.select({ manualStatus: watchlist.manualStatus })
+		.from(watchlist)
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
+		.limit(1);
+
+	if (!existing) {
+		await db.insert(watchlist).values({
+			userId,
+			titleId,
+			status: 'watching',
+			manualStatus: null,
+			updatedAt
+		});
+	} else if (existing.manualStatus === 'paused') {
+		await db
+			.update(watchlist)
+			.set({ manualStatus: null, updatedAt })
+			.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
+	}
+
+	const status = await effectiveStatusForTitle(userId, titleId);
+	if (status.watchStatus) {
+		await db
+			.update(watchlist)
+			.set({ status: status.watchStatus, updatedAt })
+			.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
+	}
+	return status;
+}
+
+export async function setManualStatus(
+	userId: string,
+	title: TitleInfo,
+	language: MetadataLanguage,
+	manualStatus: ManualStatus | null
+) {
 	const titleId = await upsertTitle(title, language);
-	const watchedAt = stamp();
+	const updatedAt = stamp();
+	await db
+		.insert(watchlist)
+		.values({
+			userId,
+			titleId,
+			status: manualStatus ?? 'planned',
+			manualStatus,
+			updatedAt
+		})
+		.onConflictDoUpdate({
+			target: [watchlist.userId, watchlist.titleId],
+			set: { manualStatus, updatedAt }
+		});
+	const status = await effectiveStatusForTitle(userId, titleId);
+	if (status.watchStatus) {
+		await db
+			.update(watchlist)
+			.set({ status: status.watchStatus, updatedAt })
+			.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
+	}
+	return status;
+}
+
+export async function recordMovieWatch(
+	userId: string,
+	title: TitleInfo,
+	language: MetadataLanguage,
+	choice: DateChoice = { mode: 'now' }
+) {
+	const titleId = await upsertTitle(title, language);
+	const [watchedAt] = await timestampsForChoice(userId, choice, {
+		count: 1,
+		runtimes: [title.runtimeMinutes ?? 120],
+		releaseDates: [title.releaseDate]
+	});
+	const createdAt = stamp();
 	await db.insert(watchHistory).values({
 		userId,
 		titleId,
@@ -262,9 +465,12 @@ export async function recordMovieWatch(userId: string, title: TitleInfo, languag
 		episodeNumber: null,
 		watchedAt,
 		source: 'manual',
-		createdAt: watchedAt
+		createdAt
 	});
-	return movieWatchSummary(userId, title.tmdbId);
+	await trackAfterWatch(userId, titleId);
+	const summary = await movieWatchSummary(userId, title.tmdbId);
+	const status = await effectiveStatusForTitle(userId, titleId);
+	return { ...summary, ...status };
 }
 
 export async function listWatchHistory(userId: string) {
@@ -307,7 +513,7 @@ export async function episodeWatchCounts(userId: string, titleId: number) {
 export async function insertEpisodeWatches(
 	userId: string,
 	titleId: number,
-	entries: { seasonNumber: number; episodeNumber: number; watchedAt: string }[]
+	entries: { seasonNumber: number; episodeNumber: number; watchedAt: string | null }[]
 ) {
 	if (entries.length === 0) return;
 	const createdAt = stamp();
@@ -344,6 +550,29 @@ export async function listTitleHistory(
 		.from(watchHistory)
 		.where(and(...filters))
 		.orderBy(desc(watchHistory.watchedAt), desc(watchHistory.id));
+}
+
+export async function listDatedAnchors(userId: string, titleId: number | null) {
+	const rows = await db
+		.select({
+			id: watchHistory.id,
+			titleId: watchHistory.titleId,
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			title: titles.title,
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber,
+			watchedAt: watchHistory.watchedAt
+		})
+		.from(watchHistory)
+		.innerJoin(titles, eq(titles.id, watchHistory.titleId))
+		.where(and(eq(watchHistory.userId, userId), isNotNull(watchHistory.watchedAt)))
+		.orderBy(desc(watchHistory.watchedAt), desc(watchHistory.id));
+
+	const dated = rows.filter((row) => row.watchedAt);
+	const sameTitle = titleId ? dated.filter((row) => row.titleId === titleId) : [];
+	const others = dated.filter((row) => row.titleId !== titleId).slice(0, 24);
+	return { sameTitle, others };
 }
 
 export async function deleteWatchHistory(userId: string, id: number) {

@@ -37,6 +37,78 @@ export function ensureWatchHistoryTable() {
 	);
 }
 
+function tableSql(name: string) {
+	const row = client.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) as
+		| { sql: string }
+		| undefined;
+	return row?.sql ?? null;
+}
+
+function hasColumn(table: string, column: string) {
+	const columns = client.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+	return columns.some((entry) => entry.name === column);
+}
+
+export function ensureStatusSchema() {
+	const userTable = client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'").get();
+	if (userTable && !hasColumn('user', 'pause_after_days')) {
+		client.exec('ALTER TABLE user ADD COLUMN pause_after_days INTEGER NOT NULL DEFAULT 14');
+	}
+
+	const titlesTable = client
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'titles'")
+		.get();
+	if (titlesTable && !hasColumn('titles', 'episode_count')) {
+		client.exec('ALTER TABLE titles ADD COLUMN episode_count INTEGER');
+	}
+
+	const watchlistSql = tableSql('watchlist');
+	if (!watchlistSql) return;
+
+	if (!hasColumn('watchlist', 'manual_status')) {
+		client.exec('ALTER TABLE watchlist ADD COLUMN manual_status TEXT');
+	}
+
+	if (watchlistSql.includes("'wanted'") || !watchlistSql.includes("'planned'")) {
+		client.exec('PRAGMA foreign_keys = OFF');
+		client.exec(`
+			CREATE TABLE watchlist_new (
+				user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+				title_id INTEGER NOT NULL REFERENCES titles(id) ON DELETE RESTRICT,
+				status TEXT NOT NULL,
+				manual_status TEXT,
+				updated_at TEXT NOT NULL,
+				PRIMARY KEY (user_id, title_id),
+				CHECK (status IN ('planned', 'watching', 'watched', 'paused', 'dropped')),
+				CHECK (manual_status IS NULL OR manual_status IN ('paused', 'dropped'))
+			)
+		`);
+		client.exec(`
+			INSERT INTO watchlist_new (user_id, title_id, status, manual_status, updated_at)
+			SELECT user_id, title_id,
+				CASE WHEN status = 'wanted' THEN 'planned' ELSE status END,
+				CASE
+					WHEN manual_status IN ('paused', 'dropped') THEN manual_status
+					WHEN status IN ('paused', 'dropped') THEN status
+					ELSE NULL
+				END,
+				updated_at
+			FROM watchlist
+		`);
+		client.exec('DROP TABLE watchlist');
+		client.exec('ALTER TABLE watchlist_new RENAME TO watchlist');
+		client.exec('CREATE INDEX IF NOT EXISTS watchlist_title_id ON watchlist (title_id)');
+		client.exec('PRAGMA foreign_keys = ON');
+	}
+
+	client.exec(`
+		UPDATE watchlist
+		SET manual_status = status
+		WHERE status IN ('paused', 'dropped') AND (manual_status IS NULL OR manual_status = '')
+	`);
+	client.exec("UPDATE watchlist SET status = 'planned' WHERE status = 'wanted'");
+}
+
 export function ensureThemeColumn() {
 	const table = client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'").get();
 	if (!table) return;
@@ -47,5 +119,6 @@ export function ensureThemeColumn() {
 
 ensureThemeColumn();
 ensureWatchHistoryTable();
+ensureStatusSchema();
 
 export const db = drizzle({ client });

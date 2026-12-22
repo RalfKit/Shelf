@@ -44,7 +44,7 @@ export const toggleWatchlist = command(toggleInput, async ({ mediaType, tmdbId }
 
 	const kind = kindFor(mediaType);
 	const current = await titleState(locals.user.id, kind, tmdbId);
-	if (current.watchStatus) {
+	if (current.listed) {
 		await clearWatchStatus(locals.user.id, kind, tmdbId);
 		return { listed: false };
 	}
@@ -56,6 +56,6 @@ export const toggleWatchlist = command(toggleInput, async ({ mediaType, tmdbId }
 		error(503, 'Die Filmdaten sind gerade nicht erreichbar.');
 	}
 
-	await saveWatchStatus(locals.user.id, remote.title, language, 'wanted');
+	await saveWatchStatus(locals.user.id, remote.title, language, 'planned');
 	return { listed: true };
 });

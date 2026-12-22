@@ -47,6 +47,23 @@
 				</label>
 				<button class="btn btn-primary" type="submit">Sprache speichern</button>
 			</form>
+			<form method="POST" action="?/pause" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Serien automatisch pausieren nach (Tagen)</span>
+					<input
+						class="input w-full"
+						name="pauseAfterDays"
+						type="number"
+						min="0"
+						max="3650"
+						step="1"
+						required
+						value={data.pauseAfterDays}
+					/>
+					<span class="text-xs opacity-70">0 deaktiviert das automatische Pausieren.</span>
+				</label>
+				<button class="btn btn-primary" type="submit">Speichern</button>
+			</form>
 			<form method="POST" action="?/design" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Design</span>

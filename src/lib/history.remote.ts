@@ -1,9 +1,12 @@
 import { command, getRequestEvent } from '$app/server';
-import { positiveId } from '#lib/media.js';
+import { isDateMode, positiveId, type DateChoice } from '#lib/media.js';
 import {
 	deleteWatchHistory,
+	effectiveStatusForTitle,
 	findTitle,
+	listDatedAnchors,
 	metadataLanguageFor,
+	movieWatchSummary,
 	recordMovieWatch,
 	titleFromRow
 } from '#lib/server/catalog.js';
@@ -25,11 +28,33 @@ function schema<T>(validate: (value: unknown) => T | null, message: string) {
 	};
 }
 
-const movieInput = schema((value) => {
+function dateChoiceFrom(value: object): DateChoice | null {
+	const mode = 'mode' in value && typeof value.mode === 'string' ? value.mode : 'now';
+	if (!isDateMode(mode)) return null;
+	const customAt = 'customAt' in value && typeof value.customAt === 'string' ? value.customAt : undefined;
+	const beforeId = 'beforeId' in value ? positiveId(value.beforeId) ?? undefined : undefined;
+	const afterId = 'afterId' in value ? positiveId(value.afterId) ?? undefined : undefined;
+	if (mode === 'custom' && !customAt) return null;
+	if (mode === 'between' && !beforeId && !afterId) return null;
+	return { mode, customAt, beforeId, afterId };
+}
+
+type MovieInput = { tmdbId: number } & Partial<DateChoice>;
+
+const movieInput = schema((value): MovieInput | null => {
 	if (!value || typeof value !== 'object' || !('tmdbId' in value)) return null;
 	const tmdbId = positiveId(value.tmdbId);
-	return tmdbId ? { tmdbId } : null;
+	const choice = dateChoiceFrom(value);
+	return tmdbId && choice ? { tmdbId, ...choice } : null;
 }, 'Der Titel ist ungültig.');
+
+const anchorsInput = schema((value) => {
+	if (!value || typeof value !== 'object' || !('tmdbId' in value) || !('mediaType' in value)) return null;
+	const tmdbId = positiveId(value.tmdbId);
+	const mediaType = String(value.mediaType);
+	if (!tmdbId || (mediaType !== 'movie' && mediaType !== 'tv')) return null;
+	return { tmdbId, mediaType: mediaType as 'movie' | 'tv' };
+}, 'Der Verlauf ist ungültig.');
 
 const historyInput = schema((value) => {
 	if (!value || typeof value !== 'object' || !('id' in value)) return null;
@@ -43,7 +68,7 @@ async function requireUser() {
 	return locals.user;
 }
 
-export const markMovieWatched = command(movieInput, async ({ tmdbId }) => {
+export const markMovieWatched = command(movieInput, async ({ tmdbId, ...choice }) => {
 	const user = await requireUser();
 	const language = await metadataLanguageFor(user.id);
 	if (!language) error(401, 'Nicht angemeldet');
@@ -60,7 +85,30 @@ export const markMovieWatched = command(movieInput, async ({ tmdbId }) => {
 		error(503, 'Die Filmdaten sind gerade nicht erreichbar.');
 	}
 
-	return recordMovieWatch(user.id, title, language);
+	return recordMovieWatch(user.id, title, language, { mode: choice.mode ?? 'now', ...choice });
+});
+
+export const getMovieWatchState = command(
+	schema((value) => {
+		if (!value || typeof value !== 'object' || !('tmdbId' in value)) return null;
+		const tmdbId = positiveId(value.tmdbId);
+		return tmdbId ? { tmdbId } : null;
+	}, 'Der Titel ist ungültig.'),
+	async ({ tmdbId }) => {
+		const user = await requireUser();
+		const summary = await movieWatchSummary(user.id, tmdbId);
+		const stored = await findTitle('movie', tmdbId);
+		const status = stored
+			? await effectiveStatusForTitle(user.id, stored.id)
+			: { watchStatus: null, listed: false, manualStatus: null };
+		return { ...summary, ...status };
+	}
+);
+
+export const getDatedHistoryAnchors = command(anchorsInput, async ({ mediaType, tmdbId }) => {
+	const user = await requireUser();
+	const stored = await findTitle(mediaType === 'tv' ? 'series' : 'movie', tmdbId);
+	return listDatedAnchors(user.id, stored?.id ?? null);
 });
 
 export const deleteHistoryEntry = command(historyInput, async ({ id }) => {

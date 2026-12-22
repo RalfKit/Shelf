@@ -1,7 +1,9 @@
 <script lang="ts">
+	import DateModeFields from '#lib/components/DateModeFields.svelte';
+	import WatchDateModal from '#lib/components/WatchDateModal.svelte';
 	import WatchHistoryModal from '#lib/components/WatchHistoryModal.svelte';
 	import { fetchSeasonEpisodes, logEpisodesWatched } from '#lib/episodes.remote.js';
-	import { tmdbImage, type SeasonInfo } from '#lib/media.js';
+	import { tmdbImage, type DateChoice, type ManualStatus, type SeasonInfo, type WatchStatus } from '#lib/media.js';
 
 	type Episode = {
 		episodeNumber: number;
@@ -16,12 +18,18 @@
 		tmdbId,
 		seasons,
 		seasonWatched,
-		episodeWatched
+		episodeWatched,
+		onStatus
 	}: {
 		tmdbId: number;
 		seasons: SeasonInfo[];
 		seasonWatched: Record<number, number>;
 		episodeWatched: Record<string, number>;
+		onStatus?: (status: {
+			watchStatus: WatchStatus | null;
+			manualStatus: ManualStatus | null;
+			listed: boolean;
+		}) => void;
 	} = $props();
 
 	let openSeason = $state<number | null>(null);
@@ -34,6 +42,8 @@
 	let gap = $state<{ seasonNumber: number; episodeNumber: number; prior: number } | null>(null);
 	let gapOpen = $state(false);
 	let history = $state<{ seasonNumber: number; episodeNumber: number; name: string } | null>(null);
+	let gapChoice = $state<DateChoice>({ mode: 'now' });
+	let seasonDate = $state<number | null>(null);
 
 	let orderedSeasons = $derived(
 		[...seasons].sort((a, b) => {
@@ -132,12 +142,24 @@
 		};
 	}
 
-	async function logEpisode(seasonNumber: number, episodeNumber: number, includePrior: boolean) {
+	async function logEpisode(
+		seasonNumber: number,
+		episodeNumber: number,
+		includePrior: boolean,
+		choice: DateChoice = { mode: 'now' }
+	) {
 		if (busy) return;
 		busy = true;
 		errorMessage = null;
 		try {
-			await logEpisodesWatched({ tmdbId, seasonNumber, episodeNumber, includePrior });
+			const result = await logEpisodesWatched({
+				tmdbId,
+				seasonNumber,
+				episodeNumber,
+				includePrior,
+				...choice
+			});
+			onStatus?.(result);
 			if (includePrior) {
 				for (const season of seasons) {
 					if (season.seasonNumber < 1 || season.seasonNumber > seasonNumber) continue;
@@ -172,6 +194,7 @@
 			const prior = priorUnwatched(seasonNumber, episodeNumber);
 			if (prior > 0) {
 				gap = { seasonNumber, episodeNumber, prior };
+				gapChoice = { mode: 'now' };
 				gapOpen = true;
 				return;
 			}
@@ -179,29 +202,19 @@
 		void logEpisode(seasonNumber, episodeNumber, false);
 	}
 
-	async function markSeason(seasonNumber: number) {
-		if (busy) return;
-		busy = true;
-		errorMessage = null;
-		try {
-			await logEpisodesWatched({ tmdbId, seasonNumber, markSeasonWatched: true });
-			if (!episodesBySeason[seasonNumber]) {
-				const loaded = await fetchSeasonEpisodes({ tmdbId, seasonNumber });
-				episodesBySeason[seasonNumber] = loaded.episodes;
-			}
-			const episodes = episodesBySeason[seasonNumber] ?? [];
-			const unwatched = episodes
-				.filter((episode) => watchedCount(seasonNumber, episode.episodeNumber) === 0)
-				.map((episode) => episode.episodeNumber);
-			bumpCounts(
-				seasonNumber,
-				unwatched.length > 0 ? unwatched : episodes.map((episode) => episode.episodeNumber)
-			);
-		} catch (cause) {
-			errorMessage = messageOf(cause);
-		} finally {
-			busy = false;
+	async function refreshSeason(seasonNumber: number) {
+		if (!episodesBySeason[seasonNumber]) {
+			const loaded = await fetchSeasonEpisodes({ tmdbId, seasonNumber });
+			episodesBySeason[seasonNumber] = loaded.episodes;
 		}
+		const episodes = episodesBySeason[seasonNumber] ?? [];
+		const unwatched = episodes
+			.filter((episode) => watchedCount(seasonNumber, episode.episodeNumber) === 0)
+			.map((episode) => episode.episodeNumber);
+		bumpCounts(
+			seasonNumber,
+			unwatched.length > 0 ? unwatched : episodes.map((episode) => episode.episodeNumber)
+		);
 	}
 
 	function syncGapDialog(node: HTMLDialogElement) {
@@ -261,7 +274,7 @@
 						disabled={busy}
 						onclick={(event) => {
 							event.stopPropagation();
-							void markSeason(season.seasonNumber);
+							seasonDate = season.seasonNumber;
 						}}
 					>
 						Staffel gesehen
@@ -348,6 +361,9 @@
 			<p class="mt-2 text-sm">
 				Davor gibt es noch {gap.prior} ungesehene Folgen (inkl. vorheriger Staffeln). Auch als gesehen markieren?
 			</p>
+			<div class="mt-3">
+				<DateModeFields mediaType="tv" {tmdbId} bind:choice={gapChoice} />
+			</div>
 		{/if}
 		<div class="modal-action flex-wrap">
 			<button class="btn btn-ghost" type="button" onclick={() => (gapOpen = false)}>Abbrechen</button>
@@ -355,7 +371,7 @@
 				class="btn btn-outline"
 				type="button"
 				disabled={busy || !gap}
-				onclick={() => gap && logEpisode(gap.seasonNumber, gap.episodeNumber, false)}
+				onclick={() => gap && logEpisode(gap.seasonNumber, gap.episodeNumber, false, gapChoice)}
 			>
 				Nur diese Folge
 			</button>
@@ -363,7 +379,7 @@
 				class="btn btn-primary"
 				type="button"
 				disabled={busy || !gap}
-				onclick={() => gap && logEpisode(gap.seasonNumber, gap.episodeNumber, true)}
+				onclick={() => gap && logEpisode(gap.seasonNumber, gap.episodeNumber, true, gapChoice)}
 			>
 				{#if gap}Alle {gap.prior} + diese Folge markieren{/if}
 			</button>
@@ -373,6 +389,26 @@
 		<button type="submit">schließen</button>
 	</form>
 </dialog>
+
+{#if seasonDate !== null}
+	<WatchDateModal
+		open={true}
+		heading="Staffel gesehen"
+		mediaType="tv"
+		{tmdbId}
+		seasonNumber={seasonDate}
+		markSeasonWatched={true}
+		onClose={() => (seasonDate = null)}
+		onLogged={async (result) => {
+			if (result) onStatus?.({
+				watchStatus: result.watchStatus ?? null,
+				manualStatus: result.manualStatus ?? null,
+				listed: result.listed ?? false
+			});
+			if (seasonDate !== null) await refreshSeason(seasonDate);
+		}}
+	/>
+{/if}
 
 {#if history}
 	<WatchHistoryModal

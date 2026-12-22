@@ -14,8 +14,8 @@
 
 	const tabs = [
 		{ status: 'all', label: 'Alle' },
-		{ status: 'wanted', label: 'Möchte ich sehen' },
-		{ status: 'watching', label: 'Wird geschaut' },
+		{ status: 'planned', label: 'Möchte ich sehen' },
+		{ status: 'watching', label: 'Schaue ich' },
 		{ status: 'watched', label: 'Gesehen' },
 		{ status: 'paused', label: 'Pausiert' },
 		{ status: 'dropped', label: 'Abgebrochen' }

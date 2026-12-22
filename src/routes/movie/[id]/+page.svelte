@@ -12,6 +12,8 @@
 	listed={data.listed}
 	watchCount={data.watchCount}
 	lastWatchedAt={data.lastWatchedAt}
+	listedOnWatchlist={data.listedOnWatchlist}
+	manualStatus={data.manualStatus}
 	configured={data.configured}
 	unavailable={data.unavailable}
 	message={form?.message}

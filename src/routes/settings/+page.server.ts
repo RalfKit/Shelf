@@ -15,7 +15,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			email: user.email,
 			name: user.name,
 			metadataLanguage: user.metadataLanguage,
-			theme: user.theme
+			theme: user.theme,
+			pauseAfterDays: user.pauseAfterDays
 		})
 		.from(user)
 		.where(eq(user.id, locals.user.id))
@@ -26,6 +27,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		name: row.name,
 		metadataLanguage: row.metadataLanguage === 'en' ? 'en' : 'de',
 		theme: themePreference(row.theme),
+		pauseAfterDays: row.pauseAfterDays ?? 14,
 		isAdmin: locals.user.role === 'admin'
 	};
 };
@@ -51,6 +53,16 @@ export const actions: Actions = {
 		if (language !== 'de' && language !== 'en') return fail(400, { message: 'Die Sprache ist ungültig.' });
 		await db.update(user).set({ metadataLanguage: language, updatedAt: new Date() }).where(eq(user.id, locals.user.id));
 		return { saved: 'Sprache gespeichert.' };
+	},
+	pause: async ({ request, locals }) => {
+		if (!locals.user) redirect(303, '/login');
+		const form = await request.formData();
+		const days = Number(String(form.get('pauseAfterDays') ?? ''));
+		if (!Number.isInteger(days) || days < 0 || days > 3650) {
+			return fail(400, { message: 'Die Anzahl der Tage ist ungültig.' });
+		}
+		await db.update(user).set({ pauseAfterDays: days, updatedAt: new Date() }).where(eq(user.id, locals.user.id));
+		return { saved: 'Automatisches Pausieren gespeichert.' };
 	},
 	design: async ({ request, locals }) => {
 		if (!locals.user) redirect(303, '/login');

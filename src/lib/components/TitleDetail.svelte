@@ -2,16 +2,18 @@
   import { enhance } from "$app/forms";
   import PosterCard from "#lib/components/PosterCard.svelte";
   import SeasonAccordion from "#lib/components/SeasonAccordion.svelte";
+  import WatchDateModal from "#lib/components/WatchDateModal.svelte";
   import WatchHistoryModal from "#lib/components/WatchHistoryModal.svelte";
   import WatchlistToggle from "#lib/components/WatchlistToggle.svelte";
-  import { markMovieWatched } from "#lib/history.remote.js";
+  import { getMovieWatchState, markMovieWatched } from "#lib/history.remote.js";
+  import { setWatchOverride } from "#lib/status.remote.js";
   import {
     mediaLabel,
     ratingScores,
     titleHref,
     tmdbImage,
     watchStatusLabels,
-    watchStatuses,
+    type ManualStatus,
     type RelatedTitle,
     type TitleInfo,
     type WatchStatus,
@@ -30,6 +32,8 @@
     lastWatchedAt = null,
     seasonWatched = {},
     episodeWatched = {},
+    listedOnWatchlist = false,
+    manualStatus = null,
   }: {
     title: TitleInfo | null;
     watchStatus: WatchStatus | null;
@@ -43,6 +47,8 @@
     lastWatchedAt?: string | null;
     seasonWatched?: Record<number, number>;
     episodeWatched?: Record<string, number>;
+    listedOnWatchlist?: boolean;
+    manualStatus?: ManualStatus | null;
   } = $props();
 
   let posterUrl = $derived(title ? tmdbImage(title.posterPath, "w342") : null);
@@ -70,6 +76,14 @@
   );
   let markingSeen = $state(false);
   let movieHistoryOpen = $state(false);
+  let movieDateOpen = $state(false);
+  let statusOverride = $state<WatchStatus | null | undefined>(undefined);
+  let manualOverride = $state<ManualStatus | null | undefined>(undefined);
+  let listedOverrideLocal = $state<boolean | undefined>(undefined);
+  let statusBusy = $state(false);
+  let shownStatus = $derived(statusOverride === undefined ? watchStatus : statusOverride);
+  let shownManual = $derived(manualOverride === undefined ? manualStatus : manualOverride);
+  let shownListed = $derived(listedOverrideLocal === undefined ? listedOnWatchlist : listedOverrideLocal);
 
   function formatWatchedAt(value: string) {
     const date = new Date(value);
@@ -90,6 +104,9 @@
         count: result.count,
         lastWatchedAt: result.lastWatchedAt,
       };
+      statusOverride = result.watchStatus;
+      manualOverride = result.manualStatus;
+      listedOverrideLocal = result.listed;
       toggleError = null;
     } catch (cause) {
       toggleError =
@@ -98,6 +115,29 @@
           : "Der Film konnte nicht als gesehen markiert werden.";
     } finally {
       markingSeen = false;
+    }
+  }
+
+  async function applyOverride(next: ManualStatus | null) {
+    if (!title || statusBusy) return;
+    statusBusy = true;
+    try {
+      const result = await setWatchOverride({
+        mediaType: title.mediaType,
+        tmdbId: title.tmdbId,
+        manualStatus: next,
+      });
+      statusOverride = result.watchStatus;
+      manualOverride = result.manualStatus;
+      listedOverrideLocal = result.listed;
+      toggleError = null;
+    } catch (cause) {
+      toggleError =
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Der Status konnte nicht gespeichert werden.";
+    } finally {
+      statusBusy = false;
     }
   }
 
@@ -306,34 +346,48 @@
         {/if}
 
         <section class="grid gap-4 md:grid-cols-2">
-          <form
-            class="card bg-base-100 shadow-md"
-            method="POST"
-            action="?/status"
-            use:enhance
-          >
+          <div class="card bg-base-100 shadow-md">
             <div class="card-body gap-3">
-              <label class="grid gap-1">
-                <span class="text-sm font-medium">Watchlist</span>
-                <select
-                  class="select w-full"
-                  name="status"
-                  value={watchStatus ?? ""}
-                  onchange={(event) => event.currentTarget.form?.requestSubmit()}
+              <span class="text-sm font-medium">Status</span>
+              {#if shownStatus}
+                <span class="badge badge-outline w-fit">{watchStatusLabels[shownStatus]}</span>
+              {:else}
+                <p class="text-sm opacity-70">Noch kein Status</p>
+              {/if}
+              <div class="flex flex-wrap gap-2">
+                {#if shownManual === "paused" || shownManual === "dropped"}
+                  <button
+                    class="btn btn-outline btn-sm"
+                    type="button"
+                    disabled={statusBusy}
+                    onclick={() => applyOverride(null)}
+                  >
+                    Fortsetzen
+                  </button>
+                {:else}
+                  <button
+                    class="btn btn-outline btn-sm"
+                    type="button"
+                    disabled={statusBusy}
+                    onclick={() => applyOverride("paused")}
+                  >
+                    Pausieren
+                  </button>
+                {/if}
+                <button
+                  class="btn btn-outline btn-sm"
+                  type="button"
+                  disabled={statusBusy || shownManual === "dropped"}
+                  onclick={() => applyOverride("dropped")}
                 >
-                  <option value="">Nicht auf der Watchlist</option>
-                  {#each watchStatuses as status (status)}
-                    <option value={status}>{watchStatusLabels[status]}</option>
-                  {/each}
-                </select>
-              </label>
-              <noscript>
-                <button class="btn btn-primary btn-sm" type="submit">
-                  Status speichern
+                  Abbrechen
                 </button>
-              </noscript>
+              </div>
+              {#if !shownListed}
+                <p class="text-xs opacity-70">Beim Pausieren oder Abbrechen wird der Titel auf die Watchlist gesetzt.</p>
+              {/if}
             </div>
-          </form>
+          </div>
 
           <div class="card bg-base-100 shadow-md">
             <div class="card-body gap-3">
@@ -414,18 +468,31 @@
 
         {#if title.mediaType === "movie"}
           <div class="flex flex-wrap items-center gap-3">
-            <button
-              class="btn btn-outline btn-sm"
-              type="button"
-              disabled={markingSeen}
-              aria-busy={markingSeen || undefined}
-              onclick={markSeen}
-            >
-              {#if markingSeen}
-                <span class="loading loading-spinner loading-sm"></span>
-              {/if}
-              {seenCount > 0 ? "Nochmal gesehen" : "Als gesehen markieren"}
-            </button>
+            <div class="join">
+              <button
+                class="btn btn-outline btn-sm join-item"
+                type="button"
+                disabled={markingSeen}
+                aria-busy={markingSeen || undefined}
+                onclick={markSeen}
+              >
+                {#if markingSeen}
+                  <span class="loading loading-spinner loading-sm"></span>
+                {/if}
+                {seenCount > 0 ? "Nochmal gesehen" : "Als gesehen markieren"}
+              </button>
+              <button
+                class="btn btn-outline btn-sm join-item px-2"
+                type="button"
+                aria-label="Mit Datum nachtragen"
+                onclick={() => (movieDateOpen = true)}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <rect x="4" y="5" width="16" height="15" rx="2" />
+                  <path d="M8 3v4M16 3v4M4 10h16" />
+                </svg>
+              </button>
+            </div>
             <button
               class="btn btn-ghost btn-sm"
               type="button"
@@ -453,6 +520,11 @@
           seasons={title.seasons}
           {seasonWatched}
           {episodeWatched}
+          onStatus={(status) => {
+            statusOverride = status.watchStatus;
+            manualOverride = status.manualStatus;
+            listedOverrideLocal = status.listed;
+          }}
         />
       {/if}
 
@@ -469,6 +541,27 @@
               count,
               lastWatchedAt: seenAt,
             };
+          }}
+        />
+      {/if}
+
+      {#if movieDateOpen && title.mediaType === "movie"}
+        <WatchDateModal
+          open={true}
+          heading={title.title}
+          mediaType="movie"
+          tmdbId={title.tmdbId}
+          onClose={() => (movieDateOpen = false)}
+          onLogged={async () => {
+            const result = await getMovieWatchState({ tmdbId: title.tmdbId });
+            seenOverride = {
+              tmdbId: title.tmdbId,
+              count: result.count,
+              lastWatchedAt: result.lastWatchedAt,
+            };
+            statusOverride = result.watchStatus;
+            manualOverride = result.manualStatus;
+            listedOverrideLocal = result.listed;
           }}
         />
       {/if}

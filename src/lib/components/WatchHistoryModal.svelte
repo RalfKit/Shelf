@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getWatchHistoryEntries, logEpisodesWatched } from '#lib/episodes.remote.js';
 	import { deleteHistoryEntry, markMovieWatched } from '#lib/history.remote.js';
+	import WatchDateModal from '#lib/components/WatchDateModal.svelte';
 	import type { MediaType } from '#lib/media.js';
 
 	let {
@@ -28,6 +29,7 @@
 	let pending = $state(false);
 	let errorMessage = $state<string | null>(null);
 	let loadedFor = $state<string | null>(null);
+	let dateOpen = $state(false);
 
 	let requestKey = $derived(`${mediaType}-${tmdbId}-${seasonNumber}-${episodeNumber}`);
 
@@ -167,6 +169,9 @@
 		{/if}
 		<div class="modal-action">
 			<button class="btn btn-ghost" type="button" onclick={onClose}>Schließen</button>
+			<button class="btn btn-outline" type="button" disabled={pending || loading} onclick={() => (dateOpen = true)}>
+				Mit Datum nachtragen
+			</button>
 			<button class="btn btn-primary" type="button" disabled={pending || loading} onclick={markAgain}>
 				{entries.length > 0 ? 'Nochmal gesehen' : 'Als gesehen markieren'}
 			</button>
@@ -176,3 +181,16 @@
 		<button type="submit">schließen</button>
 	</form>
 </dialog>
+
+{#if dateOpen}
+	<WatchDateModal
+		open={true}
+		{heading}
+		{mediaType}
+		{tmdbId}
+		{seasonNumber}
+		{episodeNumber}
+		onClose={() => (dateOpen = false)}
+		onLogged={loadEntries}
+	/>
+{/if}

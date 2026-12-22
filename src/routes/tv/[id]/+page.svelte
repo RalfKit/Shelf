@@ -14,6 +14,8 @@
 	unavailable={data.unavailable}
 	seasonWatched={data.seasonWatched}
 	episodeWatched={data.episodeWatched}
+	listedOnWatchlist={data.listedOnWatchlist}
+	manualStatus={data.manualStatus}
 	message={form?.message}
 	messageOk={form?.ok === true}
 />
