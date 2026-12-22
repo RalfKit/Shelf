@@ -1,0 +1,61 @@
+import { command, getRequestEvent } from '$app/server';
+import { isMediaType, kindFor, positiveId, type MediaType } from '#lib/media.js';
+import {
+	clearWatchStatus,
+	metadataLanguageFor,
+	saveWatchStatus,
+	titleState
+} from '#lib/server/catalog.js';
+import { getTitle, tmdbLanguage } from '#lib/server/tmdb.js';
+import { error, redirect } from '@sveltejs/kit';
+
+type ToggleInput = {
+	mediaType: MediaType;
+	tmdbId: number;
+};
+
+const toggleInput = {
+	'~standard': {
+		version: 1 as const,
+		vendor: 'shelf',
+		types: undefined as unknown as { input: ToggleInput; output: ToggleInput },
+		validate(value: unknown):
+			| { value: ToggleInput; issues?: undefined }
+			| { issues: { message: string }[] } {
+			if (!value || typeof value !== 'object') {
+				return { issues: [{ message: 'Der Titel ist ungültig.' }] };
+			}
+			const mediaType = 'mediaType' in value ? String(value.mediaType) : '';
+			const tmdbId = positiveId('tmdbId' in value ? value.tmdbId : null);
+			if (!isMediaType(mediaType) || !tmdbId) {
+				return { issues: [{ message: 'Der Titel ist ungültig.' }] };
+			}
+			return { value: { mediaType, tmdbId } };
+		}
+	}
+};
+
+export const toggleWatchlist = command(toggleInput, async ({ mediaType, tmdbId }) => {
+	const { locals } = getRequestEvent();
+	if (!locals.user) redirect(303, '/login');
+
+	const language = await metadataLanguageFor(locals.user.id);
+	if (!language) error(401, 'Nicht angemeldet');
+
+	const kind = kindFor(mediaType);
+	const current = await titleState(locals.user.id, kind, tmdbId);
+	if (current.watchStatus) {
+		await clearWatchStatus(locals.user.id, kind, tmdbId);
+		return { listed: false };
+	}
+
+	const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
+	if (!remote.ok) {
+		if (remote.reason === 'not-found') error(404, 'Der Titel wurde nicht gefunden.');
+		if (remote.reason === 'missing-key') error(400, 'Die Filmdaten sind noch nicht eingerichtet.');
+		error(503, 'Die Filmdaten sind gerade nicht erreichbar.');
+	}
+
+	await saveWatchStatus(locals.user.id, remote.title, language, 'wanted');
+	return { listed: true };
+});

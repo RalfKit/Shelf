@@ -1,5 +1,5 @@
-import { isWatchStatus, mediaTypeFor, positiveId, yearFrom } from '#lib/media.js';
-import { listWatchlist, removeWatchItem } from '#lib/server/catalog.js';
+import { isMediaType, isWatchStatus, kindFor, mediaTypeFor, positiveId, yearFrom } from '#lib/media.js';
+import { clearWatchStatus, listWatchlist, removeWatchItem } from '#lib/server/catalog.js';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -45,13 +45,19 @@ export const actions: Actions = {
 	status: async ({ locals, request }) => {
 		if (!locals.user) redirect(303, '/login');
 		const form = await request.formData();
-		const titleId = positiveId(form.get('titleId'));
-		if (!titleId) return fail(400, { message: 'Der Titel ist ungültig.' });
-
 		if (String(form.get('intent') ?? '') !== 'remove') {
 			return fail(400, { message: 'Die Aktion ist ungültig.' });
 		}
 
+		const mediaType = String(form.get('mediaType') ?? '');
+		const tmdbId = positiveId(form.get('tmdbId'));
+		if (isMediaType(mediaType) && tmdbId) {
+			await clearWatchStatus(locals.user.id, kindFor(mediaType), tmdbId);
+			return { ok: true };
+		}
+
+		const titleId = positiveId(form.get('titleId'));
+		if (!titleId) return fail(400, { message: 'Der Titel ist ungültig.' });
 		await removeWatchItem(locals.user.id, titleId);
 		return { ok: true };
 	}

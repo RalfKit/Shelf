@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { enhance, type SubmitFunction } from "$app/forms";
+  import { enhance } from "$app/forms";
   import PosterCard from "#lib/components/PosterCard.svelte";
+  import WatchlistToggle from "#lib/components/WatchlistToggle.svelte";
   import {
     mediaLabel,
     ratingScores,
@@ -45,7 +46,8 @@
   let preview = $state<number | null>(null);
   let shownRating = $derived(preview ?? rating);
   let brokenPortraits = $state<Record<number, true>>({});
-  let pending = $state<Record<string, boolean>>({});
+  let listedOverride = $state<Record<string, boolean>>({});
+  let toggleError = $state<string | null>(null);
 
   function leaveRating(
     event: PointerEvent & { currentTarget: HTMLInputElement },
@@ -106,6 +108,8 @@
   }
 
   function isListed(item: RelatedTitle) {
+    const key = relatedKey(item);
+    if (key in listedOverride) return listedOverride[key];
     if (
       title &&
       item.mediaType === title.mediaType &&
@@ -113,20 +117,7 @@
     ) {
       return watchStatus !== null;
     }
-    return Boolean(listed[relatedKey(item)]);
-  }
-
-  function toggle(id: string): SubmitFunction {
-    return () => {
-      pending[id] = true;
-      return async ({ update }) => {
-        try {
-          await update({ reset: false });
-        } finally {
-          pending[id] = false;
-        }
-      };
-    };
+    return Boolean(listed[key]);
   }
 </script>
 
@@ -135,66 +126,18 @@
 </svelte:head>
 
 {#snippet watchToggle(item: RelatedTitle, id: string)}
-  {#if isListed(item)}
-    <form method="POST" action="?/remove" use:enhance={toggle(id)}>
-      <input type="hidden" name="mediaType" value={item.mediaType} />
-      <input type="hidden" name="tmdbId" value={item.tmdbId} />
-      <button
-        class="btn btn-circle btn-success size-10 shadow-md sm:size-11"
-        type="submit"
-        aria-label={`${item.title} von der Watchlist entfernen`}
-        disabled={pending[id]}
-        aria-busy={pending[id] || undefined}
-      >
-        {#if pending[id]}
-          <span class="loading loading-spinner loading-sm"></span>
-        {:else}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            class="size-5"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 12.5 9.5 17 19 7" />
-          </svg>
-        {/if}
-      </button>
-    </form>
-  {:else}
-    <form method="POST" action="?/add" use:enhance={toggle(id)}>
-      <input type="hidden" name="mediaType" value={item.mediaType} />
-      <input type="hidden" name="tmdbId" value={item.tmdbId} />
-      <button
-        class="btn btn-circle btn-primary size-10 shadow-md sm:size-11 md:opacity-80 md:transition md:group-hover:opacity-100 md:focus-visible:opacity-100"
-        type="submit"
-        aria-label={`${item.title} zur Watchlist`}
-        disabled={pending[id]}
-        aria-busy={pending[id] || undefined}
-      >
-        {#if pending[id]}
-          <span class="loading loading-spinner loading-sm"></span>
-        {:else}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            class="size-5"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.4"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        {/if}
-      </button>
-    </form>
-  {/if}
+  <WatchlistToggle
+    mediaType={item.mediaType}
+    tmdbId={item.tmdbId}
+    title={item.title}
+    listed={isListed(item)}
+    fallbackAction={isListed(item) ? "?/remove" : "?/add"}
+    onToggled={(next) => {
+      listedOverride[id] = next;
+      toggleError = null;
+    }}
+    onError={(message) => (toggleError = message)}
+  />
 {/snippet}
 
 <main>
@@ -309,7 +252,9 @@
           </div>
         </article>
 
-        {#if message}
+        {#if toggleError}
+          <p class="alert alert-error" role="alert"><span>{toggleError}</span></p>
+        {:else if message}
           <p
             class={["alert", messageOk ? "alert-success" : "alert-error"]}
             role={messageOk ? "status" : "alert"}

@@ -1,19 +1,19 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
 	import { page } from '$app/state';
 	import PosterCard from '#lib/components/PosterCard.svelte';
+	import WatchlistToggle from '#lib/components/WatchlistToggle.svelte';
 	import { titleHref } from '#lib/media.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	let listedOverride = $state<Record<string, boolean>>({});
+	let toggleError = $state<string | null>(null);
 
 	const filters = [
 		{ type: 'all', label: 'Alle' },
 		{ type: 'movie', label: 'Filme' },
 		{ type: 'tv', label: 'Serien' }
 	] as const;
-
-	let pending = $state<Record<string, boolean>>({});
 
 	function filterHref(type: string) {
 		const params = new URLSearchParams();
@@ -36,17 +36,8 @@
 		return query ? `?${query}&/${name}` : `?/${name}`;
 	}
 
-	function toggle(id: string): SubmitFunction {
-		return () => {
-			pending[id] = true;
-			return async ({ update }) => {
-				try {
-					await update({ reset: false });
-				} finally {
-					pending[id] = false;
-				}
-			};
-		};
+	function isListed(result: { mediaType: string; id: number; watchStatus: string | null }) {
+		return listedOverride[resultId(result)] ?? Boolean(result.watchStatus);
 	}
 </script>
 
@@ -73,8 +64,8 @@
 		</nav>
 	</div>
 
-	{#if form?.message}
-		<p class="alert alert-error" role="alert"><span>{form.message}</span></p>
+	{#if toggleError || form?.message}
+		<p class="alert alert-error" role="alert"><span>{toggleError ?? form?.message}</span></p>
 	{/if}
 
 	{#if !data.configured}
@@ -104,66 +95,18 @@
 					posterUrl={result.posterUrl}
 				>
 					{#snippet action()}
-						{#if result.watchStatus}
-							<form method="POST" action={searchAction('remove')} use:enhance={toggle(id)}>
-								<input type="hidden" name="mediaType" value={result.mediaType} />
-								<input type="hidden" name="tmdbId" value={result.id} />
-								<button
-									class="btn btn-circle btn-success size-10 shadow-md sm:size-11"
-									type="submit"
-									aria-label={`${result.title} von der Watchlist entfernen`}
-									disabled={pending[id]}
-									aria-busy={pending[id] || undefined}
-								>
-									{#if pending[id]}
-										<span class="loading loading-spinner loading-sm"></span>
-									{:else}
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											viewBox="0 0 24 24"
-											class="size-5"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="2.4"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											aria-hidden="true"
-										>
-											<path d="M5 12.5 9.5 17 19 7" />
-										</svg>
-									{/if}
-								</button>
-							</form>
-						{:else}
-							<form method="POST" action={searchAction('add')} use:enhance={toggle(id)}>
-								<input type="hidden" name="mediaType" value={result.mediaType} />
-								<input type="hidden" name="tmdbId" value={result.id} />
-								<button
-									class="btn btn-circle btn-primary size-10 shadow-md sm:size-11 md:opacity-80 md:transition md:group-hover:opacity-100 md:focus-visible:opacity-100"
-									type="submit"
-									aria-label={`${result.title} zur Watchlist`}
-									disabled={pending[id]}
-									aria-busy={pending[id] || undefined}
-								>
-									{#if pending[id]}
-										<span class="loading loading-spinner loading-sm"></span>
-									{:else}
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											viewBox="0 0 24 24"
-											class="size-5"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="2.4"
-											stroke-linecap="round"
-											aria-hidden="true"
-										>
-											<path d="M12 5v14M5 12h14" />
-										</svg>
-									{/if}
-								</button>
-							</form>
-						{/if}
+						<WatchlistToggle
+							mediaType={result.mediaType}
+							tmdbId={result.id}
+							title={result.title}
+							listed={isListed(result)}
+							fallbackAction={searchAction(isListed(result) ? 'remove' : 'add')}
+							onToggled={(listed) => {
+								listedOverride[id] = listed;
+								toggleError = null;
+							}}
+							onError={(message) => (toggleError = message)}
+						/>
 					{/snippet}
 				</PosterCard>
 			{/each}
