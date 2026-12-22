@@ -26,6 +26,21 @@ import {
 	testSonarrConnection
 } from '#lib/server/sonarr.js';
 import { sonarrSyncProgress, triggerSonarrSyncInBackground } from '#lib/server/sonarr-sync.js';
+import {
+	effectiveRadarrConnection,
+	isRadarrAvailability,
+	radarrAdminView,
+	radarrSyncIntervals,
+	regenerateRadarrListToken,
+	saveRadarrSettings
+} from '#lib/server/radarr-config.js';
+import {
+	getRadarrQualityProfiles,
+	getRadarrRootFolders,
+	radarrErrorMessage,
+	testRadarrConnection
+} from '#lib/server/radarr.js';
+import { radarrSyncProgress, triggerRadarrSyncInBackground } from '#lib/server/radarr-sync.js';
 import { jellyfinConfig } from '#lib/server/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { BETTER_AUTH_URL } from '$app/env/private';
@@ -77,6 +92,22 @@ export const load: PageServerLoad = async ({ locals }) => {
 			sonarrQualityProfiles = [];
 		}
 	}
+	const radarr = await radarrAdminView();
+	let radarrRootFolders: { id: number; path: string }[] = [];
+	let radarrQualityProfiles: { id: number; name: string }[] = [];
+	const radarrConnection = await effectiveRadarrConnection();
+	if (radarrConnection) {
+		try {
+			const timed = { ...radarrConnection, timeoutMs: 5000 };
+			[radarrRootFolders, radarrQualityProfiles] = await Promise.all([
+				getRadarrRootFolders(timed),
+				getRadarrQualityProfiles(timed)
+			]);
+		} catch {
+			radarrRootFolders = [];
+			radarrQualityProfiles = [];
+		}
+	}
 	return {
 		people,
 		selfId: current.id,
@@ -89,7 +120,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 		sonarrRootFolders,
 		sonarrQualityProfiles,
 		sonarrSync: sonarrSyncProgress(),
-		sonarrListUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/lists/sonarr?token=${sonarr.listToken}`
+		sonarrListUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/lists/sonarr?token=${sonarr.listToken}`,
+		radarr,
+		radarrRootFolders,
+		radarrQualityProfiles,
+		radarrSync: radarrSyncProgress(),
+		radarrListUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/lists/radarr?token=${radarr.listToken}`
 	};
 };
 
@@ -226,6 +262,54 @@ export const actions: Actions = {
 			syncIntervalMinutes: interval
 		});
 		return { saved: 'Sonarr gespeichert.' };
+	},
+	radarr: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const form = await request.formData();
+		const intent = String(form.get('intent') ?? 'save');
+		if (intent === 'token') {
+			await regenerateRadarrListToken();
+			return { saved: 'Radarr-Listen-Token erneuert.' };
+		}
+		if (intent === 'test') {
+			const connection = await effectiveRadarrConnection();
+			if (!connection) return fail(400, { message: 'Radarr ist nicht eingerichtet.' });
+			try {
+				const info = await testRadarrConnection({ ...connection, timeoutMs: 5000 });
+				return { saved: `Verbunden mit ${info.appName}${info.version ? ` (${info.version})` : ''}.` };
+			} catch (cause) {
+				return fail(400, { message: radarrErrorMessage(cause) });
+			}
+		}
+		if (intent === 'sync') {
+			const connection = await effectiveRadarrConnection();
+			if (!connection) return fail(400, { message: 'Radarr ist nicht eingerichtet.' });
+			const started = triggerRadarrSyncInBackground();
+			return { saved: started ? 'Radarr-Synchronisierung im Hintergrund gestartet.' : 'Radarr-Synchronisierung läuft bereits.' };
+		}
+		const interval = Number(String(form.get('syncIntervalMinutes') ?? ''));
+		if (!radarrSyncIntervals.includes(interval as (typeof radarrSyncIntervals)[number])) {
+			return fail(400, { message: 'Das Sync-Intervall ist ungültig.' });
+		}
+		const availability = String(form.get('minimumAvailability') ?? 'released');
+		if (!isRadarrAvailability(availability)) return fail(400, { message: 'Die Mindestverfügbarkeit ist ungültig.' });
+		const qualityRaw = String(form.get('qualityProfileId') ?? '');
+		const qualityProfileId = qualityRaw ? Number(qualityRaw) : null;
+		if (qualityProfileId !== null && (!Number.isInteger(qualityProfileId) || qualityProfileId <= 0)) {
+			return fail(400, { message: 'Das Qualitätsprofil ist ungültig.' });
+		}
+		await saveRadarrSettings({
+			url: String(form.get('url') ?? ''),
+			apiKey: String(form.get('apiKey') ?? ''),
+			clearKey: form.get('clearKey') === 'on',
+			allowInsecureTls: form.get('allowInsecureTls') === 'on',
+			rootFolderPath: String(form.get('rootFolderPath') ?? ''),
+			qualityProfileId,
+			minimumAvailability: availability,
+			searchOnAdd: form.get('searchOnAdd') === 'on',
+			syncIntervalMinutes: interval
+		});
+		return { saved: 'Radarr gespeichert.' };
 	},
 	jellyfinUser: async ({ request, locals }) => {
 		requireAdmin(locals);

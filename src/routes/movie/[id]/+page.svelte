@@ -15,6 +15,7 @@
 	listedOnWatchlist={data.listedOnWatchlist}
 	manualStatus={data.manualStatus}
 	jellyfinHref={data.jellyfinHref}
+	radarr={data.radarr}
 	configured={data.configured}
 	unavailable={data.unavailable}
 	message={form?.message}
