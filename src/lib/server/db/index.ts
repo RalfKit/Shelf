@@ -38,6 +38,7 @@ export function ensureWatchHistoryTable() {
 		'CREATE INDEX IF NOT EXISTS watch_history_user_title_id ON watch_history (user_id, title_id)'
 	);
 	clearJellyfinEpochDates();
+	dedupeWatchHistory();
 }
 
 export function clearJellyfinEpochDates() {
@@ -58,6 +59,64 @@ export function clearJellyfinEpochDates() {
 					AND CAST(watched_at AS INTEGER) <= 86400
 				)
 			)
+	`);
+}
+
+export function dedupeWatchHistory() {
+	const table = client
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'watch_history'")
+		.get();
+	if (!table) return;
+	client.exec(`
+		DELETE FROM watch_history
+		WHERE id IN (
+			SELECT id FROM (
+				SELECT id,
+					ROW_NUMBER() OVER (
+						PARTITION BY user_id, title_id, COALESCE(season_number, -1), COALESCE(episode_number, -1)
+						ORDER BY id
+					) AS rn
+				FROM watch_history
+				WHERE watched_at IS NULL
+			)
+			WHERE rn > 1
+		)
+	`);
+	client.exec(`
+		DELETE FROM watch_history
+		WHERE id IN (
+			SELECT id FROM (
+				SELECT id,
+					ROW_NUMBER() OVER (
+						PARTITION BY user_id, title_id, COALESCE(season_number, -1), COALESCE(episode_number, -1), watched_at
+						ORDER BY id
+					) AS rn
+				FROM watch_history
+				WHERE watched_at IS NOT NULL
+			)
+			WHERE rn > 1
+		)
+	`);
+	client.exec(`
+		CREATE UNIQUE INDEX IF NOT EXISTS watch_history_undated_unique
+		ON watch_history (
+			user_id,
+			title_id,
+			COALESCE(season_number, -1),
+			COALESCE(episode_number, -1)
+		)
+		WHERE watched_at IS NULL
+	`);
+	client.exec(`
+		CREATE UNIQUE INDEX IF NOT EXISTS watch_history_dated_unique
+		ON watch_history (
+			user_id,
+			title_id,
+			COALESCE(season_number, -1),
+			COALESCE(episode_number, -1),
+			watched_at
+		)
+		WHERE watched_at IS NOT NULL
 	`);
 }
 

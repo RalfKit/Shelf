@@ -488,6 +488,42 @@ export async function setManualStatus(
 	return status;
 }
 
+function sameEpisode(
+	seasonNumber: number | null | undefined,
+	episodeNumber: number | null | undefined
+) {
+	return and(
+		seasonNumber == null ? isNull(watchHistory.seasonNumber) : eq(watchHistory.seasonNumber, seasonNumber),
+		episodeNumber == null ? isNull(watchHistory.episodeNumber) : eq(watchHistory.episodeNumber, episodeNumber)
+	);
+}
+
+export function shouldSkipWatchInsert(
+	existing: { watchedAt: string | null }[],
+	watchedAt: string | null
+) {
+	if (watchedAt == null) return existing.some((row) => row.watchedAt == null);
+	return existing.some((row) => row.watchedAt === watchedAt);
+}
+
+async function existingWatchRows(
+	userId: string,
+	titleId: number,
+	seasonNumber: number | null,
+	episodeNumber: number | null
+) {
+	return db
+		.select({ watchedAt: watchHistory.watchedAt })
+		.from(watchHistory)
+		.where(
+			and(
+				eq(watchHistory.userId, userId),
+				eq(watchHistory.titleId, titleId),
+				sameEpisode(seasonNumber, episodeNumber)
+			)
+		);
+}
+
 export async function recordMovieWatch(
 	userId: string,
 	title: TitleInfo,
@@ -500,16 +536,19 @@ export async function recordMovieWatch(
 		runtimes: [title.runtimeMinutes ?? 120],
 		releaseDates: [title.releaseDate]
 	});
-	const createdAt = stamp();
-	await db.insert(watchHistory).values({
-		userId,
-		titleId,
-		seasonNumber: null,
-		episodeNumber: null,
-		watchedAt,
-		source: 'manual',
-		createdAt
-	});
+	const existing = await existingWatchRows(userId, titleId, null, null);
+	if (!shouldSkipWatchInsert(existing, watchedAt ?? null)) {
+		const createdAt = stamp();
+		await db.insert(watchHistory).values({
+			userId,
+			titleId,
+			seasonNumber: null,
+			episodeNumber: null,
+			watchedAt,
+			source: 'manual',
+			createdAt
+		});
+	}
 	await trackAfterWatch(userId, titleId);
 	const summary = await movieWatchSummary(userId, title.tmdbId);
 	const status = await effectiveStatusForTitle(userId, titleId);
@@ -625,18 +664,49 @@ export async function insertEpisodeWatches(
 	entries: { seasonNumber: number; episodeNumber: number; watchedAt: string | null }[]
 ) {
 	if (entries.length === 0) return;
+	const existing = await db
+		.select({
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber,
+			watchedAt: watchHistory.watchedAt
+		})
+		.from(watchHistory)
+		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.titleId, titleId)));
+	const byEpisode = new Map<string, { watchedAt: string | null }[]>();
+	for (const row of existing) {
+		const key = `${row.seasonNumber ?? ''}:${row.episodeNumber ?? ''}`;
+		const list = byEpisode.get(key) ?? [];
+		list.push({ watchedAt: row.watchedAt });
+		byEpisode.set(key, list);
+	}
 	const createdAt = stamp();
-	await db.insert(watchHistory).values(
-		entries.map((entry) => ({
+	const inserts: {
+		userId: string;
+		titleId: number;
+		seasonNumber: number;
+		episodeNumber: number;
+		watchedAt: string | null;
+		source: 'manual';
+		createdAt: string;
+	}[] = [];
+	for (const entry of entries) {
+		const key = `${entry.seasonNumber}:${entry.episodeNumber}`;
+		const rows = byEpisode.get(key) ?? [];
+		if (shouldSkipWatchInsert(rows, entry.watchedAt)) continue;
+		inserts.push({
 			userId,
 			titleId,
 			seasonNumber: entry.seasonNumber,
 			episodeNumber: entry.episodeNumber,
 			watchedAt: entry.watchedAt,
-			source: 'manual' as const,
+			source: 'manual',
 			createdAt
-		}))
-	);
+		});
+		rows.push({ watchedAt: entry.watchedAt });
+		byEpisode.set(key, rows);
+	}
+	if (inserts.length === 0) return;
+	await db.insert(watchHistory).values(inserts);
 }
 
 export async function listTitleHistory(

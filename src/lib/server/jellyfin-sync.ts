@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { kindFor, type MediaType } from '#lib/media.js';
 import { findTitle, metadataLanguageFor, trackAfterWatch, upsertTitle } from './catalog.js';
-import { clearJellyfinEpochDates, db } from './db/index.js';
+import { clearJellyfinEpochDates, db, dedupeWatchHistory } from './db/index.js';
 import { jellyfinConfig, jellyfinLibrary, titles, user, watchHistory, watchlist } from './db/schema.js';
 import { effectiveJellyfinConnection, jellyfinConfigRow } from './jellyfin-config.js';
 import {
@@ -80,6 +80,7 @@ function historyKey(titleId: number, seasonNumber: number | null, episodeNumber:
 
 function alreadyImported(rows: { watchedAt: string | null }[], lastPlayedAt: string | null) {
 	if (!lastPlayedAt) return rows.length > 0;
+	if (rows.some((row) => row.watchedAt === lastPlayedAt)) return true;
 	const played = new Date(lastPlayedAt).getTime();
 	if (Number.isNaN(played)) return rows.length > 0;
 	return rows.some((row) => {
@@ -303,6 +304,7 @@ async function importUser(userId: string, jellyfinUserId: string) {
 			const key = historyKey(titleId, item.seasonNumber, item.episodeNumber);
 			const existing = history.get(key) ?? [];
 			if (alreadyImported(existing, item.lastPlayedAt)) continue;
+			if (!item.lastPlayedAt && existing.some((row) => row.watchedAt == null)) continue;
 			const createdAt = stamp();
 			inserts.push({
 				userId,
@@ -338,6 +340,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 
 	try {
 		clearJellyfinEpochDates();
+		dedupeWatchHistory();
 		setProgress({ phase: 'Verbindung', processed: 0, total: 0 });
 		const info = await testJellyfinConnection(connection);
 		await db
