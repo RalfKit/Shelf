@@ -283,6 +283,7 @@ export const jellyfinConfig = sqliteTable(
 		url: text('url'),
 		apiKey: text('api_key'),
 		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(15),
+		allowInsecureTls: integer('allow_insecure_tls', { mode: 'boolean' }),
 		webhookSecret: text('webhook_secret'),
 		serverId: text('server_id'),
 		serverName: text('server_name'),

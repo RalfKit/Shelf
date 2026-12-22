@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { JELLYFIN_API_KEY, JELLYFIN_URL } from '$app/env/private';
+import { JELLYFIN_ALLOW_INSECURE_TLS, JELLYFIN_API_KEY, JELLYFIN_URL } from '$app/env/private';
 import { eq } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { jellyfinConfig } from './db/schema.js';
@@ -15,6 +15,15 @@ function envUrl() {
 
 function envKey() {
 	return JELLYFIN_API_KEY.trim();
+}
+
+function envAllowsInsecureTls() {
+	return /^(1|true|yes)$/i.test(JELLYFIN_ALLOW_INSECURE_TLS.trim());
+}
+
+function effectiveAllowInsecureTls(value: boolean | null | undefined) {
+	if (value === true || value === false) return value;
+	return envAllowsInsecureTls();
 }
 
 export async function jellyfinConfigRow() {
@@ -37,7 +46,7 @@ export async function effectiveJellyfinConnection(): Promise<JellyfinConnection 
 	const url = (row.url?.trim() || envUrl()).replace(/\/+$/, '');
 	const apiKey = row.apiKey?.trim() || envKey();
 	if (!url || !apiKey) return null;
-	return { url, apiKey };
+	return { url, apiKey, allowInsecureTls: effectiveAllowInsecureTls(row.allowInsecureTls) };
 }
 
 export async function jellyfinAdminView() {
@@ -53,6 +62,7 @@ export async function jellyfinAdminView() {
 		keySource,
 		envConfigured: Boolean(envUrl() && envKey()),
 		syncIntervalMinutes: row.syncIntervalMinutes,
+		allowInsecureTls: effectiveAllowInsecureTls(row.allowInsecureTls),
 		webhookSecret: row.webhookSecret ?? '',
 		serverId: row.serverId,
 		serverName: row.serverName,
@@ -69,6 +79,7 @@ export async function saveJellyfinSettings(input: {
 	apiKey: string;
 	syncIntervalMinutes: number;
 	clearKey: boolean;
+	allowInsecureTls: boolean;
 }) {
 	const row = await jellyfinConfigRow();
 	const url = input.url.trim().replace(/\/+$/, '');
@@ -77,7 +88,8 @@ export async function saveJellyfinSettings(input: {
 		.set({
 			url: url || null,
 			apiKey: input.clearKey ? null : input.apiKey.trim() || row.apiKey,
-			syncIntervalMinutes: input.syncIntervalMinutes
+			syncIntervalMinutes: input.syncIntervalMinutes,
+			allowInsecureTls: input.allowInsecureTls
 		})
 		.where(eq(jellyfinConfig.id, 1));
 }

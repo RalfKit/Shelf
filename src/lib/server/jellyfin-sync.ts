@@ -7,6 +7,7 @@ import { effectiveJellyfinConnection, jellyfinConfigRow } from './jellyfin-confi
 import {
 	getJellyfinLibraryItems,
 	getJellyfinPlayedItems,
+	jellyfinErrorMessage,
 	testJellyfinConnection,
 	type JellyfinPlayedItem
 } from './jellyfin.js';
@@ -196,7 +197,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 			.where(eq(jellyfinConfig.id, 1));
 		return { ok: true, summary };
 	} catch (cause) {
-		const message = cause instanceof Error ? cause.message : 'Die Synchronisierung ist fehlgeschlagen.';
+		const message = jellyfinErrorMessage(cause);
 		await db
 			.update(jellyfinConfig)
 			.set({

@@ -37,5 +37,9 @@ export const variables = defineEnvVars({
 	JELLYFIN_API_KEY: {
 		description: 'Optionaler Jellyfin-API-Schlüssel für den lesenden Abgleich',
 		schema: optional
+	},
+	JELLYFIN_ALLOW_INSECURE_TLS: {
+		description: 'Optional true, um lokale oder selbstsignierte Jellyfin-HTTPS-Zertifikate zu erlauben',
+		schema: optional
 	}
 });

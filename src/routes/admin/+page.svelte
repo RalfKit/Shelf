@@ -73,6 +73,20 @@
 					<input class="checkbox checkbox-sm" type="checkbox" name="clearKey" />
 					<span class="text-sm">Datenbank-Schlüssel entfernen, damit .env wieder gilt</span>
 				</label>
+				<label class="flex cursor-pointer items-start gap-2">
+					<input
+						class="checkbox checkbox-sm mt-0.5"
+						type="checkbox"
+						name="allowInsecureTls"
+						checked={data.jellyfin.allowInsecureTls}
+					/>
+					<span class="grid gap-1">
+						<span class="text-sm">Lokale / selbstsignierte HTTPS-Zertifikate erlauben</span>
+						<span class="text-xs opacity-70">
+							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder NODE_EXTRA_CA_CERTS.
+						</span>
+					</span>
+				</label>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Sync-Intervall</span>
 					<select class="select w-full" name="syncIntervalMinutes">

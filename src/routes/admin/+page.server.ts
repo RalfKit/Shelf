@@ -9,7 +9,7 @@ import {
 	saveJellyfinSettings,
 	syncIntervals
 } from '#lib/server/jellyfin-config.js';
-import { getJellyfinUsers, testJellyfinConnection } from '#lib/server/jellyfin.js';
+import { getJellyfinUsers, jellyfinErrorMessage, testJellyfinConnection } from '#lib/server/jellyfin.js';
 import { syncJellyfin } from '#lib/server/jellyfin-sync.js';
 import { jellyfinConfig } from '#lib/server/db/schema.js';
 import { eq } from 'drizzle-orm';
@@ -120,9 +120,7 @@ export const actions: Actions = {
 					.where(eq(jellyfinConfig.id, 1));
 				return { saved: `Verbunden mit ${info.name}${info.version ? ` (${info.version})` : ''}.` };
 			} catch (cause) {
-				return fail(400, {
-					message: cause instanceof Error ? cause.message : 'Die Verbindung ist fehlgeschlagen.'
-				});
+				return fail(400, { message: jellyfinErrorMessage(cause) });
 			}
 		}
 		if (intent === 'sync') {
@@ -138,7 +136,8 @@ export const actions: Actions = {
 			url: String(form.get('url') ?? ''),
 			apiKey: String(form.get('apiKey') ?? ''),
 			syncIntervalMinutes: interval,
-			clearKey: form.get('clearKey') === 'on'
+			clearKey: form.get('clearKey') === 'on',
+			allowInsecureTls: form.get('allowInsecureTls') === 'on'
 		});
 		return { saved: 'Jellyfin gespeichert.' };
 	},

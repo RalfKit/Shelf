@@ -11,6 +11,8 @@ import {
 	ensureWatchHistoryTable
 } from '#lib/server/db/index.js';
 import { startJellyfinScheduler } from '#lib/server/jellyfin-sync.js';
+import { effectiveJellyfinConnection } from '#lib/server/jellyfin-config.js';
+import { jellyfinErrorMessage, testJellyfinConnection } from '#lib/server/jellyfin.js';
 import { user } from '#lib/server/db/schema.js';
 import { themeFor } from '#lib/server/catalog.js';
 import { registrationOpen } from '#lib/server/settings.js';
@@ -19,6 +21,22 @@ import { themePreference } from '#lib/theme.js';
 async function hasUsers() {
 	const existing = await db.select({ id: user.id }).from(user).limit(1);
 	return existing.length > 0;
+}
+
+function checkJellyfinOnStartup() {
+	const globalState = globalThis as typeof globalThis & { shelfJellyfinStartupCheck?: boolean };
+	if (globalState.shelfJellyfinStartupCheck) return;
+	globalState.shelfJellyfinStartupCheck = true;
+	void (async () => {
+		const connection = await effectiveJellyfinConnection();
+		if (!connection) return;
+		try {
+			const info = await testJellyfinConnection(connection);
+			console.log(`[jellyfin] Verbunden mit ${info.name} (${info.version || 'unbekannte Version'})`);
+		} catch (cause) {
+			console.error(`[jellyfin] Verbindung fehlgeschlagen: ${jellyfinErrorMessage(cause)}`);
+		}
+	})();
 }
 
 function isAsset(pathname: string) {
@@ -46,6 +64,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	ensureStatusSchema();
 	ensureJellyfinSchema();
 	startJellyfinScheduler();
+	checkJellyfinOnStartup();
 	const session = await auth.api.getSession({ headers: event.request.headers });
 	event.locals.user = session?.user ?? null;
 	event.locals.session = session?.session ?? null;

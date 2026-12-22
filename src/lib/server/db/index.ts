@@ -126,6 +126,7 @@ export function ensureJellyfinSchema() {
 			url TEXT,
 			api_key TEXT,
 			sync_interval_minutes INTEGER NOT NULL DEFAULT 15,
+			allow_insecure_tls INTEGER,
 			webhook_secret TEXT,
 			server_id TEXT,
 			server_name TEXT,
@@ -149,6 +150,9 @@ export function ensureJellyfinSchema() {
 		)
 	`);
 	client.prepare('INSERT OR IGNORE INTO jellyfin_config (id, sync_interval_minutes, last_sync_status) VALUES (1, 15, ?)').run('idle');
+	if (!hasColumn('jellyfin_config', 'allow_insecure_tls')) {
+		client.exec('ALTER TABLE jellyfin_config ADD COLUMN allow_insecure_tls INTEGER');
+	}
 }
 
 export function ensureThemeColumn() {

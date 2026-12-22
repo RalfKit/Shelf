@@ -1,6 +1,9 @@
+import https from 'node:https';
+
 export type JellyfinConnection = {
 	url: string;
 	apiKey: string;
+	allowInsecureTls?: boolean;
 };
 
 export type JellyfinServerInfo = {
@@ -50,17 +53,110 @@ function tmdbIdFrom(item: JellyfinItem) {
 	return Number(raw);
 }
 
+const jellyfinHeaders = (apiKey: string) => ({
+	Authorization: `MediaBrowser Token="${apiKey}", Client="Shelf", Device="Shelf Server", DeviceId="shelf-server", Version="1.0.0"`
+});
+
+function causeChain(error: unknown) {
+	const parts: string[] = [];
+	const seen = new Set<unknown>();
+	let current: unknown = error;
+	while (current && typeof current === 'object' && !seen.has(current)) {
+		seen.add(current);
+		const entry = current as {
+			code?: string;
+			message?: string;
+			errno?: number;
+			hostname?: string;
+			port?: number;
+			cause?: unknown;
+		};
+		const bits = [entry.code, entry.message, entry.errno, entry.hostname, entry.port]
+			.filter((value) => value !== undefined && value !== '')
+			.map(String);
+		if (bits.length > 0) parts.push(bits.join(' '));
+		current = entry.cause;
+	}
+	return parts;
+}
+
+export function jellyfinErrorMessage(error: unknown) {
+	if (error instanceof Error && error.message.startsWith('Jellyfin-Anfrage fehlgeschlagen:')) {
+		return error.message;
+	}
+	console.error('[jellyfin]', error);
+	const chain = causeChain(error);
+	const detail = chain.find((part) => part !== 'fetch failed') ?? chain[0] ?? 'Unbekannter Fehler';
+	const tls = /CERT|TLS|SSL|UNABLE_TO_VERIFY|SELF_SIGNED|ALTNAME/i.test(chain.join(' '));
+	const hint = tls
+		? ' Lokale/selbstsignierte Zertifikate erlauben, oder NODE_OPTIONS=--use-system-ca bzw. NODE_EXTRA_CA_CERTS setzen.'
+		: '';
+	return `Jellyfin-Anfrage fehlgeschlagen: ${detail}.${hint}`;
+}
+
+function insecureGet(url: URL, apiKey: string, redirects = 0): Promise<{ status: number; body: string }> {
+	return new Promise((resolve, reject) => {
+		const request = https.request(
+			url,
+			{
+				method: 'GET',
+				headers: jellyfinHeaders(apiKey),
+				rejectUnauthorized: false,
+				timeout: 20000
+			},
+			(response) => {
+				const status = response.statusCode ?? 0;
+				const location = response.headers.location;
+				if (location && status >= 300 && status < 400 && redirects < 5) {
+					response.resume();
+					const next = new URL(location, url);
+					if (next.protocol !== 'https:') {
+						reject(new Error('Jellyfin hat auf eine Nicht-HTTPS-Adresse umgeleitet.'));
+						return;
+					}
+					resolve(insecureGet(next, apiKey, redirects + 1));
+					return;
+				}
+				const chunks: Buffer[] = [];
+				response.on('data', (chunk) => chunks.push(chunk as Buffer));
+				response.on('end', () => {
+					resolve({ status, body: Buffer.concat(chunks).toString('utf8') });
+				});
+			}
+		);
+		request.on('timeout', () => {
+			request.destroy();
+			reject(new Error('Zeitüberschreitung bei der Jellyfin-Anfrage.'));
+		});
+		request.on('error', reject);
+		request.end();
+	});
+}
+
 async function jellyfinGet<T>(config: JellyfinConnection, path: string, params?: Record<string, string>) {
 	const url = new URL(`${normalizeUrl(config.url)}${path}`);
 	for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, value);
-	const response = await fetch(url, {
-		headers: {
-			Authorization: `MediaBrowser Token="${config.apiKey}", Client="Shelf", Device="Shelf Server", DeviceId="shelf-server", Version="1.0.0"`
-		},
-		signal: AbortSignal.timeout(20000)
-	});
-	if (!response.ok) throw new Error(`Jellyfin antwortete mit ${response.status}.`);
-	return (await response.json()) as T;
+	try {
+		let status = 0;
+		let body = '';
+		if (config.allowInsecureTls && url.protocol === 'https:') {
+			const response = await insecureGet(url, config.apiKey);
+			status = response.status;
+			body = response.body;
+		} else {
+			const response = await fetch(url, {
+				headers: jellyfinHeaders(config.apiKey),
+				signal: AbortSignal.timeout(20000)
+			});
+			status = response.status;
+			body = await response.text();
+		}
+		if (status < 200 || status >= 300) throw new Error(`Jellyfin antwortete mit ${status}.`);
+		return JSON.parse(body) as T;
+	} catch (error) {
+		if (error instanceof Error && error.message.startsWith('Jellyfin antwortete')) throw error;
+		throw new Error(jellyfinErrorMessage(error), { cause: error });
+	}
 }
 
 async function jellyfinItems(config: JellyfinConnection, path: string, params: Record<string, string>) {
