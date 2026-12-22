@@ -4,6 +4,14 @@ import { getTitle, mediaFilter, searchTmdb, tmdbConfigured, tmdbLanguage, type S
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
+function searchLocation(url: URL) {
+	const next = new URL(url);
+	for (const key of [...next.searchParams.keys()]) {
+		if (key.startsWith('/')) next.searchParams.delete(key);
+	}
+	return `${next.pathname}${next.search}`;
+}
+
 type ListedHit = SearchHit & { watchStatus: WatchStatus | null };
 
 async function languageOf(userId: string) {
@@ -38,7 +46,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	add: async ({ locals, request }) => {
+	add: async ({ locals, request, url }) => {
 		if (!locals.user) redirect(303, '/login');
 		const language = await languageOf(locals.user.id);
 		const form = await request.formData();
@@ -54,15 +62,15 @@ export const actions: Actions = {
 		}
 
 		await saveWatchStatus(locals.user.id, remote.title, language, 'wanted');
-		return { added: true };
+		redirect(303, searchLocation(url));
 	},
-	remove: async ({ locals, request }) => {
+	remove: async ({ locals, request, url }) => {
 		if (!locals.user) redirect(303, '/login');
 		const form = await request.formData();
 		const mediaType = String(form.get('mediaType') ?? '');
 		const tmdbId = positiveId(form.get('tmdbId'));
 		if (!isMediaType(mediaType) || !tmdbId) return fail(400, { message: 'Der Titel ist ungültig.' });
 		await clearWatchStatus(locals.user.id, kindFor(mediaType), tmdbId);
-		return { removed: true };
+		redirect(303, searchLocation(url));
 	}
 };

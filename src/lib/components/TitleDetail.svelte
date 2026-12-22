@@ -33,6 +33,15 @@
 	let showOriginal = $derived(
 		Boolean(title?.originalTitle && title.originalTitle.trim() !== title.title.trim())
 	);
+	let preview = $state<number | null>(null);
+	let shownRating = $derived(preview ?? rating);
+
+	function leaveRating(event: PointerEvent & { currentTarget: HTMLInputElement }) {
+		const next = event.relatedTarget;
+		if (!(next instanceof Node) || !event.currentTarget.parentElement?.contains(next)) {
+			preview = null;
+		}
+	}
 
 	function countLabel(count: number, singular: string, plural: string) {
 		return `${count} ${count === 1 ? singular : plural}`;
@@ -159,7 +168,14 @@
 							}}
 						>
 							<div class="flex flex-wrap items-center gap-3">
-								<div class="rating rating-lg rating-half rating-touch" role="radiogroup" aria-labelledby="bewertung">
+								<div
+									class={[
+										'rating rating-lg rating-half rating-touch',
+										preview !== null && 'rating-preview'
+									]}
+									role="radiogroup"
+									aria-labelledby="bewertung"
+								>
 									<input
 										type="radio"
 										name="score"
@@ -178,12 +194,18 @@
 												score % 2 === 1 ? 'mask-half-1' : 'mask-half-2'
 											]}
 											aria-label={`${score} von 10`}
+											aria-current={preview === score ? 'true' : undefined}
 											checked={rating === score}
+											onpointerenter={(event) => {
+												if (event.pointerType === 'mouse') preview = score;
+											}}
+											onpointerleave={leaveRating}
+											onpointercancel={() => (preview = null)}
 										/>
 									{/each}
 								</div>
 								<span class="text-sm opacity-70">
-									{rating === null ? 'Noch nicht bewertet' : `${rating}/10`}
+									{shownRating === null ? 'Noch nicht bewertet' : `${shownRating}/10`}
 								</span>
 							</div>
 							<noscript>
@@ -234,5 +256,15 @@
 
 	.rating-touch .rating-hidden {
 		width: 0.5rem;
+	}
+
+	.rating-preview > :checked,
+	.rating-preview > :has(~ :checked) {
+		opacity: 0.2;
+	}
+
+	.rating-preview > [aria-current='true'],
+	.rating-preview > :has(~ [aria-current='true']) {
+		opacity: 1;
 	}
 </style>

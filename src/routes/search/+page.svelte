@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { page } from '$app/state';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import { titleHref } from '#lib/media.js';
 	import type { PageProps } from './$types';
@@ -24,6 +25,15 @@
 
 	function resultId(result: { mediaType: string; id: number }) {
 		return `${result.mediaType}-${result.id}`;
+	}
+
+	function searchAction(name: 'add' | 'remove') {
+		const params = new URLSearchParams(page.url.search);
+		for (const key of [...params.keys()]) {
+			if (key.startsWith('/')) params.delete(key);
+		}
+		const query = params.toString();
+		return query ? `?${query}&/${name}` : `?/${name}`;
 	}
 
 	function toggle(id: string): SubmitFunction {
@@ -95,7 +105,7 @@
 				>
 					{#snippet action()}
 						{#if result.watchStatus}
-							<form method="POST" action="?/remove" use:enhance={toggle(id)}>
+							<form method="POST" action={searchAction('remove')} use:enhance={toggle(id)}>
 								<input type="hidden" name="mediaType" value={result.mediaType} />
 								<input type="hidden" name="tmdbId" value={result.id} />
 								<button
@@ -125,7 +135,7 @@
 								</button>
 							</form>
 						{:else}
-							<form method="POST" action="?/add" use:enhance={toggle(id)}>
+							<form method="POST" action={searchAction('add')} use:enhance={toggle(id)}>
 								<input type="hidden" name="mediaType" value={result.mediaType} />
 								<input type="hidden" name="tmdbId" value={result.id} />
 								<button
