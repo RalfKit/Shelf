@@ -48,6 +48,22 @@ function normalizeUrl(url: string) {
 	return url.trim().replace(/\/+$/, '');
 }
 
+const unknownPlayedBefore = Date.parse('1970-01-02T00:00:00Z');
+
+export function jellyfinPlayedAt(value: string | null | undefined) {
+	if (!value) return null;
+	const trimmed = value.trim();
+	if (!trimmed) return null;
+	const numeric = /^[0-9]+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+	const time = Number.isFinite(numeric)
+		? numeric < 1e12
+			? numeric * 1000
+			: numeric
+		: new Date(trimmed).getTime();
+	if (Number.isNaN(time) || time <= unknownPlayedBefore) return null;
+	return trimmed;
+}
+
 function tmdbIdFrom(item: JellyfinItem) {
 	const raw = item.ProviderIds?.Tmdb ?? item.ProviderIds?.tmdb;
 	if (!raw || !/^[1-9]\d{0,9}$/.test(raw)) return null;
@@ -252,7 +268,7 @@ export async function getJellyfinPlayedItems(
 			tmdbId,
 			seasonNumber: null,
 			episodeNumber: null,
-			lastPlayedAt: movie.UserData?.LastPlayedDate ?? null
+			lastPlayedAt: jellyfinPlayedAt(movie.UserData?.LastPlayedDate)
 		});
 	}
 
@@ -268,7 +284,7 @@ export async function getJellyfinPlayedItems(
 				tmdbId,
 				seasonNumber,
 				episodeNumber,
-				lastPlayedAt: episode.UserData?.LastPlayedDate ?? null
+				lastPlayedAt: jellyfinPlayedAt(episode.UserData?.LastPlayedDate)
 			});
 		}
 	}

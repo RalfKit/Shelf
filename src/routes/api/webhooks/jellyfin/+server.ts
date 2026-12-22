@@ -27,10 +27,11 @@ function providedSecret(request: Request, url: URL) {
 function shouldSync(payload: Record<string, unknown>) {
 	const type = String(payload.NotificationType ?? payload.notificationType ?? payload.Event ?? '');
 	if (!type || /test/i.test(type)) return true;
+	if (type === 'PlaybackStart' || type === 'PlaybackProgress') return false;
 	if (type === 'PlaybackStop') {
 		return payload.PlayedToCompletion === true || payload.playedToCompletion === true;
 	}
-	return ['UserDataSaved', 'MarkPlayed', 'PlaybackStop'].includes(type) || type.length > 0;
+	return type === 'UserDataSaved' || type === 'MarkPlayed';
 }
 
 export const POST: RequestHandler = async ({ request, url }) => {

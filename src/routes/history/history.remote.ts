@@ -1,0 +1,42 @@
+import { query, getRequestEvent } from '$app/server';
+import { positiveId } from '#lib/media.js';
+import { listWatchHistoryPage, type HistoryCursor } from '#lib/server/catalog.js';
+import { redirect } from '@sveltejs/kit';
+
+type HistoryPageInput = {
+	cursor?: HistoryCursor | null;
+	query?: string;
+};
+
+const historyPageInput = {
+	'~standard': {
+		version: 1 as const,
+		vendor: 'shelf',
+		types: undefined as unknown as { input: HistoryPageInput; output: HistoryPageInput },
+		validate(value: unknown):
+			| { value: HistoryPageInput; issues?: undefined }
+			| { issues: { message: string }[] } {
+			if (value == null) return { value: {} };
+			if (typeof value !== 'object') return { issues: [{ message: 'Der Verlauf ist ungültig.' }] };
+			const queryText = 'query' in value && typeof value.query === 'string' ? value.query : undefined;
+			if (!('cursor' in value) || value.cursor == null) return { value: { query: queryText } };
+			if (typeof value.cursor !== 'object') return { issues: [{ message: 'Der Verlauf ist ungültig.' }] };
+			const id = positiveId('id' in value.cursor ? value.cursor.id : null);
+			const watchedAt =
+				'watchedAt' in value.cursor && (typeof value.cursor.watchedAt === 'string' || value.cursor.watchedAt === null)
+					? value.cursor.watchedAt
+					: undefined;
+			if (!id || watchedAt === undefined) return { issues: [{ message: 'Der Verlauf ist ungültig.' }] };
+			return { value: { cursor: { id, watchedAt }, query: queryText } };
+		}
+	}
+};
+
+export const loadMoreHistory = query(historyPageInput, async ({ cursor, query: search }) => {
+	const { locals } = getRequestEvent();
+	if (!locals.user) redirect(303, '/login');
+	return listWatchHistoryPage(locals.user.id, {
+		cursor: cursor?.watchedAt ? cursor : null,
+		query: search
+	});
+});

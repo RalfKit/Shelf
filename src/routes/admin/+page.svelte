@@ -206,6 +206,37 @@
 				<p class="mt-2 text-xs opacity-70">
 					Optional, wenn du sofortige Updates über das Jellyfin-Webhook-Plugin möchtest.
 				</p>
+				<details class="mt-3 rounded-box bg-base-100 p-3">
+					<summary class="flex cursor-pointer items-center gap-2 text-sm font-medium">
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							viewBox="0 0 24 24"
+							class="size-4"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<circle cx="12" cy="12" r="9" />
+							<path d="M12 11v5" />
+							<path d="M12 8h.01" />
+						</svg>
+						Empfohlene Webhook-Einstellungen
+					</summary>
+					<ul class="mt-2 grid gap-1 text-sm opacity-80">
+						<li>
+							<strong>Events (Notification Type):</strong> nur <strong>Playback Stop</strong> und
+							<strong>User Data Saved</strong> aktivieren. Playback Start und Playback Progress auslassen.
+						</li>
+						<li><strong>Send All Properties (ignore template):</strong> aktivieren.</li>
+						<li><strong>Item Type:</strong> Episodes und Movies.</li>
+						<li>
+							<strong>User Filter:</strong> leer lassen. Shelf ordnet über die Benutzerzuordnung automatisch zu.
+						</li>
+					</ul>
+				</details>
 			</details>
 		</div>
 	</section>

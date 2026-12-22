@@ -40,6 +40,7 @@ function checkJellyfinOnStartup() {
 }
 
 function isAsset(pathname: string) {
+	if (pathname.startsWith('/_app/remote/')) return false;
 	return pathname.startsWith('/_app/') || pathname === '/robots.txt' || pathname === '/favicon.ico';
 }
 

@@ -323,12 +323,27 @@
               </span>
               {#if jellyfinHref}
                 <a
-                  class="badge badge-outline"
+                  class="btn btn-outline btn-sm gap-1"
                   href={jellyfinHref}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
                   In deiner Bibliothek (Jellyfin)
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    class="size-4"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M14 5h5v5" />
+                    <path d="M10 14 19 5" />
+                    <path d="M19 13v6H5V5h6" />
+                  </svg>
                 </a>
               {/if}
               <a

@@ -37,6 +37,28 @@ export function ensureWatchHistoryTable() {
 	client.exec(
 		'CREATE INDEX IF NOT EXISTS watch_history_user_title_id ON watch_history (user_id, title_id)'
 	);
+	clearJellyfinEpochDates();
+}
+
+export function clearJellyfinEpochDates() {
+	const table = client
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'watch_history'")
+		.get();
+	if (!table) return;
+	client.exec(`
+		UPDATE watch_history
+		SET watched_at = NULL
+		WHERE source = 'jellyfin'
+			AND watched_at IS NOT NULL
+			AND (
+				watched_at <= '1970-01-02T00:00:00Z'
+				OR watched_at GLOB '0001-*'
+				OR (
+					watched_at NOT GLOB '*[^0-9]*'
+					AND CAST(watched_at AS INTEGER) <= 86400
+				)
+			)
+	`);
 }
 
 function tableSql(name: string) {

@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { kindFor, type MediaType } from '#lib/media.js';
 import { findTitle, metadataLanguageFor, trackAfterWatch, upsertTitle } from './catalog.js';
-import { db } from './db/index.js';
+import { clearJellyfinEpochDates, db } from './db/index.js';
 import { jellyfinConfig, jellyfinLibrary, titles, user, watchHistory } from './db/schema.js';
 import { effectiveJellyfinConnection, jellyfinConfigRow } from './jellyfin-config.js';
 import {
@@ -290,6 +290,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 	}
 
 	try {
+		clearJellyfinEpochDates();
 		setProgress({ phase: 'Verbindung', processed: 0, total: 0 });
 		const info = await testJellyfinConnection(connection);
 		await db
