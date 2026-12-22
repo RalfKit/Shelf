@@ -10,7 +10,6 @@
     posterUrl,
     current = false,
     action,
-    footer,
   }: {
     href: string;
     title: string;
@@ -19,7 +18,6 @@
     posterUrl: string | null;
     current?: boolean;
     action?: Snippet;
-    footer?: Snippet;
   } = $props();
 </script>
 
@@ -63,11 +61,6 @@
   {#if action}
     <div class="absolute top-2 right-2 z-10">
       {@render action()}
-    </div>
-  {/if}
-  {#if footer}
-    <div class="px-2 pb-2 sm:px-3 sm:pb-3">
-      {@render footer()}
     </div>
   {/if}
 </li>

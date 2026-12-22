@@ -198,26 +198,8 @@
 {/snippet}
 
 <main>
-  {#if backdropUrl}
-    <div
-      class="pointer-events-none relative h-28 overflow-hidden sm:h-40"
-      aria-hidden="true"
-    >
-      <img
-        class="h-full w-full object-cover opacity-40"
-        src={backdropUrl}
-        alt=""
-      />
-      <div
-        class="absolute inset-0 bg-linear-to-b from-transparent via-base-200/80 to-base-200"
-      ></div>
-    </div>
-  {/if}
-
-  <div
-    class="relative mx-auto grid w-full gap-6 px-4 pt-2 pb-4 sm:px-6 sm:pt-4 lg:px-8"
-  >
-    {#if !configured}
+  {#if !configured}
+    <div class="mx-auto w-full px-4 py-4 sm:px-6 lg:px-8">
       <p class="alert alert-info" role="status">
         <span>
           Die Filmdaten sind noch nicht eingerichtet. Trage
@@ -229,195 +211,225 @@
           und starte den Server neu.
         </span>
       </p>
-    {:else if unavailable}
+    </div>
+  {:else if unavailable}
+    <div class="mx-auto w-full px-4 py-4 sm:px-6 lg:px-8">
       <p class="alert alert-error" role="alert"><span>{unavailable}</span></p>
-    {:else if title}
-      <article class="flex flex-col gap-5 sm:flex-row sm:items-start">
+    </div>
+  {:else if title}
+    <section class="relative isolate overflow-hidden">
+      {#if backdropUrl}
+        <img
+          class="absolute inset-0 -z-10 h-full w-full object-cover object-center"
+          src={backdropUrl}
+          alt=""
+        />
+        <div class="absolute inset-0 -z-10 bg-base-200/40"></div>
         <div
-          class="mx-auto w-36 shrink-0 overflow-hidden rounded-box bg-base-300 shadow-xl sm:mx-0 sm:w-48 md:w-56"
-        >
-          {#if posterUrl}
-            <img
-              class="aspect-2/3 w-full object-cover"
-              src={posterUrl}
-              alt=""
-            />
-          {:else}
-            <div
-              class="grid aspect-2/3 place-items-center px-3 text-center text-sm opacity-60"
-            >
-              Kein Poster
-            </div>
-          {/if}
-        </div>
-
-        <div class="min-w-0 flex-1">
-          <p class="text-sm opacity-70">
-            {metaLine(title) || mediaLabel(title.mediaType)}
-          </p>
-          <div class="mt-2 flex flex-wrap items-center gap-2">
-            <h1 class="text-2xl font-semibold sm:text-3xl">{title.title}</h1>
-            <span class="badge badge-outline">
-              {mediaLabel(title.mediaType)}
-            </span>
-            <a
-              class="btn btn-outline btn-sm gap-1"
-              href={`https://www.themoviedb.org/${title.mediaType}/${title.tmdbId}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Auf TMDB ansehen
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                class="size-4"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M14 5h5v5" />
-                <path d="M10 14 19 5" />
-                <path d="M19 13v6H5V5h6" />
-              </svg>
-            </a>
-          </div>
-          {#if showOriginal}
-            <p class="mt-1 text-sm opacity-70">{title.originalTitle}</p>
-          {/if}
-          {#if title.genres.length > 0}
-            <ul class="mt-3 flex flex-wrap gap-1">
-              {#each title.genres as genre (genre)}
-                <li class="badge badge-ghost">{genre}</li>
-              {/each}
-            </ul>
-          {/if}
-          {#if title.overview}
-            <p class="mt-4 text-sm leading-relaxed sm:text-base">
-              {title.overview}
-            </p>
-          {/if}
-        </div>
-      </article>
-
-      {#if message}
-        <p
-          class={["alert", messageOk ? "alert-success" : "alert-error"]}
-          role={messageOk ? "status" : "alert"}
-        >
-          <span>{message}</span>
-        </p>
+          class="absolute inset-0 -z-10 bg-linear-to-r from-base-200/60 via-base-200/25 to-base-200/45"
+        ></div>
+        <div
+          class="absolute inset-x-0 top-0 -z-10 h-20 bg-linear-to-b from-base-200/70 to-transparent"
+        ></div>
+        <div
+          class="absolute inset-x-0 bottom-0 -z-10 h-36 bg-linear-to-t from-base-200 to-transparent"
+        ></div>
       {/if}
 
-      <section class="grid gap-4 md:grid-cols-2">
-        <form
-          class="card bg-base-100 shadow-md"
-          method="POST"
-          action="?/status"
-          use:enhance
-        >
-          <div class="card-body gap-3">
-            <label class="grid gap-1">
-              <span class="text-sm font-medium">Watchlist</span>
-              <select
-                class="select w-full"
-                name="status"
-                value={watchStatus ?? ""}
-                onchange={(event) => event.currentTarget.form?.requestSubmit()}
+      <div
+        class="relative mx-auto grid w-full gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8"
+      >
+        <article class="flex flex-col gap-5 sm:flex-row sm:items-start">
+          <div
+            class="mx-auto w-36 shrink-0 overflow-hidden rounded-box bg-base-300 shadow-xl sm:mx-0 sm:w-48 md:w-56"
+          >
+            {#if posterUrl}
+              <img
+                class="aspect-2/3 w-full object-cover"
+                src={posterUrl}
+                alt=""
+              />
+            {:else}
+              <div
+                class="grid aspect-2/3 place-items-center px-3 text-center text-sm opacity-60"
               >
-                <option value="">Nicht auf der Watchlist</option>
-                {#each watchStatuses as status (status)}
-                  <option value={status}>{watchStatusLabels[status]}</option>
-                {/each}
-              </select>
-            </label>
-            <noscript>
-              <button class="btn btn-primary btn-sm" type="submit">
-                Status speichern
-              </button>
-            </noscript>
+                Kein Poster
+              </div>
+            {/if}
           </div>
-        </form>
 
-        <div class="card bg-base-100 shadow-md">
-          <div class="card-body gap-3">
-            <span class="text-sm font-medium" id="bewertung">Bewertung</span>
-            <form
-              method="POST"
-              action="?/rating"
-              use:enhance
-              onchange={(event) => {
-                if (
-                  event.target instanceof HTMLInputElement &&
-                  event.target.type === "radio"
-                ) {
-                  event.currentTarget.requestSubmit();
-                }
-              }}
-            >
-              <div class="flex flex-wrap items-center gap-3">
-                <div
-                  class={[
-                    "rating rating-lg rating-half rating-touch",
-                    preview !== null && "rating-preview",
-                  ]}
-                  role="radiogroup"
-                  aria-labelledby="bewertung"
+          <div class="min-w-0 flex-1">
+            <p class="text-sm opacity-70">
+              {metaLine(title) || mediaLabel(title.mediaType)}
+            </p>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <h1 class="text-2xl font-semibold sm:text-3xl">{title.title}</h1>
+              <span class="badge badge-outline">
+                {mediaLabel(title.mediaType)}
+              </span>
+              <a
+                class="btn btn-outline btn-sm gap-1"
+                href={`https://www.themoviedb.org/${title.mediaType}/${title.tmdbId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Auf TMDB ansehen
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  class="size-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
                 >
-                  <input
-                    type="radio"
-                    name="score"
-                    value=""
-                    class="rating-hidden"
-                    aria-label="Bewertung entfernen"
-                    checked={rating === null}
-                  />
-                  {#each ratingScores as score (score)}
+                  <path d="M14 5h5v5" />
+                  <path d="M10 14 19 5" />
+                  <path d="M19 13v6H5V5h6" />
+                </svg>
+              </a>
+            </div>
+            {#if showOriginal}
+              <p class="mt-1 text-sm opacity-70">{title.originalTitle}</p>
+            {/if}
+            {#if title.genres.length > 0}
+              <ul class="mt-3 flex flex-wrap gap-1">
+                {#each title.genres as genre (genre)}
+                  <li class="badge badge-outline">{genre}</li>
+                {/each}
+              </ul>
+            {/if}
+            {#if title.overview}
+              <p class="mt-4 text-sm leading-relaxed sm:text-base">
+                {title.overview}
+              </p>
+            {/if}
+          </div>
+        </article>
+
+        {#if message}
+          <p
+            class={["alert", messageOk ? "alert-success" : "alert-error"]}
+            role={messageOk ? "status" : "alert"}
+          >
+            <span>{message}</span>
+          </p>
+        {/if}
+
+        <section class="grid gap-4 md:grid-cols-2">
+          <form
+            class="card bg-base-100 shadow-md"
+            method="POST"
+            action="?/status"
+            use:enhance
+          >
+            <div class="card-body gap-3">
+              <label class="grid gap-1">
+                <span class="text-sm font-medium">Watchlist</span>
+                <select
+                  class="select w-full"
+                  name="status"
+                  value={watchStatus ?? ""}
+                  onchange={(event) => event.currentTarget.form?.requestSubmit()}
+                >
+                  <option value="">Nicht auf der Watchlist</option>
+                  {#each watchStatuses as status (status)}
+                    <option value={status}>{watchStatusLabels[status]}</option>
+                  {/each}
+                </select>
+              </label>
+              <noscript>
+                <button class="btn btn-primary btn-sm" type="submit">
+                  Status speichern
+                </button>
+              </noscript>
+            </div>
+          </form>
+
+          <div class="card bg-base-100 shadow-md">
+            <div class="card-body gap-3">
+              <span class="text-sm font-medium" id="bewertung">Bewertung</span>
+              <form
+                method="POST"
+                action="?/rating"
+                use:enhance
+                onchange={(event) => {
+                  if (
+                    event.target instanceof HTMLInputElement &&
+                    event.target.type === "radio"
+                  ) {
+                    event.currentTarget.requestSubmit();
+                  }
+                }}
+              >
+                <div class="flex flex-wrap items-center gap-3">
+                  <div
+                    class={[
+                      "rating rating-lg rating-half rating-touch",
+                      preview !== null && "rating-preview",
+                    ]}
+                    role="radiogroup"
+                    aria-labelledby="bewertung"
+                  >
                     <input
                       type="radio"
                       name="score"
-                      value={score}
-                      class={[
-                        "mask mask-star-2 bg-warning",
-                        score % 2 === 1 ? "mask-half-1" : "mask-half-2",
-                      ]}
-                      aria-label={`${score} von 10`}
-                      aria-current={preview === score ? "true" : undefined}
-                      checked={rating === score}
-                      onpointerenter={(event) => {
-                        if (event.pointerType === "mouse") preview = score;
-                      }}
-                      onpointerleave={leaveRating}
-                      onpointercancel={() => (preview = null)}
+                      value=""
+                      class="rating-hidden"
+                      aria-label="Bewertung entfernen"
+                      checked={rating === null}
                     />
-                  {/each}
+                    {#each ratingScores as score (score)}
+                      <input
+                        type="radio"
+                        name="score"
+                        value={score}
+                        class={[
+                          "mask mask-star-2 bg-warning",
+                          score % 2 === 1 ? "mask-half-1" : "mask-half-2",
+                        ]}
+                        aria-label={`${score} von 10`}
+                        aria-current={preview === score ? "true" : undefined}
+                        checked={rating === score}
+                        onpointerenter={(event) => {
+                          if (event.pointerType === "mouse") preview = score;
+                        }}
+                        onpointerleave={leaveRating}
+                        onpointercancel={() => (preview = null)}
+                      />
+                    {/each}
+                  </div>
+                  <span class="text-sm opacity-70">
+                    {shownRating === null
+                      ? "Noch nicht bewertet"
+                      : `${shownRating}/10`}
+                  </span>
                 </div>
-                <span class="text-sm opacity-70">
-                  {shownRating === null
-                    ? "Noch nicht bewertet"
-                    : `${shownRating}/10`}
-                </span>
-              </div>
-              <noscript>
-                <button class="btn btn-primary btn-sm mt-2" type="submit">
-                  Bewertung speichern
-                </button>
-              </noscript>
-            </form>
-            {#if rating !== null}
-              <form method="POST" action="?/rating" use:enhance>
-                <input type="hidden" name="score" value="" />
-                <button class="btn btn-ghost btn-sm w-fit" type="submit">
-                  Entfernen
-                </button>
+                <noscript>
+                  <button class="btn btn-primary btn-sm mt-2" type="submit">
+                    Bewertung speichern
+                  </button>
+                </noscript>
               </form>
-            {/if}
+              {#if rating !== null}
+                <form method="POST" action="?/rating" use:enhance>
+                  <input type="hidden" name="score" value="" />
+                  <button class="btn btn-ghost btn-sm w-fit" type="submit">
+                    Entfernen
+                  </button>
+                </form>
+              {/if}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
+    </section>
 
+    <div
+      class="mx-auto grid w-full gap-6 px-4 pt-2 pb-4 sm:px-6 sm:pt-4 lg:px-8"
+    >
       {#if title.seasons.length > 0}
         <section class="grid gap-3">
           <div class="divider divider-start text-lg font-semibold">
@@ -606,8 +618,8 @@
           </ul>
         </section>
       {/if}
-    {/if}
-  </div>
+    </div>
+  {/if}
 </main>
 
 <style>

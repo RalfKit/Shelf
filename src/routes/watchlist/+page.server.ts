@@ -1,5 +1,5 @@
 import { isWatchStatus, mediaTypeFor, positiveId, yearFrom } from '#lib/media.js';
-import { listWatchlist, removeWatchItem, updateWatchItem } from '#lib/server/catalog.js';
+import { listWatchlist, removeWatchItem } from '#lib/server/catalog.js';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -48,15 +48,11 @@ export const actions: Actions = {
 		const titleId = positiveId(form.get('titleId'));
 		if (!titleId) return fail(400, { message: 'Der Titel ist ungültig.' });
 
-		if (String(form.get('intent') ?? '') === 'remove') {
-			await removeWatchItem(locals.user.id, titleId);
-			return { ok: true };
+		if (String(form.get('intent') ?? '') !== 'remove') {
+			return fail(400, { message: 'Die Aktion ist ungültig.' });
 		}
 
-		const status = String(form.get('status') ?? '');
-		if (!isWatchStatus(status)) return fail(400, { message: 'Der Status ist ungültig.' });
-		const updated = await updateWatchItem(locals.user.id, titleId, status);
-		if (!updated) return fail(404, { message: 'Der Titel steht nicht auf der Watchlist.' });
+		await removeWatchItem(locals.user.id, titleId);
 		return { ok: true };
 	}
 };

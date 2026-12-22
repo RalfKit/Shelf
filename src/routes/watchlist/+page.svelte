@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import PosterCard from '#lib/components/PosterCard.svelte';
-	import { titleHref, tmdbImage, watchStatusLabels, watchStatuses } from '#lib/media.js';
+	import { titleHref, tmdbImage } from '#lib/media.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -85,27 +85,6 @@
 									<path d="M5 12.5 9.5 17 19 7" />
 								</svg>
 							</button>
-						</form>
-					{/snippet}
-					{#snippet footer()}
-						<form method="POST" action="?/status" use:enhance>
-							<input type="hidden" name="titleId" value={item.titleId} />
-							<label class="block min-w-0">
-								<span class="sr-only">Status für {item.title}</span>
-								<select
-									class="select select-sm w-full"
-									name="status"
-									value={item.status}
-									onchange={(event) => event.currentTarget.form?.requestSubmit()}
-								>
-									{#each watchStatuses as status (status)}
-										<option value={status}>{watchStatusLabels[status]}</option>
-									{/each}
-								</select>
-							</label>
-							<noscript>
-								<button class="btn btn-primary btn-sm mt-2" type="submit">Speichern</button>
-							</noscript>
 						</form>
 					{/snippet}
 				</PosterCard>
