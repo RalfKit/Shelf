@@ -35,6 +35,7 @@
     episodeWatched = {},
     listedOnWatchlist = false,
     manualStatus = null,
+    jellyfinHref = null,
   }: {
     title: TitleInfo | null;
     watchStatus: WatchStatus | null;
@@ -50,6 +51,7 @@
     episodeWatched?: Record<string, number>;
     listedOnWatchlist?: boolean;
     manualStatus?: ManualStatus | null;
+    jellyfinHref?: string | null;
   } = $props();
 
   let posterUrl = $derived(title ? tmdbImage(title.posterPath, "w342") : null);
@@ -319,6 +321,16 @@
               <span class="badge badge-outline">
                 {mediaLabel(title.mediaType)}
               </span>
+              {#if jellyfinHref}
+                <a
+                  class="badge badge-outline"
+                  href={jellyfinHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  In deiner Bibliothek (Jellyfin)
+                </a>
+              {/if}
               <a
                 class="btn btn-outline btn-sm gap-1"
                 href={`https://www.themoviedb.org/${title.mediaType}/${title.tmdbId}`}

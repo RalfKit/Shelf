@@ -2,6 +2,18 @@ import { auth } from '#lib/server/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
 import { registrationOpen, setRegistrationOpen } from '#lib/server/settings.js';
+import {
+	effectiveJellyfinConnection,
+	jellyfinAdminView,
+	regenerateWebhookSecret,
+	saveJellyfinSettings,
+	syncIntervals
+} from '#lib/server/jellyfin-config.js';
+import { getJellyfinUsers, testJellyfinConnection } from '#lib/server/jellyfin.js';
+import { syncJellyfin } from '#lib/server/jellyfin-sync.js';
+import { jellyfinConfig } from '#lib/server/db/schema.js';
+import { eq } from 'drizzle-orm';
+import { BETTER_AUTH_URL } from '$app/env/private';
 import { isInputError, readAccount, readPassword } from '#lib/server/users.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth';
@@ -16,9 +28,32 @@ function requireAdmin(locals: App.Locals) {
 export const load: PageServerLoad = async ({ locals }) => {
 	const current = requireAdmin(locals);
 	const people = await db
-		.select({ id: user.id, name: user.name, email: user.email, role: user.role })
+		.select({
+			id: user.id,
+			name: user.name,
+			email: user.email,
+			role: user.role,
+			jellyfinUserId: user.jellyfinUserId
+		})
 		.from(user);
-	return { people, selfId: current.id, openRegistration: await registrationOpen() };
+	const jellyfin = await jellyfinAdminView();
+	let jellyfinUsers: { id: string; name: string }[] = [];
+	const connection = await effectiveJellyfinConnection();
+	if (connection) {
+		try {
+			jellyfinUsers = await getJellyfinUsers(connection);
+		} catch {
+			jellyfinUsers = [];
+		}
+	}
+	return {
+		people,
+		selfId: current.id,
+		openRegistration: await registrationOpen(),
+		jellyfin,
+		jellyfinUsers,
+		webhookUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/webhooks/jellyfin`
+	};
 };
 
 export const actions: Actions = {
@@ -65,6 +100,80 @@ export const actions: Actions = {
 			return fail(400, { message: 'Die Rolle konnte nicht geändert werden.' });
 		}
 		redirect(303, '/admin');
+	},
+	jellyfin: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const form = await request.formData();
+		const intent = String(form.get('intent') ?? 'save');
+		if (intent === 'secret') {
+			await regenerateWebhookSecret();
+			return { saved: 'Webhook-Geheimnis erneuert.' };
+		}
+		if (intent === 'test') {
+			const connection = await effectiveJellyfinConnection();
+			if (!connection) return fail(400, { message: 'Jellyfin ist nicht eingerichtet.' });
+			try {
+				const info = await testJellyfinConnection(connection);
+				await db
+					.update(jellyfinConfig)
+					.set({ serverId: info.id, serverName: info.name })
+					.where(eq(jellyfinConfig.id, 1));
+				return { saved: `Verbunden mit ${info.name}${info.version ? ` (${info.version})` : ''}.` };
+			} catch (cause) {
+				return fail(400, {
+					message: cause instanceof Error ? cause.message : 'Die Verbindung ist fehlgeschlagen.'
+				});
+			}
+		}
+		if (intent === 'sync') {
+			const result = await syncJellyfin();
+			if (!result.ok) return fail(400, { message: result.error ?? 'Die Synchronisierung ist fehlgeschlagen.' });
+			return { saved: result.summary };
+		}
+		const interval = Number(String(form.get('syncIntervalMinutes') ?? ''));
+		if (!syncIntervals.includes(interval as (typeof syncIntervals)[number])) {
+			return fail(400, { message: 'Das Sync-Intervall ist ungültig.' });
+		}
+		await saveJellyfinSettings({
+			url: String(form.get('url') ?? ''),
+			apiKey: String(form.get('apiKey') ?? ''),
+			syncIntervalMinutes: interval,
+			clearKey: form.get('clearKey') === 'on'
+		});
+		return { saved: 'Jellyfin gespeichert.' };
+	},
+	jellyfinUser: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const form = await request.formData();
+		const userId = String(form.get('userId') ?? '');
+		const jellyfinUserId = String(form.get('jellyfinUserId') ?? '').trim();
+		if (!userId) return fail(400, { message: 'Die Person ist ungültig.' });
+		let jellyfinUserName: string | null = null;
+		if (jellyfinUserId) {
+			const connection = await effectiveJellyfinConnection();
+			if (connection) {
+				try {
+					jellyfinUserName = (await getJellyfinUsers(connection)).find((entry) => entry.id === jellyfinUserId)?.name ?? null;
+				} catch {
+					jellyfinUserName = null;
+				}
+			}
+			const taken = await db
+				.select({ id: user.id })
+				.from(user)
+				.where(eq(user.jellyfinUserId, jellyfinUserId));
+			if (taken.some((row) => row.id !== userId)) {
+				return fail(400, { message: 'Dieser Jellyfin-Benutzer ist schon verknüpft.' });
+			}
+		}
+		await db
+			.update(user)
+			.set({
+				jellyfinUserId: jellyfinUserId || null,
+				jellyfinUserName
+			})
+			.where(eq(user.id, userId));
+		return { saved: 'Zuordnung gespeichert.' };
 	},
 	passwort: async ({ request, locals }) => {
 		const current = requireAdmin(locals);

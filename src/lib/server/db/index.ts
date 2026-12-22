@@ -57,6 +57,9 @@ export function ensureStatusSchema() {
 	if (userTable && !hasColumn('user', 'hide_tracked_recommendations')) {
 		client.exec('ALTER TABLE user ADD COLUMN hide_tracked_recommendations INTEGER NOT NULL DEFAULT 1');
 	}
+	if (userTable && !hasColumn('user', 'jellyfin_user_name')) {
+		client.exec('ALTER TABLE user ADD COLUMN jellyfin_user_name TEXT');
+	}
 
 	const titlesTable = client
 		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'titles'")
@@ -112,6 +115,42 @@ export function ensureStatusSchema() {
 	client.exec("UPDATE watchlist SET status = 'planned' WHERE status = 'wanted'");
 }
 
+export function ensureJellyfinSchema() {
+	const titlesTable = client
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'titles'")
+		.get();
+	if (!titlesTable) return;
+	client.exec(`
+		CREATE TABLE IF NOT EXISTS jellyfin_config (
+			id INTEGER PRIMARY KEY,
+			url TEXT,
+			api_key TEXT,
+			sync_interval_minutes INTEGER NOT NULL DEFAULT 15,
+			webhook_secret TEXT,
+			server_id TEXT,
+			server_name TEXT,
+			last_sync_at TEXT,
+			last_sync_status TEXT NOT NULL DEFAULT 'idle',
+			last_sync_summary TEXT,
+			last_sync_error TEXT,
+			CHECK (id = 1),
+			CHECK (last_sync_status IN ('idle', 'ok', 'error'))
+		)
+	`);
+	client.exec(`
+		CREATE TABLE IF NOT EXISTS jellyfin_library (
+			media_type TEXT NOT NULL,
+			tmdb_id INTEGER NOT NULL,
+			jellyfin_item_id TEXT NOT NULL,
+			jellyfin_server_id TEXT,
+			updated_at TEXT NOT NULL,
+			PRIMARY KEY (media_type, tmdb_id),
+			CHECK (media_type IN ('movie', 'tv'))
+		)
+	`);
+	client.prepare('INSERT OR IGNORE INTO jellyfin_config (id, sync_interval_minutes, last_sync_status) VALUES (1, 15, ?)').run('idle');
+}
+
 export function ensureThemeColumn() {
 	const table = client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'").get();
 	if (!table) return;
@@ -123,5 +162,6 @@ export function ensureThemeColumn() {
 ensureThemeColumn();
 ensureWatchHistoryTable();
 ensureStatusSchema();
+ensureJellyfinSchema();
 
 export const db = drizzle({ client });

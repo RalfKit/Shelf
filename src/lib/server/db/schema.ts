@@ -30,6 +30,7 @@ export const user = sqliteTable(
 		banReason: text('ban_reason'),
 		banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
 		jellyfinUserId: text('jellyfin_user_id').unique(),
+		jellyfinUserName: text('jellyfin_user_name'),
 		metadataLanguage: text('metadata_language').default('de'),
 		theme: text('theme').default('system'),
 		pauseAfterDays: integer('pause_after_days').notNull().default(14),
@@ -271,4 +272,42 @@ export const settings = sqliteTable(
 		openRegistration: integer('open_registration', { mode: 'boolean' }).notNull().default(false)
 	},
 	(table) => [check('settings_singleton', sql`${table.id} = 1`)]
+);
+
+export const jellyfinSyncStatuses = ['idle', 'ok', 'error'] as const;
+
+export const jellyfinConfig = sqliteTable(
+	'jellyfin_config',
+	{
+		id: integer('id').primaryKey(),
+		url: text('url'),
+		apiKey: text('api_key'),
+		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(15),
+		webhookSecret: text('webhook_secret'),
+		serverId: text('server_id'),
+		serverName: text('server_name'),
+		lastSyncAt: text('last_sync_at'),
+		lastSyncStatus: text('last_sync_status', { enum: jellyfinSyncStatuses }).notNull().default('idle'),
+		lastSyncSummary: text('last_sync_summary'),
+		lastSyncError: text('last_sync_error')
+	},
+	(table) => [
+		check('jellyfin_config_singleton', sql`${table.id} = 1`),
+		check('jellyfin_config_status', sql`${table.lastSyncStatus} IN ('idle', 'ok', 'error')`)
+	]
+);
+
+export const jellyfinLibrary = sqliteTable(
+	'jellyfin_library',
+	{
+		mediaType: text('media_type', { enum: ['movie', 'tv'] }).notNull(),
+		tmdbId: integer('tmdb_id').notNull(),
+		jellyfinItemId: text('jellyfin_item_id').notNull(),
+		jellyfinServerId: text('jellyfin_server_id'),
+		updatedAt: text('updated_at').notNull()
+	},
+	(table) => [
+		primaryKey({ columns: [table.mediaType, table.tmdbId] }),
+		check('jellyfin_library_media_type', sql`${table.mediaType} IN ('movie', 'tv')`)
+	]
 );

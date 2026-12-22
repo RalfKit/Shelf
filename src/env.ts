@@ -29,5 +29,13 @@ export const variables = defineEnvVars({
 	TMDB_API_KEY: {
 		description: 'Optionaler TMDB-Schlüssel für die Suche: v3-API-Schlüssel oder v4 Read Access Token',
 		schema: optional
+	},
+	JELLYFIN_URL: {
+		description: 'Optionale Jellyfin-Adresse, zum Beispiel http://localhost:8096',
+		schema: optional
+	},
+	JELLYFIN_API_KEY: {
+		description: 'Optionaler Jellyfin-API-Schlüssel für den lesenden Abgleich',
+		schema: optional
 	}
 });

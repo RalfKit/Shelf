@@ -17,6 +17,8 @@
 			</div>
 			{#if form?.message}
 				<p class="alert alert-error" role="alert">{form.message}</p>
+			{:else if form?.saved}
+				<p class="alert alert-success" role="status">{form.saved}</p>
 			{/if}
 			<form method="POST" action="?/registrierung" class="flex flex-wrap items-center justify-between gap-3">
 				<label class="flex cursor-pointer items-center gap-3">
@@ -30,6 +32,106 @@
 					? 'Neue Personen können sich selbst ein Konto anlegen.'
 					: 'Neue Personen können sich nicht selbst registrieren.'}
 			</p>
+		</div>
+	</section>
+
+	<section class="card bg-base-100 shadow-md">
+		<div class="card-body gap-4">
+			<div class="flex flex-wrap items-center gap-2">
+				<h2 class="text-xl font-semibold">Jellyfin</h2>
+				<span class={['badge', data.jellyfin.configured ? 'badge-success' : 'badge-ghost']}>
+					{data.jellyfin.configured ? 'Eingerichtet' : 'Nicht eingerichtet'}
+				</span>
+				{#if data.jellyfin.envConfigured}
+					<span class="badge badge-outline">.env</span>
+				{/if}
+			</div>
+			<p class="text-sm opacity-70">
+				{#if data.jellyfin.serverName}
+					Verbunden mit {data.jellyfin.serverName}.
+				{:else}
+					Nur lesender Abgleich der Bibliothek und des Verlaufs.
+				{/if}
+				Schlüssel:
+				{data.jellyfin.keySource === 'db'
+					? 'in der Datenbank'
+					: data.jellyfin.keySource === 'env'
+						? 'aus .env'
+						: 'nicht gesetzt'}.
+			</p>
+			<form method="POST" action="?/jellyfin" class="grid gap-3">
+				<input type="hidden" name="intent" value="save" />
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Jellyfin-Adresse</span>
+					<input class="input w-full" name="url" value={data.jellyfin.url} placeholder="http://localhost:8096" />
+				</label>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">API-Schlüssel</span>
+					<input class="input w-full" name="apiKey" type="password" autocomplete="off" placeholder={data.jellyfin.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''} />
+				</label>
+				<label class="flex cursor-pointer items-center gap-2">
+					<input class="checkbox checkbox-sm" type="checkbox" name="clearKey" />
+					<span class="text-sm">Datenbank-Schlüssel entfernen, damit .env wieder gilt</span>
+				</label>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Sync-Intervall</span>
+					<select class="select w-full" name="syncIntervalMinutes">
+						{#each [0, 5, 15, 30, 60] as minutes (minutes)}
+							<option value={minutes} selected={data.jellyfin.syncIntervalMinutes === minutes}>
+								{minutes === 0 ? 'Aus' : `${minutes} Minuten`}
+							</option>
+						{/each}
+					</select>
+				</label>
+				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
+			</form>
+			<div class="flex flex-wrap gap-2">
+				<form method="POST" action="?/jellyfin">
+					<input type="hidden" name="intent" value="test" />
+					<button class="btn btn-outline btn-sm" type="submit">Verbindung testen</button>
+				</form>
+				<form method="POST" action="?/jellyfin">
+					<input type="hidden" name="intent" value="sync" />
+					<button class="btn btn-outline btn-sm" type="submit">Jetzt synchronisieren</button>
+				</form>
+			</div>
+			{#if data.jellyfin.lastSyncAt || data.jellyfin.lastSyncSummary || data.jellyfin.lastSyncError}
+				<p class="text-sm opacity-70">
+					Letzter Sync: {data.jellyfin.lastSyncStatus}
+					{#if data.jellyfin.lastSyncSummary} · {data.jellyfin.lastSyncSummary}{/if}
+					{#if data.jellyfin.lastSyncError} · {data.jellyfin.lastSyncError}{/if}
+				</p>
+			{/if}
+			<div class="grid gap-2">
+				<h3 class="font-medium">Benutzerzuordnung</h3>
+				{#each data.people as person (person.id)}
+					<form method="POST" action="?/jellyfinUser" class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+						<input type="hidden" name="userId" value={person.id} />
+						<p class="text-sm">{person.name}</p>
+						<select class="select w-full" name="jellyfinUserId">
+							<option value="">Nicht verknüpft</option>
+							{#each data.jellyfinUsers as jellyfinUser (jellyfinUser.id)}
+								<option value={jellyfinUser.id} selected={person.jellyfinUserId === jellyfinUser.id}>
+									{jellyfinUser.name}
+								</option>
+							{/each}
+						</select>
+						<button class="btn btn-sm" type="submit">Speichern</button>
+					</form>
+				{/each}
+			</div>
+			<details class="rounded-box bg-base-200 p-3">
+				<summary class="cursor-pointer text-sm font-medium">Optional: Jellyfin-Webhook</summary>
+				<p class="mt-2 break-all text-sm">{data.webhookUrl}</p>
+				<p class="mt-1 break-all font-mono text-xs">{data.jellyfin.webhookSecret}</p>
+				<form method="POST" action="?/jellyfin" class="mt-2">
+					<input type="hidden" name="intent" value="secret" />
+					<button class="btn btn-ghost btn-sm" type="submit">Geheimnis erneuern</button>
+				</form>
+				<p class="mt-2 text-xs opacity-70">
+					Optional, wenn du sofortige Updates über das Jellyfin-Webhook-Plugin möchtest.
+				</p>
+			</details>
 		</div>
 	</section>
 

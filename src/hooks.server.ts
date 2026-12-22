@@ -3,7 +3,14 @@ import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { auth } from '#lib/server/auth.js';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
-import { db, ensureStatusSchema, ensureThemeColumn, ensureWatchHistoryTable } from '#lib/server/db/index.js';
+import {
+	db,
+	ensureJellyfinSchema,
+	ensureStatusSchema,
+	ensureThemeColumn,
+	ensureWatchHistoryTable
+} from '#lib/server/db/index.js';
+import { startJellyfinScheduler } from '#lib/server/jellyfin-sync.js';
 import { user } from '#lib/server/db/schema.js';
 import { themeFor } from '#lib/server/catalog.js';
 import { registrationOpen } from '#lib/server/settings.js';
@@ -37,6 +44,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	ensureThemeColumn();
 	ensureWatchHistoryTable();
 	ensureStatusSchema();
+	ensureJellyfinSchema();
+	startJellyfinScheduler();
 	const session = await auth.api.getSession({ headers: event.request.headers });
 	event.locals.user = session?.user ?? null;
 	event.locals.session = session?.session ?? null;
@@ -45,7 +54,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.theme = themePreference(await themeFor(event.locals.user.id));
 	}
 
-	if (!pathname.startsWith('/api/auth')) {
+	if (!pathname.startsWith('/api/auth') && pathname !== '/api/webhooks/jellyfin') {
 		const setup = !(await hasUsers());
 		const open = setup ? false : await registrationOpen();
 		const routeId = event.route.id;

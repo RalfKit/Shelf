@@ -16,6 +16,7 @@
 	episodeWatched={data.episodeWatched}
 	listedOnWatchlist={data.listedOnWatchlist}
 	manualStatus={data.manualStatus}
+	jellyfinHref={data.jellyfinHref}
 	message={form?.message}
 	messageOk={form?.ok === true}
 />
