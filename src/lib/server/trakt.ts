@@ -1,23 +1,11 @@
 const TRAKT_BASE = 'https://api.trakt.tv';
 
-export type TraktDeviceCode = {
-	device_code: string;
-	user_code: string;
-	verification_url: string;
-	expires_in: number;
-	interval: number;
-};
-
 export type TraktTokens = {
 	access_token: string;
 	refresh_token: string;
 	expires_in: number;
 	created_at?: number;
 };
-
-export type TraktPollResult =
-	| { status: 'approved'; tokens: TraktTokens }
-	| { status: 'pending' | 'expired' | 'denied' | 'slow_down' };
 
 export type TraktHistoryMovie = {
 	watched_at?: string | null;
@@ -121,73 +109,7 @@ async function traktFetch(
 	throw new Error('Trakt-Anfrage fehlgeschlagen: Zu viele Anfragen.');
 }
 
-export async function requestDeviceCode(clientId: string): Promise<TraktDeviceCode> {
-	const response = await traktFetch('/oauth/device/code', clientId, {
-		method: 'POST',
-		body: { client_id: clientId }
-	});
-	if (!response.ok) throw new Error(`Trakt antwortete mit ${response.status}`);
-	const body = (await response.json()) as Partial<TraktDeviceCode>;
-	if (!body.device_code || !body.user_code || !body.verification_url) {
-		throw new Error('Trakt hat keinen Gerätecode geliefert.');
-	}
-	return {
-		device_code: body.device_code,
-		user_code: body.user_code,
-		verification_url: body.verification_url,
-		expires_in: body.expires_in ?? 600,
-		interval: body.interval ?? 5
-	};
-}
-
-export async function pollDeviceToken(
-	clientId: string,
-	clientSecret: string,
-	deviceCode: string
-): Promise<TraktPollResult> {
-	const response = await traktFetch('/oauth/device/token', clientId, {
-		method: 'POST',
-		body: { code: deviceCode, client_id: clientId, client_secret: clientSecret }
-	});
-	if (response.status === 200) {
-		const tokens = (await response.json()) as Partial<TraktTokens>;
-		if (!tokens.access_token || !tokens.refresh_token) {
-			throw new Error('Trakt hat keine gültigen Token geliefert.');
-		}
-		return {
-			status: 'approved',
-			tokens: {
-				access_token: tokens.access_token,
-				refresh_token: tokens.refresh_token,
-				expires_in: tokens.expires_in ?? 7776000,
-				created_at: tokens.created_at
-			}
-		};
-	}
-	if (response.status === 400) return { status: 'pending' };
-	if (response.status === 429) return { status: 'slow_down' };
-	if (response.status === 418 || response.status === 409) return { status: 'denied' };
-	if (response.status === 404 || response.status === 410) return { status: 'expired' };
-	throw new Error(`Trakt antwortete mit ${response.status}`);
-}
-
-export async function refreshTraktToken(
-	clientId: string,
-	clientSecret: string,
-	refreshToken: string
-): Promise<TraktTokens> {
-	const response = await traktFetch('/oauth/token', clientId, {
-		method: 'POST',
-		body: {
-			refresh_token: refreshToken,
-			client_id: clientId,
-			client_secret: clientSecret,
-			redirect_uri: 'urn:ietf:wg:oauth:2.0:oob',
-			grant_type: 'refresh_token'
-		}
-	});
-	if (!response.ok) throw new Error(`Trakt antwortete mit ${response.status}`);
-	const tokens = (await response.json()) as Partial<TraktTokens>;
+function readTokens(tokens: Partial<TraktTokens>): TraktTokens {
 	if (!tokens.access_token || !tokens.refresh_token) {
 		throw new Error('Trakt hat keine gültigen Token geliefert.');
 	}
@@ -197,6 +119,44 @@ export async function refreshTraktToken(
 		expires_in: tokens.expires_in ?? 7776000,
 		created_at: tokens.created_at
 	};
+}
+
+export async function exchangeTraktCode(input: {
+	clientId: string;
+	code: string;
+	redirectUri: string;
+	codeVerifier: string;
+}): Promise<TraktTokens> {
+	const response = await traktFetch('/oauth/token', input.clientId, {
+		method: 'POST',
+		body: {
+			code: input.code,
+			client_id: input.clientId,
+			redirect_uri: input.redirectUri,
+			grant_type: 'authorization_code',
+			code_verifier: input.codeVerifier
+		}
+	});
+	if (!response.ok) throw new Error(`Trakt antwortete mit ${response.status}`);
+	return readTokens((await response.json()) as Partial<TraktTokens>);
+}
+
+export async function refreshTraktToken(
+	clientId: string,
+	refreshToken: string,
+	redirectUri: string
+): Promise<TraktTokens> {
+	const response = await traktFetch('/oauth/token', clientId, {
+		method: 'POST',
+		body: {
+			refresh_token: refreshToken,
+			client_id: clientId,
+			redirect_uri: redirectUri,
+			grant_type: 'refresh_token'
+		}
+	});
+	if (!response.ok) throw new Error(`Trakt antwortete mit ${response.status}`);
+	return readTokens((await response.json()) as Partial<TraktTokens>);
 }
 
 export async function getTraktProfile(clientId: string, accessToken: string) {

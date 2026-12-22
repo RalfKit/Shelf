@@ -56,7 +56,7 @@ function requireAdmin(locals: App.Locals) {
 	return locals.user;
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const current = requireAdmin(locals);
 	const people = await db
 		.select({
@@ -127,7 +127,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		radarrQualityProfiles,
 		radarrSync: radarrSyncProgress(),
 		radarrListUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/lists/radarr?token=${radarr.listToken}`,
-		trakt: await traktAdminView()
+		trakt: await traktAdminView(),
+		traktRedirectUri: `${url.origin}/api/trakt/callback`
 	};
 };
 
@@ -317,9 +318,7 @@ export const actions: Actions = {
 		requireAdmin(locals);
 		const form = await request.formData();
 		await saveTraktSettings({
-			clientId: String(form.get('clientId') ?? ''),
-			clientSecret: String(form.get('clientSecret') ?? ''),
-			clearSecret: form.get('clearSecret') === 'on'
+			clientId: String(form.get('clientId') ?? '')
 		});
 		return { saved: 'Trakt gespeichert.' };
 	},

@@ -100,6 +100,13 @@
 		await navigator.clipboard.writeText(data.radarrListUrl);
 		copiedRadarrList = true;
 	}
+
+	let copiedTraktRedirect = $state(false);
+
+	async function copyTraktRedirect() {
+		await navigator.clipboard.writeText(data.traktRedirectUri);
+		copiedTraktRedirect = true;
+	}
 </script>
 
 <svelte:head>
@@ -641,10 +648,10 @@
 				{/if}
 			</div>
 			<p class="text-sm opacity-70">
-				App-Zugang für den Trakt-Import. Secret:
-				{data.trakt.secretSource === 'db'
+				App-Zugang für den Trakt-Import. Client ID:
+				{data.trakt.idSource === 'db'
 					? 'in der Datenbank'
-					: data.trakt.secretSource === 'env'
+					: data.trakt.idSource === 'env'
 						? 'aus .env'
 						: 'nicht gesetzt'}.
 			</p>
@@ -652,20 +659,6 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Client ID</span>
 					<input class="input w-full" name="clientId" value={data.trakt.clientId} autocomplete="off" />
-				</label>
-				<label class="grid gap-1">
-					<span class="text-sm font-medium">Client Secret</span>
-					<input
-						class="input w-full"
-						name="clientSecret"
-						type="password"
-						autocomplete="off"
-						placeholder={data.trakt.secretSet ? 'Gesetzt, leer lassen zum Behalten' : ''}
-					/>
-				</label>
-				<label class="flex cursor-pointer items-center gap-2">
-					<input class="checkbox checkbox-sm" type="checkbox" name="clearSecret" />
-					<span class="text-sm">Datenbank-Secret entfernen, damit .env wieder gilt</span>
 				</label>
 				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
 			</form>
@@ -676,8 +669,11 @@
 						trakt.tv/oauth/applications/new
 					</a>
 					eine kostenlose API-App an. Name: <span class="font-medium">Shelf</span>. Redirect URI:
-					<span class="font-mono">urn:ietf:wg:oauth:2.0:oob</span>.
+					<span class="font-mono">{data.traktRedirectUri}</span>. Kein Client Secret nötig.
 				</p>
+				<button class="btn btn-outline btn-sm mt-2" type="button" onclick={() => copyTraktRedirect()}>
+					{copiedTraktRedirect ? 'Kopiert' : 'Redirect URI kopieren'}
+				</button>
 			</div>
 		</div>
 	</section>

@@ -16,9 +16,6 @@
 			lastImportError: data.trakt.lastImportError
 		}))
 	);
-	let device = $state<{ userCode: string; verificationUrl: string; interval: number } | null>(null);
-	let deviceMessage = $state<string | null>(null);
-	let connecting = $state(false);
 	let importHistory = $state(true);
 	let importWatchlist = $state(true);
 	let importRatings = $state(true);
@@ -33,52 +30,6 @@
 			error: data.traktImport.error ?? data.trakt.lastImportError
 		}))
 	);
-
-	async function startDeviceLogin() {
-		connecting = true;
-		deviceMessage = null;
-		try {
-			const response = await fetch('/api/trakt/device-start', { method: 'POST' });
-			const body = await response.json();
-			if (!response.ok) {
-				deviceMessage = body.message ?? 'Die Trakt-Anmeldung konnte nicht gestartet werden.';
-				return;
-			}
-			device = {
-				userCode: body.userCode,
-				verificationUrl: body.verificationUrl,
-				interval: body.interval ?? 5
-			};
-		} catch {
-			deviceMessage = 'Die Trakt-Anmeldung konnte nicht gestartet werden.';
-		} finally {
-			connecting = false;
-		}
-	}
-
-	function pollDeviceLogin() {
-		if (!device) return () => {};
-		const timer = setInterval(() => {
-			void (async () => {
-				const response = await fetch('/api/trakt/device-poll', { method: 'POST' });
-				const body = await response.json();
-				if (body.status === 'connected') {
-					trakt = { ...trakt, connected: true, username: body.username ?? trakt.username };
-					device = null;
-					deviceMessage = 'Trakt ist verbunden.';
-					return;
-				}
-				if (body.status === 'expired' || body.status === 'denied') {
-					device = null;
-					deviceMessage =
-						body.status === 'denied'
-							? 'Die Trakt-Anmeldung wurde abgelehnt.'
-							: 'Der Trakt-Code ist abgelaufen.';
-				}
-			})();
-		}, Math.max(5, device.interval) * 1000);
-		return () => clearInterval(timer);
-	}
 
 	async function refreshImportStatus() {
 		const response = await fetch('/api/trakt/import-status');
@@ -235,8 +186,15 @@
 					{trakt.connected ? 'Verbunden' : 'Nicht verbunden'}
 				</span>
 			</div>
+			{#if data.traktResult === 'connected'}
+				<p class="alert alert-success" role="status">Trakt ist verbunden.</p>
+			{:else if data.traktResult === 'error'}
+				<p class="alert alert-error" role="alert">
+					Die Trakt-Anmeldung ist fehlgeschlagen{data.traktReason ? `: ${data.traktReason}` : '.'}
+				</p>
+			{/if}
 			{#if !trakt.configured}
-				<p class="text-sm opacity-70">Trakt ist noch nicht eingerichtet. Ein Admin hinterlegt Client ID und Secret.</p>
+				<p class="text-sm opacity-70">Trakt ist noch nicht eingerichtet. Ein Admin hinterlegt die Client ID.</p>
 			{:else if trakt.connected}
 				<p class="text-sm opacity-70">
 					Verbunden als <span class="font-medium">{trakt.username ?? 'Trakt-Konto'}</span>.
@@ -300,24 +258,9 @@
 				{/if}
 			{:else}
 				<p class="text-sm opacity-70">
-					Verbinde dein Trakt-Konto per Gerätecode. Shelf speichert nur die Token auf dem Server.
+					Verbinde dein Trakt-Konto. Shelf speichert nur die Token auf dem Server.
 				</p>
-				{#if device}
-					<div class="grid gap-2 rounded-box bg-base-200 p-3" {@attach pollDeviceLogin}>
-						<p class="text-sm">Öffne die Trakt-Seite und gib diesen Code ein:</p>
-						<p class="font-mono text-2xl font-semibold tracking-widest">{device.userCode}</p>
-						<a class="btn btn-outline btn-sm w-fit" href={device.verificationUrl} target="_blank" rel="noopener noreferrer">
-							Trakt öffnen
-						</a>
-					</div>
-				{:else}
-					<button class="btn btn-primary w-fit" type="button" disabled={connecting} onclick={() => startDeviceLogin()}>
-						Mit Trakt verbinden
-					</button>
-				{/if}
-				{#if deviceMessage}
-					<p class="text-sm opacity-70">{deviceMessage}</p>
-				{/if}
+				<a class="btn btn-primary w-fit" href="/api/trakt/auth">Mit Trakt.tv verbinden</a>
 			{/if}
 		</div>
 	</section>

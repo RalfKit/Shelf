@@ -10,7 +10,7 @@ import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.user) redirect(303, '/login');
 	const [row] = await db
 		.select({
@@ -34,7 +34,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		hideTrackedRecommendations: row.hideTrackedRecommendations ?? true,
 		isAdmin: locals.user.role === 'admin',
 		trakt: await traktSettingsView(locals.user.id),
-		traktImport: traktImportProgress(locals.user.id)
+		traktImport: traktImportProgress(locals.user.id),
+		traktResult: url.searchParams.get('trakt'),
+		traktReason: url.searchParams.get('reason')
 	};
 };
 

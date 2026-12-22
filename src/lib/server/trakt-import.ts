@@ -128,7 +128,9 @@ export async function ensureFreshTraktToken(userId: string) {
 	if (Number.isFinite(expires) && expires - Date.now() > 60_000) {
 		return { ...app, accessToken: auth.accessToken, username: auth.traktUsername };
 	}
-	const tokens = await refreshTraktToken(app.clientId, app.clientSecret, auth.refreshToken);
+	const redirectUri = auth.redirectUri?.trim() || '';
+	if (!redirectUri) return null;
+	const tokens = await refreshTraktToken(app.clientId, auth.refreshToken, redirectUri);
 	const profile = await getTraktProfile(app.clientId, tokens.access_token);
 	await db
 		.update(traktUserAuth)

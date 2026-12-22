@@ -392,6 +392,7 @@ export function ensureTraktSchema() {
 			refresh_token TEXT NOT NULL,
 			expires_at TEXT NOT NULL,
 			trakt_username TEXT,
+			redirect_uri TEXT,
 			connected_at TEXT NOT NULL,
 			last_import_at TEXT,
 			last_import_status TEXT NOT NULL DEFAULT 'idle',
@@ -407,6 +408,9 @@ export function ensureTraktSchema() {
 			interval_seconds INTEGER NOT NULL DEFAULT 5
 		)
 	`);
+	if (!hasColumn('trakt_user_auth', 'redirect_uri')) {
+		client.exec('ALTER TABLE trakt_user_auth ADD COLUMN redirect_uri TEXT');
+	}
 	client.prepare('INSERT OR IGNORE INTO trakt_config (id) VALUES (1)').run();
 }
 

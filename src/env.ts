@@ -69,9 +69,5 @@ export const variables = defineEnvVars({
 	TRAKT_CLIENT_ID: {
 		description: 'Optionale Trakt.tv Client-ID für den Import',
 		schema: optional
-	},
-	TRAKT_CLIENT_SECRET: {
-		description: 'Optionales Trakt.tv Client-Secret für den Import',
-		schema: optional
 	}
 });

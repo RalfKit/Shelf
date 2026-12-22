@@ -432,6 +432,7 @@ export const traktUserAuth = sqliteTable('trakt_user_auth', {
 	refreshToken: text('refresh_token').notNull(),
 	expiresAt: text('expires_at').notNull(),
 	traktUsername: text('trakt_username'),
+	redirectUri: text('redirect_uri'),
 	connectedAt: text('connected_at').notNull(),
 	lastImportAt: text('last_import_at'),
 	lastImportStatus: text('last_import_status', { enum: traktImportStatuses }).notNull().default('idle'),
