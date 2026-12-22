@@ -32,7 +32,7 @@
 <div class="flex min-h-screen flex-col bg-base-200">
 	{#if data.user}
 		<header class="sticky top-0 z-20 border-b border-base-300 bg-base-100">
-			<div class="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 sm:px-4">
+			<div class="flex h-14 w-full items-center gap-2 px-4 sm:px-6 lg:px-8">
 				<a class="btn btn-ghost btn-sm shrink-0 gap-2 px-1.5 md:px-2" href="/" aria-label="Shelf">
 					<svg
 						xmlns="http://www.w3.org/2000/svg"

@@ -1,5 +1,5 @@
-import { isMediaType, positiveId, type WatchStatus } from '#lib/media.js';
-import { metadataLanguageFor, saveWatchStatus, watchStatusesFor } from '#lib/server/catalog.js';
+import { isMediaType, kindFor, positiveId, type WatchStatus } from '#lib/media.js';
+import { clearWatchStatus, metadataLanguageFor, saveWatchStatus, watchStatusesFor } from '#lib/server/catalog.js';
 import { getTitle, mediaFilter, searchTmdb, tmdbConfigured, tmdbLanguage, type SearchHit } from '#lib/server/tmdb.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
@@ -55,5 +55,14 @@ export const actions: Actions = {
 
 		await saveWatchStatus(locals.user.id, remote.title, language, 'wanted');
 		return { added: true };
+	},
+	remove: async ({ locals, request }) => {
+		if (!locals.user) redirect(303, '/login');
+		const form = await request.formData();
+		const mediaType = String(form.get('mediaType') ?? '');
+		const tmdbId = positiveId(form.get('tmdbId'));
+		if (!isMediaType(mediaType) || !tmdbId) return fail(400, { message: 'Der Titel ist ungültig.' });
+		await clearWatchStatus(locals.user.id, kindFor(mediaType), tmdbId);
+		return { removed: true };
 	}
 };

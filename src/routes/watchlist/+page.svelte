@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { mediaLabel, titleHref, tmdbImage, watchStatusLabels, watchStatuses } from '#lib/media.js';
+	import PosterCard from '#lib/components/PosterCard.svelte';
+	import { titleHref, tmdbImage, watchStatusLabels, watchStatuses } from '#lib/media.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -21,7 +22,7 @@
 	<title>Watchlist · Shelf</title>
 </svelte:head>
 
-<main class="mx-auto grid w-full max-w-6xl gap-6 p-4 sm:p-6">
+<main class="mx-auto grid w-full gap-6 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
 	<div>
 		<h1 class="text-2xl font-semibold">Watchlist</h1>
 		<p class="mt-1 text-sm opacity-70">Titel, die du sehen möchtest oder gerade schaust.</p>
@@ -52,29 +53,42 @@
 			<p class="mt-1 text-sm opacity-70">Gefundene Filme und Serien kannst du hier sammeln.</p>
 		</div>
 	{:else}
-		<ul class="grid gap-3">
+		<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
 			{#each data.items as item (item.titleId)}
-				{@const href = titleHref(item.mediaType, item.tmdbId)}
-				{@const poster = tmdbImage(item.posterPath, 'w154')}
-				<li class="flex flex-col gap-3 rounded-box bg-base-100 p-3 shadow-sm sm:flex-row sm:items-center">
-					<a class="flex min-w-0 flex-1 items-center gap-3" {href}>
-						<div class="aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-md bg-base-300 sm:w-16">
-							{#if poster}
-								<img class="h-full w-full object-cover" src={poster} alt="" />
-							{:else}
-								<div class="grid h-full place-items-center px-1 text-center text-[10px] opacity-60">Kein Poster</div>
-							{/if}
-						</div>
-						<div class="min-w-0">
-							<h2 class="line-clamp-2 font-semibold leading-tight">{item.title}</h2>
-							<p class="mt-1 flex flex-wrap items-center gap-2 text-sm opacity-70">
-								{#if item.year}<span>{item.year}</span>{/if}
-								<span class="badge badge-outline badge-sm">{mediaLabel(item.mediaType)}</span>
-							</p>
-						</div>
-					</a>
-					<div class="flex items-center gap-2">
-						<form class="min-w-0 flex-1 sm:w-52 sm:flex-none" method="POST" action="?/status" use:enhance>
+				<PosterCard
+					href={titleHref(item.mediaType, item.tmdbId)}
+					title={item.title}
+					year={item.year}
+					mediaType={item.mediaType}
+					posterUrl={tmdbImage(item.posterPath, 'w342')}
+				>
+					{#snippet action()}
+						<form method="POST" action="?/status" use:enhance>
+							<input type="hidden" name="titleId" value={item.titleId} />
+							<input type="hidden" name="intent" value="remove" />
+							<button
+								class="btn btn-circle btn-success size-10 shadow-md sm:size-11"
+								type="submit"
+								aria-label={`${item.title} von der Watchlist entfernen`}
+							>
+								<svg
+									xmlns="http://www.w3.org/2000/svg"
+									viewBox="0 0 24 24"
+									class="size-5"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2.4"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M5 12.5 9.5 17 19 7" />
+								</svg>
+							</button>
+						</form>
+					{/snippet}
+					{#snippet footer()}
+						<form method="POST" action="?/status" use:enhance>
 							<input type="hidden" name="titleId" value={item.titleId} />
 							<label class="block min-w-0">
 								<span class="sr-only">Status für {item.title}</span>
@@ -93,19 +107,8 @@
 								<button class="btn btn-primary btn-sm mt-2" type="submit">Speichern</button>
 							</noscript>
 						</form>
-						<form method="POST" action="?/status" use:enhance>
-							<input type="hidden" name="titleId" value={item.titleId} />
-							<input type="hidden" name="intent" value="remove" />
-							<button
-								class="btn btn-ghost btn-sm shrink-0"
-								type="submit"
-								aria-label={`${item.title} von der Watchlist entfernen`}
-							>
-								Entfernen
-							</button>
-						</form>
-					</div>
-				</li>
+					{/snippet}
+				</PosterCard>
 			{/each}
 		</ul>
 	{/if}

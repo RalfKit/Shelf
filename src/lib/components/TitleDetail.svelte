@@ -72,7 +72,7 @@
 		</div>
 	{/if}
 
-	<div class="relative mx-auto grid w-full max-w-6xl gap-6 px-4 pt-2 pb-4 sm:px-6 sm:pt-4">
+	<div class="relative mx-auto grid w-full gap-6 px-4 pt-2 pb-4 sm:px-6 sm:pt-4 lg:px-8">
 		{#if !configured}
 			<p class="alert alert-info" role="status">
 				<span>
@@ -145,37 +145,65 @@
 					</div>
 				</form>
 
-				<form class="card bg-base-100 shadow-md" method="POST" action="?/rating" use:enhance>
+				<div class="card bg-base-100 shadow-md">
 					<div class="card-body gap-3">
-						<div>
-							<span class="text-sm font-medium" id="bewertung">Bewertung</span>
-							<div class="mt-2 grid grid-cols-5 gap-2" role="group" aria-labelledby="bewertung">
-								{#each ratingScores as score (score)}
-									<button
-										class={['btn', rating === score ? 'btn-primary' : 'btn-ghost']}
-										type="submit"
+						<span class="text-sm font-medium" id="bewertung">Bewertung</span>
+						<form
+							method="POST"
+							action="?/rating"
+							use:enhance
+							onchange={(event) => {
+								if (event.target instanceof HTMLInputElement && event.target.type === 'radio') {
+									event.currentTarget.requestSubmit();
+								}
+							}}
+						>
+							<div class="flex flex-wrap items-center gap-3">
+								<div class="rating rating-lg rating-half rating-touch" role="radiogroup" aria-labelledby="bewertung">
+									<input
+										type="radio"
 										name="score"
-										value={score}
-										aria-pressed={rating === score}
-									>
-										{score}
-									</button>
-								{/each}
+										value=""
+										class="rating-hidden"
+										aria-label="Bewertung entfernen"
+										checked={rating === null}
+									/>
+									{#each ratingScores as score (score)}
+										<input
+											type="radio"
+											name="score"
+											value={score}
+											class={[
+												'mask mask-star-2 bg-warning',
+												score % 2 === 1 ? 'mask-half-1' : 'mask-half-2'
+											]}
+											aria-label={`${score} von 10`}
+											checked={rating === score}
+										/>
+									{/each}
+								</div>
+								<span class="text-sm opacity-70">
+									{rating === null ? 'Noch nicht bewertet' : `${rating}/10`}
+								</span>
 							</div>
-						</div>
+							<noscript>
+								<button class="btn btn-primary btn-sm mt-2" type="submit">Bewertung speichern</button>
+							</noscript>
+						</form>
 						{#if rating !== null}
-							<button class="btn btn-ghost btn-sm w-fit" type="submit" name="score" value="">
-								Bewertung löschen
-							</button>
+							<form method="POST" action="?/rating" use:enhance>
+								<input type="hidden" name="score" value="" />
+								<button class="btn btn-ghost btn-sm w-fit" type="submit">Entfernen</button>
+							</form>
 						{/if}
 					</div>
-				</form>
+				</div>
 			</section>
 
 			{#if title.seasons.length > 0}
 				<section class="grid gap-3">
 					<h2 class="text-xl font-semibold">Staffeln</h2>
-					<ul class="grid gap-2 sm:grid-cols-2">
+					<ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 						{#each title.seasons as season (season.seasonNumber)}
 							{@const seasonPoster = tmdbImage(season.posterPath, 'w154')}
 							<li class="flex items-center gap-3 rounded-box bg-base-100 p-2 shadow-sm">
@@ -198,3 +226,13 @@
 		{/if}
 	</div>
 </main>
+
+<style>
+	.rating-touch {
+		--size: 3rem;
+	}
+
+	.rating-touch .rating-hidden {
+		width: 0.5rem;
+	}
+</style>

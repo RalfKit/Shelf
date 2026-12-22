@@ -2,7 +2,7 @@
 	<title>Statistiken · Shelf</title>
 </svelte:head>
 
-<main class="mx-auto grid w-full max-w-6xl gap-6 p-4 sm:p-6">
+<main class="mx-auto grid w-full gap-6 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
 	<div>
 		<h1 class="text-2xl font-semibold">Statistiken</h1>
 		<p class="mt-1 text-sm opacity-70">Stunden, Genres und dein Verlauf auf einen Blick.</p>
