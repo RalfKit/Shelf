@@ -5,6 +5,7 @@ export const titleKinds = ['movie', 'series'] as const;
 export const watchStatuses = ['wanted', 'watching', 'watched', 'paused', 'dropped'] as const;
 export const watchedAtKinds = ['now', 'release', 'custom', 'unknown'] as const;
 export const viewSources = ['jellyfin', 'manual'] as const;
+export const historySources = ['manual', 'jellyfin', 'import'] as const;
 export const userRoles = ['admin', 'user'] as const;
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
@@ -200,6 +201,29 @@ export const viewings = sqliteTable(
 		index('viewings_user_watched_at').on(table.userId, table.watchedAt),
 		index('viewings_title_id').on(table.titleId),
 		index('viewings_episode_id').on(table.episodeId)
+	]
+);
+
+export const watchHistory = sqliteTable(
+	'watch_history',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		titleId: integer('title_id')
+			.notNull()
+			.references(() => titles.id, { onDelete: 'cascade' }),
+		seasonNumber: integer('season_number'),
+		episodeNumber: integer('episode_number'),
+		watchedAt: text('watched_at'),
+		source: text('source', { enum: historySources }).notNull().default('manual'),
+		createdAt: text('created_at').notNull().default(now)
+	},
+	(table) => [
+		check('watch_history_source', sql`${table.source} IN ('manual', 'jellyfin', 'import')`),
+		index('watch_history_user_watched_at').on(table.userId, table.watchedAt),
+		index('watch_history_user_title_id').on(table.userId, table.titleId)
 	]
 );
 

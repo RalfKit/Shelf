@@ -10,7 +10,7 @@ import {
 } from '#lib/media.js';
 import { and, desc, eq, gte, inArray, or } from 'drizzle-orm';
 import { db } from './db/index.js';
-import { ratings, titles, user, watchlist } from './db/schema.js';
+import { ratings, titles, user, watchHistory, watchlist } from './db/schema.js';
 
 export type MetadataLanguage = 'de' | 'en';
 
@@ -234,4 +234,62 @@ export async function updateWatchItem(userId: string, titleId: number, status: W
 
 export async function removeWatchItem(userId: string, titleId: number) {
 	await db.delete(watchlist).where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
+}
+
+export async function movieWatchSummary(userId: string, tmdbId: number) {
+	const stored = await findTitle('movie', tmdbId);
+	if (!stored) return { count: 0, lastWatchedAt: null as string | null };
+
+	const rows = await db
+		.select({ watchedAt: watchHistory.watchedAt })
+		.from(watchHistory)
+		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.titleId, stored.id)))
+		.orderBy(desc(watchHistory.watchedAt), desc(watchHistory.id));
+
+	return {
+		count: rows.length,
+		lastWatchedAt: rows.find((row) => row.watchedAt)?.watchedAt ?? null
+	};
+}
+
+export async function recordMovieWatch(userId: string, title: TitleInfo, language: MetadataLanguage) {
+	const titleId = await upsertTitle(title, language);
+	const watchedAt = stamp();
+	await db.insert(watchHistory).values({
+		userId,
+		titleId,
+		seasonNumber: null,
+		episodeNumber: null,
+		watchedAt,
+		source: 'manual',
+		createdAt: watchedAt
+	});
+	return movieWatchSummary(userId, title.tmdbId);
+}
+
+export async function listWatchHistory(userId: string) {
+	return db
+		.select({
+			id: watchHistory.id,
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			title: titles.title,
+			posterPath: titles.posterPath,
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber,
+			watchedAt: watchHistory.watchedAt,
+			source: watchHistory.source
+		})
+		.from(watchHistory)
+		.innerJoin(titles, eq(titles.id, watchHistory.titleId))
+		.where(eq(watchHistory.userId, userId))
+		.orderBy(desc(watchHistory.watchedAt), desc(watchHistory.id));
+}
+
+export async function deleteWatchHistory(userId: string, id: number) {
+	const deleted = await db
+		.delete(watchHistory)
+		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.id, id)))
+		.returning({ id: watchHistory.id });
+	return deleted.length > 0;
 }

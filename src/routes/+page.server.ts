@@ -76,18 +76,25 @@ function pickSeeds(
 	rated: { kind: TitleKind; tmdbId: number; title: string }[],
 	watchlist: { kind: TitleKind; tmdbId: number; title: string }[]
 ) {
-	const seeds: SeedTitle[] = [];
+	const movies: SeedTitle[] = [];
+	const shows: SeedTitle[] = [];
 	const seen = new Set<string>();
 
 	for (const row of [...rated, ...watchlist]) {
-		if (seeds.length === 3) break;
 		const mediaType = mediaTypeFor(row.kind);
+		const bucket = mediaType === 'movie' ? movies : shows;
+		if (bucket.length === 2) continue;
 		const key = cardKey(mediaType, row.tmdbId);
 		if (seen.has(key)) continue;
 		seen.add(key);
-		seeds.push({ mediaType, tmdbId: row.tmdbId, title: row.title });
+		bucket.push({ mediaType, tmdbId: row.tmdbId, title: row.title });
 	}
 
+	const seeds: SeedTitle[] = [];
+	for (let index = 0; index < 2; index += 1) {
+		if (movies[index]) seeds.push(movies[index]);
+		if (shows[index]) seeds.push(shows[index]);
+	}
 	return seeds;
 }
 

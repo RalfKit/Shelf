@@ -2,6 +2,7 @@
   import { enhance } from "$app/forms";
   import PosterCard from "#lib/components/PosterCard.svelte";
   import WatchlistToggle from "#lib/components/WatchlistToggle.svelte";
+  import { markMovieWatched } from "#lib/history.remote.js";
   import {
     mediaLabel,
     ratingScores,
@@ -23,6 +24,8 @@
     messageOk = false,
     configured,
     unavailable,
+    watchCount = 0,
+    lastWatchedAt = null,
   }: {
     title: TitleInfo | null;
     watchStatus: WatchStatus | null;
@@ -32,6 +35,8 @@
     messageOk?: boolean;
     configured: boolean;
     unavailable: string | null;
+    watchCount?: number;
+    lastWatchedAt?: string | null;
   } = $props();
 
   let posterUrl = $derived(title ? tmdbImage(title.posterPath, "w342") : null);
@@ -48,6 +53,46 @@
   let brokenPortraits = $state<Record<number, true>>({});
   let listedOverride = $state<Record<string, boolean>>({});
   let toggleError = $state<string | null>(null);
+  let seenOverride = $state<{ tmdbId: number; count: number; lastWatchedAt: string | null } | null>(
+    null,
+  );
+  let seenCount = $derived(
+    title && seenOverride?.tmdbId === title.tmdbId ? seenOverride.count : watchCount,
+  );
+  let seenAt = $derived(
+    title && seenOverride?.tmdbId === title.tmdbId ? seenOverride.lastWatchedAt : lastWatchedAt,
+  );
+  let markingSeen = $state(false);
+
+  function formatWatchedAt(value: string) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "Datum unbekannt";
+    return new Intl.DateTimeFormat("de-DE", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date);
+  }
+
+  async function markSeen() {
+    if (!title || title.mediaType !== "movie" || markingSeen) return;
+    markingSeen = true;
+    try {
+      const result = await markMovieWatched({ tmdbId: title.tmdbId });
+      seenOverride = {
+        tmdbId: title.tmdbId,
+        count: result.count,
+        lastWatchedAt: result.lastWatchedAt,
+      };
+      toggleError = null;
+    } catch (cause) {
+      toggleError =
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Der Film konnte nicht als gesehen markiert werden.";
+    } finally {
+      markingSeen = false;
+    }
+  }
 
   function leaveRating(
     event: PointerEvent & { currentTarget: HTMLInputElement },
@@ -369,6 +414,30 @@
             </div>
           </div>
         </section>
+
+        {#if title.mediaType === "movie"}
+          <div class="flex flex-wrap items-center gap-3">
+            <button
+              class="btn btn-outline btn-sm"
+              type="button"
+              disabled={markingSeen}
+              aria-busy={markingSeen || undefined}
+              onclick={markSeen}
+            >
+              {#if markingSeen}
+                <span class="loading loading-spinner loading-sm"></span>
+              {/if}
+              {seenCount > 0 ? "Nochmal gesehen" : "Als gesehen markieren"}
+            </button>
+            {#if seenCount > 0}
+              <p class="text-sm opacity-70">
+                {seenCount}× gesehen{#if seenAt}
+                  · zuletzt {formatWatchedAt(seenAt)}
+                {/if}
+              </p>
+            {/if}
+          </div>
+        {/if}
       </div>
     </section>
 

@@ -17,6 +17,7 @@ import {
 	titleFromRow,
 	titleState,
 	findTitle,
+	movieWatchSummary,
 	watchStatusesFor
 } from './catalog.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
@@ -61,7 +62,9 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		watchStatus: null,
 		rating: null,
 		title: null as TitleInfo | null,
-		listed: {} as Record<string, WatchStatus>
+		listed: {} as Record<string, WatchStatus>,
+		watchCount: 0,
+		lastWatchedAt: null as string | null
 	};
 
 	if (!resolved.ok) {
@@ -75,6 +78,10 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 	}
 
 	const state = await titleState(current.id, kindFor(mediaType), tmdbId);
+	const history =
+		mediaType === 'movie'
+			? await movieWatchSummary(current.id, tmdbId)
+			: { count: 0, lastWatchedAt: null };
 	const hits = [
 		...(resolved.title.collection?.parts ?? []).map((part) => ({
 			mediaType: part.mediaType,
@@ -88,6 +95,8 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		unavailable: null,
 		title: resolved.title,
 		listed: Object.fromEntries(statuses),
+		watchCount: history.count,
+		lastWatchedAt: history.lastWatchedAt,
 		...state
 	};
 }

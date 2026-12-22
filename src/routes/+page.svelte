@@ -8,6 +8,12 @@
 
 	let listedOverride = $state<Record<string, boolean>>({});
 	let toggleError = $state<string | null>(null);
+	let recommendationFilter = $state<'all' | 'movie' | 'tv'>('all');
+	let filteredRecommendations = $derived(
+		recommendationFilter === 'all'
+			? data.recommendations
+			: data.recommendations.filter((card) => card.mediaType === recommendationFilter)
+	);
 
 	function cardId(card: { mediaType: string; tmdbId: number }) {
 		return `${card.mediaType}-${card.tmdbId}`;
@@ -87,7 +93,7 @@
 	<section class="grid gap-3">
 		<div class="flex items-center gap-3">
 			<div class="divider divider-start min-w-0 flex-1 text-lg font-semibold">
-				<h2>Auf deiner Watchlist</h2>
+				<h2>Zuletzt zur Watchlist hinzugefügt</h2>
 			</div>
 			{#if data.watchlistCount > 0}
 				<a class="btn btn-ghost btn-sm shrink-0" href="/watchlist">Alle ansehen</a>
@@ -111,7 +117,23 @@
 			{#if data.seedTitles.length > 0}
 				<p class="text-sm opacity-70">Basierend auf {data.seedTitles.join(', ')}</p>
 			{/if}
-			{@render posterGrid(data.recommendations)}
+			<nav class="flex gap-1 overflow-x-auto overflow-y-hidden py-1" aria-label="Empfehlungen filtern">
+				{#each [{ id: 'all', label: 'Alle' }, { id: 'movie', label: 'Filme' }, { id: 'tv', label: 'Serien' }] as filter (filter.id)}
+					<button
+						class={['btn btn-sm shrink-0', recommendationFilter === filter.id ? 'btn-active' : 'btn-ghost']}
+						type="button"
+						aria-pressed={recommendationFilter === filter.id}
+						onclick={() => (recommendationFilter = filter.id as 'all' | 'movie' | 'tv')}
+					>
+						{filter.label}
+					</button>
+				{/each}
+			</nav>
+			{#if filteredRecommendations.length === 0}
+				<p class="text-sm opacity-70">Keine Empfehlungen in dieser Auswahl.</p>
+			{:else}
+				{@render posterGrid(filteredRecommendations)}
+			{/if}
 		</section>
 	{/if}
 

@@ -10,6 +10,8 @@
 	watchStatus={data.watchStatus}
 	rating={data.rating}
 	listed={data.listed}
+	watchCount={data.watchCount}
+	lastWatchedAt={data.lastWatchedAt}
 	configured={data.configured}
 	unavailable={data.unavailable}
 	message={form?.message}
