@@ -46,11 +46,7 @@
 	let seasonDate = $state<number | null>(null);
 
 	let orderedSeasons = $derived(
-		[...seasons].sort((a, b) => {
-			if (a.seasonNumber === 0) return 1;
-			if (b.seasonNumber === 0) return -1;
-			return a.seasonNumber - b.seasonNumber;
-		})
+		[...seasons].sort((a, b) => a.seasonNumber - b.seasonNumber)
 	);
 
 	function seasonTitle(season: SeasonInfo) {

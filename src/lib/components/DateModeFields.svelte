@@ -17,7 +17,7 @@
 		others: Anchor[];
 	} | null>(null);
 	let loading = $state(false);
-	let selectedId = $state<number | null>(null);
+	let selectedSlot = $state<string | null>(null);
 
 	type Anchor = {
 		id: number;
@@ -50,8 +50,15 @@
 		return `${entry.title}${episode} · ${formatWatchedAt(entry.watchedAt)}`;
 	}
 
+	function newestFirst(entries: Anchor[]) {
+		return [...entries]
+			.filter((entry) => entry.watchedAt)
+			.sort((a, b) => String(b.watchedAt).localeCompare(String(a.watchedAt)));
+	}
+
 	async function setMode(mode: DateMode) {
 		choice = { ...choice, mode };
+		selectedSlot = null;
 		if (mode !== 'between' || anchors || loading) return;
 		loading = true;
 		try {
@@ -61,24 +68,53 @@
 		}
 	}
 
-	function pickPair(beforeId?: number, afterId?: number) {
+	function selectSlot(slot: string, beforeId?: number, afterId?: number) {
+		selectedSlot = slot;
 		choice = { mode: 'between', beforeId, afterId };
 	}
-
-	function neighbors(entry: Anchor, side: 'before' | 'after') {
-		const all = [...(anchors?.sameTitle ?? []), ...(anchors?.others ?? [])].filter(
-			(item) => item.watchedAt
-		);
-		const ordered = [...all].sort((a, b) => String(a.watchedAt).localeCompare(String(b.watchedAt)));
-		const index = ordered.findIndex((item) => item.id === entry.id);
-		if (side === 'after') {
-			pickPair(entry.id, ordered[index + 1]?.id);
-		} else {
-			pickPair(ordered[index - 1]?.id, entry.id);
-		}
-		selectedId = entry.id;
-	}
 </script>
+
+{#snippet insertSlot(slot: string, label: string, beforeId?: number, afterId?: number)}
+	<button
+		class={[
+			'btn btn-ghost btn-xs h-auto min-h-8 w-full whitespace-normal py-1',
+			selectedSlot === slot && 'btn-active'
+		]}
+		type="button"
+		aria-pressed={selectedSlot === slot}
+		onclick={() => selectSlot(slot, beforeId, afterId)}
+	>
+		{label}
+	</button>
+{/snippet}
+
+{#snippet historyList(entries: Anchor[], prefix: string)}
+	{@const ordered = newestFirst(entries)}
+	{#if ordered.length > 0}
+		<div class="grid max-h-56 min-w-0 max-w-full gap-1 overflow-x-hidden overflow-y-auto">
+			{@render insertSlot(`${prefix}-after-newest`, 'Hier einfügen (nach neuestem Eintrag)', ordered[0].id)}
+			{#each ordered as entry, index (entry.id)}
+				<div class="min-w-0 max-w-full rounded-box bg-base-200 px-2 py-2">
+					<p class="min-w-0 wrap-break-word text-xs">{anchorLabel(entry)}</p>
+				</div>
+				{#if index < ordered.length - 1}
+					{@render insertSlot(
+						`${prefix}-between-${entry.id}-${ordered[index + 1].id}`,
+						'+ Hier einfügen',
+						ordered[index + 1].id,
+						entry.id
+					)}
+				{/if}
+			{/each}
+			{@render insertSlot(
+				`${prefix}-before-oldest`,
+				'Hier einfügen (vor ältestem Eintrag)',
+				undefined,
+				ordered[ordered.length - 1].id
+			)}
+		</div>
+	{/if}
+{/snippet}
 
 <div class="grid min-w-0 max-w-full gap-3 overflow-x-hidden">
 	<div class="grid min-w-0 gap-1">
@@ -114,37 +150,17 @@
 				<span class="loading loading-spinner loading-sm"></span>
 			</div>
 		{:else}
-			<p class="text-sm opacity-70 wrap-break-word">Wähle einen Eintrag und ordne davor oder danach ein.</p>
+			<p class="text-sm opacity-70 wrap-break-word">Wähle eine Stelle im Verlauf.</p>
 			{#if (anchors?.sameTitle.length ?? 0) > 0}
 				<p class="text-xs font-medium opacity-70">Dieser Titel</p>
-				<ul class="grid max-h-40 min-w-0 max-w-full gap-1 overflow-x-hidden overflow-y-auto">
-					{#each anchors?.sameTitle ?? [] as entry (entry.id)}
-						<li class="grid min-w-0 max-w-full gap-1 overflow-x-hidden rounded-box bg-base-200 px-2 py-2 sm:flex sm:items-center sm:justify-between sm:gap-2">
-							<span class="min-w-0 max-w-full wrap-break-word text-xs sm:truncate">{anchorLabel(entry)}</span>
-							<span class="flex shrink-0 gap-1">
-								<button class="btn btn-ghost btn-xs" type="button" onclick={() => neighbors(entry, 'before')}>Davor</button>
-								<button class="btn btn-ghost btn-xs" type="button" onclick={() => neighbors(entry, 'after')}>Danach</button>
-							</span>
-						</li>
-					{/each}
-				</ul>
+				{@render historyList(anchors?.sameTitle ?? [], 'same')}
 			{/if}
 			{#if (anchors?.others.length ?? 0) > 0}
 				<p class="text-xs font-medium opacity-70">Weitere Einträge</p>
-				<ul class="grid max-h-40 min-w-0 max-w-full gap-1 overflow-x-hidden overflow-y-auto">
-					{#each anchors?.others ?? [] as entry (entry.id)}
-						<li class="grid min-w-0 max-w-full gap-1 overflow-x-hidden rounded-box bg-base-200 px-2 py-2 sm:flex sm:items-center sm:justify-between sm:gap-2">
-							<span class="min-w-0 max-w-full wrap-break-word text-xs sm:truncate">{anchorLabel(entry)}</span>
-							<span class="flex shrink-0 gap-1">
-								<button class="btn btn-ghost btn-xs" type="button" onclick={() => neighbors(entry, 'before')}>Davor</button>
-								<button class="btn btn-ghost btn-xs" type="button" onclick={() => neighbors(entry, 'after')}>Danach</button>
-							</span>
-						</li>
-					{/each}
-				</ul>
+				{@render historyList(anchors?.others ?? [], 'other')}
 			{/if}
-			{#if selectedId}
-				<p class="text-xs opacity-70">Auswahl gespeichert. Bestätige, um den Zeitpunkt zu setzen.</p>
+			{#if selectedSlot}
+				<p class="text-xs opacity-70">Stelle ausgewählt. Speichern setzt den Zeitpunkt.</p>
 			{/if}
 			{#if anchors && anchors.sameTitle.length === 0 && anchors.others.length === 0}
 				<p class="text-sm opacity-70">Noch keine datierten Verlaufseinträge.</p>

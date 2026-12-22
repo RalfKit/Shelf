@@ -7,6 +7,7 @@
   import WatchlistToggle from "#lib/components/WatchlistToggle.svelte";
   import { getMovieWatchState, markMovieWatched } from "#lib/history.remote.js";
   import { setWatchOverride } from "#lib/status.remote.js";
+  import { toggleWatchlist } from "#lib/watchlist.remote.js";
   import {
     mediaLabel,
     ratingScores,
@@ -115,6 +116,32 @@
           : "Der Film konnte nicht als gesehen markiert werden.";
     } finally {
       markingSeen = false;
+    }
+  }
+
+  async function toggleListed() {
+    if (!title || statusBusy) return;
+    statusBusy = true;
+    try {
+      const result = await toggleWatchlist({
+        mediaType: title.mediaType,
+        tmdbId: title.tmdbId,
+      });
+      listedOverrideLocal = result.listed;
+      if (result.listed) {
+        statusOverride = shownStatus ?? "planned";
+      } else {
+        statusOverride = null;
+        manualOverride = null;
+      }
+      toggleError = null;
+    } catch (cause) {
+      toggleError =
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Die Merkliste konnte nicht aktualisiert werden.";
+    } finally {
+      statusBusy = false;
     }
   }
 
@@ -355,37 +382,53 @@
                 <p class="text-sm opacity-70">Noch kein Status</p>
               {/if}
               <div class="flex flex-wrap gap-2">
-                {#if shownManual === "paused" || shownManual === "dropped"}
+                {#if shownListed}
                   <button
                     class="btn btn-outline btn-sm"
                     type="button"
                     disabled={statusBusy}
-                    onclick={() => applyOverride(null)}
+                    onclick={toggleListed}
                   >
-                    Fortsetzen
+                    Von Merkliste entfernen
+                  </button>
+                  {#if shownManual === "paused" || shownManual === "dropped"}
+                    <button
+                      class="btn btn-outline btn-sm"
+                      type="button"
+                      disabled={statusBusy}
+                      onclick={() => applyOverride(null)}
+                    >
+                      Fortsetzen
+                    </button>
+                  {:else}
+                    <button
+                      class="btn btn-outline btn-sm"
+                      type="button"
+                      disabled={statusBusy}
+                      onclick={() => applyOverride("paused")}
+                    >
+                      Pausieren
+                    </button>
+                  {/if}
+                  <button
+                    class="btn btn-outline btn-sm"
+                    type="button"
+                    disabled={statusBusy || shownManual === "dropped"}
+                    onclick={() => applyOverride("dropped")}
+                  >
+                    Abbrechen
                   </button>
                 {:else}
                   <button
-                    class="btn btn-outline btn-sm"
+                    class="btn btn-primary btn-sm"
                     type="button"
                     disabled={statusBusy}
-                    onclick={() => applyOverride("paused")}
+                    onclick={toggleListed}
                   >
-                    Pausieren
+                    Zur Merkliste hinzufügen
                   </button>
                 {/if}
-                <button
-                  class="btn btn-outline btn-sm"
-                  type="button"
-                  disabled={statusBusy || shownManual === "dropped"}
-                  onclick={() => applyOverride("dropped")}
-                >
-                  Abbrechen
-                </button>
               </div>
-              {#if !shownListed}
-                <p class="text-xs opacity-70">Beim Pausieren oder Abbrechen wird der Titel auf die Watchlist gesetzt.</p>
-              {/if}
             </div>
           </div>
 

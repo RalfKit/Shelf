@@ -3,12 +3,6 @@ import { and, eq, isNotNull } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { watchHistory } from './db/schema.js';
 
-export type DatedAnchor = {
-	id: number;
-	titleId: number;
-	watchedAt: string;
-};
-
 function parseInstant(value: string) {
 	const date = new Date(value);
 	return Number.isNaN(date.getTime()) ? null : date;
@@ -20,16 +14,8 @@ function releaseInstant(value: string | null | undefined) {
 	return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export async function datedHistoryFor(userId: string) {
-	return db
-		.select({
-			id: watchHistory.id,
-			titleId: watchHistory.titleId,
-			watchedAt: watchHistory.watchedAt
-		})
-		.from(watchHistory)
-		.where(and(eq(watchHistory.userId, userId), isNotNull(watchHistory.watchedAt)))
-		.orderBy(watchHistory.watchedAt, watchHistory.id);
+function runtimeMs(minutes: number) {
+	return Math.max(1, minutes) * 60_000;
 }
 
 async function anchorTime(userId: string, id: number | undefined) {
@@ -42,33 +28,57 @@ async function anchorTime(userId: string, id: number | undefined) {
 	return row?.watchedAt ?? null;
 }
 
-export async function resolveBetweenRange(userId: string, choice: DateChoice) {
-	const start = (await anchorTime(userId, choice.beforeId)) ?? null;
-	const end = (await anchorTime(userId, choice.afterId)) ?? null;
-	const startMs = start ? parseInstant(start)?.getTime() : null;
-	const endMs = end ? parseInstant(end)?.getTime() : Date.now();
-	if (startMs === null && endMs === null) return null;
-	const from = startMs ?? (endMs ?? Date.now()) - 24 * 60 * 60 * 1000;
-	const to = endMs ?? Date.now();
-	if (to <= from) return { start: from, end: from + 60_000 };
-	return { start: from, end: to };
+function iso(ms: number) {
+	return new Date(ms).toISOString();
 }
 
-export function spacedTimestamps(count: number, start: number, end: number) {
-	if (count <= 0) return [];
-	const step = (end - start) / (count + 1);
-	return Array.from({ length: count }, (_, index) => new Date(start + step * (index + 1)).toISOString());
+function beforeUpper(runtimes: number[], tUpper: number) {
+	const stamps = new Array<number>(runtimes.length);
+	let cursor = tUpper;
+	for (let index = runtimes.length - 1; index >= 0; index -= 1) {
+		cursor -= runtimeMs(runtimes[index] ?? 45);
+		if (index === runtimes.length - 1) cursor = Math.min(cursor, tUpper - 60_000);
+		stamps[index] = cursor;
+	}
+	return stamps.map(iso);
 }
 
-export function reverseRuntimeTimestamps(
-	runtimes: number[],
-	end: Date
-): string[] {
+function afterLower(runtimes: number[], tLower: number, now: number) {
+	const stamps: number[] = [];
+	let cursor = tLower;
+	for (const runtime of runtimes) {
+		cursor += runtimeMs(runtime);
+		stamps.push(cursor);
+	}
+	if (stamps.length === 0) return [];
+	if (stamps[stamps.length - 1] <= now && stamps[0] > tLower) return stamps.map(iso);
+	return fitBetween(runtimes, tLower, Math.max(now, tLower + 60_000));
+}
+
+function fitBetween(runtimes: number[], tLower: number, tUpper: number) {
+	if (runtimes.length === 1) return [iso(Math.round((tLower + tUpper) / 2))];
+
+	const span = runtimes.reduce((sum, runtime) => sum + runtimeMs(runtime), 0);
+	const margin = 60_000;
+	if (tUpper - tLower >= span + margin * 2) {
+		const slack = tUpper - tLower - span - margin * 2;
+		let cursor = tLower + margin + slack / 2;
+		return runtimes.map((runtime) => {
+			cursor += runtimeMs(runtime);
+			return iso(cursor);
+		});
+	}
+
+	const step = (tUpper - tLower) / (runtimes.length + 1);
+	return runtimes.map((_, index) => iso(tLower + step * (index + 1)));
+}
+
+export function reverseRuntimeTimestamps(runtimes: number[], end: Date): string[] {
 	const stamps = new Array<string>(runtimes.length);
 	let cursor = end.getTime();
 	for (let index = runtimes.length - 1; index >= 0; index -= 1) {
-		stamps[index] = new Date(cursor).toISOString();
-		cursor -= runtimes[index] * 60_000;
+		stamps[index] = iso(cursor);
+		cursor -= runtimeMs(runtimes[index] ?? 45);
 	}
 	return stamps;
 }
@@ -91,9 +101,13 @@ export async function timestampsForChoice(
 	}
 
 	if (choice.mode === 'between') {
-		const range = await resolveBetweenRange(userId, choice);
-		if (!range) return Array.from({ length: options.count }, () => null);
-		return spacedTimestamps(options.count, range.start, range.end);
+		const lower = choice.beforeId ? parseInstant((await anchorTime(userId, choice.beforeId)) ?? '') : null;
+		const upper = choice.afterId ? parseInstant((await anchorTime(userId, choice.afterId)) ?? '') : null;
+		const runtimes = options.runtimes.length === options.count ? options.runtimes : Array.from({ length: options.count }, () => 45);
+		if (lower && upper) return fitBetween(runtimes, lower.getTime(), upper.getTime());
+		if (upper) return beforeUpper(runtimes, upper.getTime());
+		if (lower) return afterLower(runtimes, lower.getTime(), Date.now());
+		return Array.from({ length: options.count }, () => null);
 	}
 
 	const end =
