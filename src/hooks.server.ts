@@ -6,6 +6,7 @@ import { svelteKitHandler } from 'better-auth/svelte-kit';
 import {
 	db,
 	ensureJellyfinSchema,
+	ensureSonarrSchema,
 	ensureStatusSchema,
 	ensureThemeColumn,
 	ensureWatchHistoryTable
@@ -13,6 +14,9 @@ import {
 import { startJellyfinScheduler } from '#lib/server/jellyfin-sync.js';
 import { effectiveJellyfinConnection } from '#lib/server/jellyfin-config.js';
 import { jellyfinErrorMessage, testJellyfinConnection } from '#lib/server/jellyfin.js';
+import { startSonarrScheduler } from '#lib/server/sonarr-sync.js';
+import { effectiveSonarrConnection } from '#lib/server/sonarr-config.js';
+import { sonarrErrorMessage, testSonarrConnection } from '#lib/server/sonarr.js';
 import { user } from '#lib/server/db/schema.js';
 import { themeFor } from '#lib/server/catalog.js';
 import { registrationOpen } from '#lib/server/settings.js';
@@ -35,6 +39,22 @@ function checkJellyfinOnStartup() {
 			console.log(`[jellyfin] Verbunden mit ${info.name} (${info.version || 'unbekannte Version'})`);
 		} catch (cause) {
 			console.error(`[jellyfin] Verbindung fehlgeschlagen: ${jellyfinErrorMessage(cause)}`);
+		}
+	})();
+}
+
+function checkSonarrOnStartup() {
+	const globalState = globalThis as typeof globalThis & { shelfSonarrStartupCheck?: boolean };
+	if (globalState.shelfSonarrStartupCheck) return;
+	globalState.shelfSonarrStartupCheck = true;
+	void (async () => {
+		const connection = await effectiveSonarrConnection();
+		if (!connection) return;
+		try {
+			const info = await testSonarrConnection(connection);
+			console.log(`[sonarr] Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`);
+		} catch (cause) {
+			console.error(`[sonarr] Verbindung fehlgeschlagen: ${sonarrErrorMessage(cause)}`);
 		}
 	})();
 }
@@ -64,8 +84,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	ensureWatchHistoryTable();
 	ensureStatusSchema();
 	ensureJellyfinSchema();
+	ensureSonarrSchema();
 	startJellyfinScheduler();
+	startSonarrScheduler();
 	checkJellyfinOnStartup();
+	checkSonarrOnStartup();
 	const session = await auth.api.getSession({ headers: event.request.headers });
 	event.locals.user = session?.user ?? null;
 	event.locals.session = session?.session ?? null;
@@ -74,7 +97,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.theme = themePreference(await themeFor(event.locals.user.id));
 	}
 
-	if (!pathname.startsWith('/api/auth') && pathname !== '/api/webhooks/jellyfin') {
+	if (
+		!pathname.startsWith('/api/auth') &&
+		pathname !== '/api/webhooks/jellyfin' &&
+		pathname !== '/api/lists/sonarr'
+	) {
 		const setup = !(await hasUsers());
 		const open = setup ? false : await registrationOpen();
 		const routeId = event.route.id;

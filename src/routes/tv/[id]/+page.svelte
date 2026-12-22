@@ -17,6 +17,7 @@
 	listedOnWatchlist={data.listedOnWatchlist}
 	manualStatus={data.manualStatus}
 	jellyfinHref={data.jellyfinHref}
+	sonarr={data.sonarr}
 	message={form?.message}
 	messageOk={form?.ok === true}
 />

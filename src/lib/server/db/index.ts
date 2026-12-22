@@ -179,6 +179,59 @@ export function ensureJellyfinSchema() {
 	}
 }
 
+export function ensureSonarrSchema() {
+	const titlesTable = client
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'titles'")
+		.get();
+	if (!titlesTable) return;
+	if (!hasColumn('titles', 'tvdb_id')) {
+		client.exec('ALTER TABLE titles ADD COLUMN tvdb_id INTEGER');
+	}
+	client.exec(`
+		CREATE TABLE IF NOT EXISTS sonarr_config (
+			id INTEGER PRIMARY KEY,
+			url TEXT,
+			api_key TEXT,
+			allow_insecure_tls INTEGER,
+			root_folder_path TEXT,
+			quality_profile_id INTEGER,
+			default_monitor TEXT NOT NULL DEFAULT 'all',
+			search_on_add INTEGER NOT NULL DEFAULT 1,
+			sync_interval_minutes INTEGER NOT NULL DEFAULT 30,
+			list_token TEXT,
+			last_sync_at TEXT,
+			last_sync_status TEXT NOT NULL DEFAULT 'idle',
+			last_sync_summary TEXT,
+			last_sync_error TEXT,
+			CHECK (id = 1),
+			CHECK (default_monitor IN ('all', 'future', 'missing', 'firstSeason', 'none')),
+			CHECK (last_sync_status IN ('idle', 'ok', 'error'))
+		)
+	`);
+	client.exec(`
+		CREATE TABLE IF NOT EXISTS sonarr_series (
+			sonarr_id INTEGER PRIMARY KEY,
+			tvdb_id INTEGER NOT NULL,
+			tmdb_id INTEGER,
+			title TEXT NOT NULL,
+			title_slug TEXT NOT NULL,
+			monitored INTEGER NOT NULL DEFAULT 0,
+			status TEXT,
+			episode_file_count INTEGER NOT NULL DEFAULT 0,
+			episode_count INTEGER NOT NULL DEFAULT 0,
+			path TEXT,
+			updated_at TEXT NOT NULL
+		)
+	`);
+	client.exec('CREATE INDEX IF NOT EXISTS sonarr_series_tvdb_id ON sonarr_series (tvdb_id)');
+	client.exec('CREATE INDEX IF NOT EXISTS sonarr_series_tmdb_id ON sonarr_series (tmdb_id)');
+	client
+		.prepare(
+			"INSERT OR IGNORE INTO sonarr_config (id, default_monitor, search_on_add, sync_interval_minutes, last_sync_status) VALUES (1, 'all', 1, 30, 'idle')"
+		)
+		.run();
+}
+
 export function ensureThemeColumn() {
 	const table = client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'").get();
 	if (!table) return;
@@ -191,5 +244,6 @@ ensureThemeColumn();
 ensureWatchHistoryTable();
 ensureStatusSchema();
 ensureJellyfinSchema();
+ensureSonarrSchema();
 
 export const db = drizzle({ client });

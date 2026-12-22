@@ -25,6 +25,7 @@ import {
 	watchStatusesFor
 } from './catalog.js';
 import { jellyfinLibraryLink } from './jellyfin-sync.js';
+import { sonarrTitleState } from './sonarr-sync.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 
 type PageEvent = {
@@ -74,7 +75,8 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		episodeWatched: {} as Record<string, number>,
 		listedOnWatchlist: false,
 		manualStatus: null as 'paused' | 'dropped' | null,
-		jellyfinHref: null as string | null
+		jellyfinHref: null as string | null,
+		sonarr: null as Awaited<ReturnType<typeof sonarrTitleState>> | null
 	};
 
 	if (!resolved.ok) {
@@ -138,7 +140,8 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		manualStatus: state.manualStatus,
 		watchStatus: state.watchStatus,
 		rating: state.rating,
-		jellyfinHref: await jellyfinLibraryLink(mediaType, tmdbId)
+		jellyfinHref: await jellyfinLibraryLink(mediaType, tmdbId),
+		sonarr: mediaType === 'tv' ? await sonarrTitleState(tmdbId) : null
 	};
 }
 

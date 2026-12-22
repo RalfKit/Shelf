@@ -41,5 +41,17 @@ export const variables = defineEnvVars({
 	JELLYFIN_ALLOW_INSECURE_TLS: {
 		description: 'Optional true, um lokale oder selbstsignierte Jellyfin-HTTPS-Zertifikate zu erlauben',
 		schema: optional
+	},
+	SONARR_URL: {
+		description: 'Optionale Sonarr-Adresse, zum Beispiel http://localhost:8989',
+		schema: optional
+	},
+	SONARR_API_KEY: {
+		description: 'Optionaler Sonarr-API-Schlüssel',
+		schema: optional
+	},
+	SONARR_ALLOW_INSECURE_TLS: {
+		description: 'Optional true, um lokale oder selbstsignierte Sonarr-HTTPS-Zertifikate zu erlauben',
+		schema: optional
 	}
 });

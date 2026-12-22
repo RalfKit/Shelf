@@ -7,6 +7,7 @@
   import WatchlistToggle from "#lib/components/WatchlistToggle.svelte";
   import { getMovieWatchState, markMovieWatched } from "#lib/history.remote.js";
   import { setWatchOverride } from "#lib/status.remote.js";
+  import { addSeriesToSonarr } from "#lib/sonarr.remote.js";
   import { toggleWatchlist } from "#lib/watchlist.remote.js";
   import {
     mediaLabel,
@@ -36,6 +37,7 @@
     listedOnWatchlist = false,
     manualStatus = null,
     jellyfinHref = null,
+    sonarr = null,
   }: {
     title: TitleInfo | null;
     watchStatus: WatchStatus | null;
@@ -52,7 +54,40 @@
     listedOnWatchlist?: boolean;
     manualStatus?: ManualStatus | null;
     jellyfinHref?: string | null;
+    sonarr?: {
+      configured: boolean;
+      canAdd: boolean;
+      href: string | null;
+      monitored: boolean | null;
+      episodeFileCount: number | null;
+      episodeCount: number | null;
+    } | null;
   } = $props();
+
+  let addedSonarr = $state<typeof sonarr>(null);
+  let sonarrState = $derived(addedSonarr ?? sonarr);
+  let sonarrPending = $state(false);
+  let sonarrMessage = $state<string | null>(null);
+  let sonarrMessageOk = $state(false);
+
+  async function addToSonarr() {
+    if (!title || sonarrPending) return;
+    sonarrPending = true;
+    try {
+      const result = await addSeriesToSonarr({ tmdbId: title.tmdbId });
+      addedSonarr = result;
+      sonarrMessage = "message" in result && result.message ? result.message : "Die Serie wurde zu Sonarr hinzugefügt.";
+      sonarrMessageOk = true;
+    } catch (cause) {
+      sonarrMessage =
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Die Serie konnte nicht zu Sonarr hinzugefügt werden.";
+      sonarrMessageOk = false;
+    } finally {
+      sonarrPending = false;
+    }
+  }
 
   let posterUrl = $derived(title ? tmdbImage(title.posterPath, "w342") : null);
   let backdropUrl = $derived(
@@ -346,6 +381,50 @@
                   </svg>
                 </a>
               {/if}
+              {#if sonarrState?.href}
+                <a
+                  class="btn btn-outline btn-sm gap-1"
+                  href={sonarrState.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  In Sonarr öffnen
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    class="size-4"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M14 5h5v5" />
+                    <path d="M10 14 19 5" />
+                    <path d="M19 13v6H5V5h6" />
+                  </svg>
+                </a>
+                <span class="text-sm opacity-70">
+                  {sonarrState.monitored ? "Überwacht" : "Nicht überwacht"}
+                  {#if sonarrState.episodeCount !== null}
+                    · {sonarrState.episodeFileCount ?? 0}/{sonarrState.episodeCount}
+                  {/if}
+                </span>
+              {:else if sonarrState?.canAdd}
+                <button
+                  class="btn btn-outline btn-sm"
+                  type="button"
+                  disabled={sonarrPending}
+                  aria-busy={sonarrPending || undefined}
+                  onclick={() => addToSonarr()}
+                >
+                  {#if sonarrPending}
+                    <span class="loading loading-spinner loading-sm"></span>
+                  {/if}
+                  Zu Sonarr hinzufügen
+                </button>
+              {/if}
               <a
                 class="btn btn-outline btn-sm gap-1"
                 href={`https://www.themoviedb.org/${title.mediaType}/${title.tmdbId}`}
@@ -370,6 +449,11 @@
                 </svg>
               </a>
             </div>
+            {#if sonarrMessage}
+              <p class={sonarrMessageOk ? "mt-2 text-sm text-success" : "mt-2 text-sm text-error"} role="status">
+                {sonarrMessage}
+              </p>
+            {/if}
             {#if showOriginal}
               <p class="mt-1 text-sm opacity-70">{title.originalTitle}</p>
             {/if}

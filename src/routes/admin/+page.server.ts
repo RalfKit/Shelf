@@ -11,6 +11,21 @@ import {
 } from '#lib/server/jellyfin-config.js';
 import { getJellyfinUsers, jellyfinErrorMessage, testJellyfinConnection } from '#lib/server/jellyfin.js';
 import { jellyfinSyncProgress, triggerJellyfinSyncInBackground } from '#lib/server/jellyfin-sync.js';
+import {
+	effectiveSonarrConnection,
+	isSonarrMonitor,
+	regenerateSonarrListToken,
+	saveSonarrSettings,
+	sonarrAdminView,
+	sonarrSyncIntervals
+} from '#lib/server/sonarr-config.js';
+import {
+	getSonarrQualityProfiles,
+	getSonarrRootFolders,
+	sonarrErrorMessage,
+	testSonarrConnection
+} from '#lib/server/sonarr.js';
+import { sonarrSyncProgress, triggerSonarrSyncInBackground } from '#lib/server/sonarr-sync.js';
 import { jellyfinConfig } from '#lib/server/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { BETTER_AUTH_URL } from '$app/env/private';
@@ -46,6 +61,22 @@ export const load: PageServerLoad = async ({ locals }) => {
 			jellyfinUsers = [];
 		}
 	}
+	const sonarr = await sonarrAdminView();
+	let sonarrRootFolders: { id: number; path: string }[] = [];
+	let sonarrQualityProfiles: { id: number; name: string }[] = [];
+	const sonarrConnection = await effectiveSonarrConnection();
+	if (sonarrConnection) {
+		try {
+			const timed = { ...sonarrConnection, timeoutMs: 5000 };
+			[sonarrRootFolders, sonarrQualityProfiles] = await Promise.all([
+				getSonarrRootFolders(timed),
+				getSonarrQualityProfiles(timed)
+			]);
+		} catch {
+			sonarrRootFolders = [];
+			sonarrQualityProfiles = [];
+		}
+	}
 	return {
 		people,
 		selfId: current.id,
@@ -53,7 +84,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 		jellyfin,
 		jellyfinUsers,
 		sync: jellyfinSyncProgress(),
-		webhookUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/webhooks/jellyfin`
+		webhookUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/webhooks/jellyfin`,
+		sonarr,
+		sonarrRootFolders,
+		sonarrQualityProfiles,
+		sonarrSync: sonarrSyncProgress(),
+		sonarrListUrl: `${BETTER_AUTH_URL.replace(/\/+$/, '')}/api/lists/sonarr?token=${sonarr.listToken}`
 	};
 };
 
@@ -142,6 +178,54 @@ export const actions: Actions = {
 			allowInsecureTls: form.get('allowInsecureTls') === 'on'
 		});
 		return { saved: 'Jellyfin gespeichert.' };
+	},
+	sonarr: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const form = await request.formData();
+		const intent = String(form.get('intent') ?? 'save');
+		if (intent === 'token') {
+			await regenerateSonarrListToken();
+			return { saved: 'Sonarr-Listen-Token erneuert.' };
+		}
+		if (intent === 'test') {
+			const connection = await effectiveSonarrConnection();
+			if (!connection) return fail(400, { message: 'Sonarr ist nicht eingerichtet.' });
+			try {
+				const info = await testSonarrConnection({ ...connection, timeoutMs: 5000 });
+				return { saved: `Verbunden mit ${info.appName}${info.version ? ` (${info.version})` : ''}.` };
+			} catch (cause) {
+				return fail(400, { message: sonarrErrorMessage(cause) });
+			}
+		}
+		if (intent === 'sync') {
+			const connection = await effectiveSonarrConnection();
+			if (!connection) return fail(400, { message: 'Sonarr ist nicht eingerichtet.' });
+			const started = triggerSonarrSyncInBackground();
+			return { saved: started ? 'Sonarr-Synchronisierung im Hintergrund gestartet.' : 'Sonarr-Synchronisierung läuft bereits.' };
+		}
+		const interval = Number(String(form.get('syncIntervalMinutes') ?? ''));
+		if (!sonarrSyncIntervals.includes(interval as (typeof sonarrSyncIntervals)[number])) {
+			return fail(400, { message: 'Das Sync-Intervall ist ungültig.' });
+		}
+		const monitor = String(form.get('defaultMonitor') ?? 'all');
+		if (!isSonarrMonitor(monitor)) return fail(400, { message: 'Der Monitoring-Modus ist ungültig.' });
+		const qualityRaw = String(form.get('qualityProfileId') ?? '');
+		const qualityProfileId = qualityRaw ? Number(qualityRaw) : null;
+		if (qualityProfileId !== null && (!Number.isInteger(qualityProfileId) || qualityProfileId <= 0)) {
+			return fail(400, { message: 'Das Qualitätsprofil ist ungültig.' });
+		}
+		await saveSonarrSettings({
+			url: String(form.get('url') ?? ''),
+			apiKey: String(form.get('apiKey') ?? ''),
+			clearKey: form.get('clearKey') === 'on',
+			allowInsecureTls: form.get('allowInsecureTls') === 'on',
+			rootFolderPath: String(form.get('rootFolderPath') ?? ''),
+			qualityProfileId,
+			defaultMonitor: monitor,
+			searchOnAdd: form.get('searchOnAdd') === 'on',
+			syncIntervalMinutes: interval
+		});
+		return { saved: 'Sonarr gespeichert.' };
 	},
 	jellyfinUser: async ({ request, locals }) => {
 		requireAdmin(locals);

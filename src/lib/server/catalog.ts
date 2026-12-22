@@ -79,6 +79,13 @@ export async function metadataLanguageFor(userId: string): Promise<MetadataLangu
 	return row.metadataLanguage === 'en' ? 'en' : 'de';
 }
 
+export async function cacheTitleTvdbId(tmdbId: number, tvdbId: number) {
+	await db
+		.update(titles)
+		.set({ tvdbId })
+		.where(and(eq(titles.kind, 'series'), eq(titles.tmdbId, tmdbId)));
+}
+
 export async function findTitle(kind: TitleKind, tmdbId: number) {
 	const [row] = await db
 		.select()

@@ -32,6 +32,40 @@
 		}, 2000);
 		return () => clearInterval(timer);
 	}
+
+	let sonarrSync = $state(
+		untrack(() => ({
+			running: data.sonarrSync.running,
+			phase: data.sonarrSync.phase,
+			processed: data.sonarrSync.processed,
+			total: data.sonarrSync.total,
+			startedAt: data.sonarrSync.startedAt,
+			lastSyncAt: data.sonarr.lastSyncAt,
+			lastSyncStatus: data.sonarr.lastSyncStatus,
+			lastSyncSummary: data.sonarr.lastSyncSummary,
+			lastSyncError: data.sonarr.lastSyncError
+		}))
+	);
+	let copiedList = $state(false);
+
+	async function refreshSonarrStatus() {
+		const response = await fetch('/api/admin/sonarr/status');
+		if (!response.ok) return;
+		sonarrSync = await response.json();
+	}
+
+	function pollSonarrStatus() {
+		void refreshSonarrStatus();
+		const timer = setInterval(() => {
+			void refreshSonarrStatus();
+		}, 2000);
+		return () => clearInterval(timer);
+	}
+
+	async function copySonarrList() {
+		await navigator.clipboard.writeText(data.sonarrListUrl);
+		copiedList = true;
+	}
 </script>
 
 <svelte:head>
@@ -237,6 +271,167 @@
 						</li>
 					</ul>
 				</details>
+			</details>
+		</div>
+	</section>
+
+	<section class="card bg-base-100 shadow-md">
+		<div class="card-body gap-4">
+			<div class="flex flex-wrap items-center gap-2">
+				<h2 class="text-xl font-semibold">Sonarr</h2>
+				<span class={['badge', data.sonarr.configured ? 'badge-success' : 'badge-ghost']}>
+					{data.sonarr.configured ? 'Eingerichtet' : 'Nicht eingerichtet'}
+				</span>
+				{#if data.sonarr.envConfigured}
+					<span class="badge badge-outline">.env</span>
+				{/if}
+			</div>
+			<p class="text-sm opacity-70">
+				Serienbibliothek abgleichen und Titel mit einem Klick hinzufügen. Schlüssel:
+				{data.sonarr.keySource === 'db'
+					? 'in der Datenbank'
+					: data.sonarr.keySource === 'env'
+						? 'aus .env'
+						: 'nicht gesetzt'}.
+			</p>
+			<form method="POST" action="?/sonarr" class="grid gap-3">
+				<input type="hidden" name="intent" value="save" />
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Sonarr-Adresse</span>
+					<input class="input w-full" name="url" value={data.sonarr.url} placeholder="http://localhost:8989" />
+				</label>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">API-Schlüssel</span>
+					<input class="input w-full" name="apiKey" type="password" autocomplete="off" placeholder={data.sonarr.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''} />
+				</label>
+				<label class="flex cursor-pointer items-center gap-2">
+					<input class="checkbox checkbox-sm" type="checkbox" name="clearKey" />
+					<span class="text-sm">Datenbank-Schlüssel entfernen, damit .env wieder gilt</span>
+				</label>
+				<label class="flex cursor-pointer items-start gap-2">
+					<input
+						class="checkbox checkbox-sm mt-0.5"
+						type="checkbox"
+						name="allowInsecureTls"
+						checked={data.sonarr.allowInsecureTls}
+					/>
+					<span class="grid gap-1">
+						<span class="text-sm">Lokale / selbstsignierte HTTPS-Zertifikate erlauben</span>
+						<span class="text-xs opacity-70">
+							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder NODE_EXTRA_CA_CERTS.
+						</span>
+					</span>
+				</label>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Sync-Intervall</span>
+					<select class="select w-full" name="syncIntervalMinutes">
+						{#each [0, 15, 30, 60] as minutes (minutes)}
+							<option value={minutes} selected={data.sonarr.syncIntervalMinutes === minutes}>
+								{minutes === 0 ? 'Aus' : `${minutes} Minuten`}
+							</option>
+						{/each}
+					</select>
+				</label>
+				<div class="grid gap-3 rounded-box bg-base-200 p-3">
+					<h3 class="font-medium">Standardwerte für 1-Klick-Hinzufügen</h3>
+					<label class="grid gap-1">
+						<span class="text-sm font-medium">Root-Ordner</span>
+						<select class="select w-full" name="rootFolderPath">
+							<option value="">Nicht gewählt</option>
+							{#each data.sonarrRootFolders as folder (folder.id)}
+								<option value={folder.path} selected={data.sonarr.rootFolderPath === folder.path}>{folder.path}</option>
+							{/each}
+						</select>
+					</label>
+					<label class="grid gap-1">
+						<span class="text-sm font-medium">Qualitätsprofil</span>
+						<select class="select w-full" name="qualityProfileId">
+							<option value="">Nicht gewählt</option>
+							{#each data.sonarrQualityProfiles as profile (profile.id)}
+								<option value={profile.id} selected={data.sonarr.qualityProfileId === profile.id}>{profile.name}</option>
+							{/each}
+						</select>
+					</label>
+					<label class="grid gap-1">
+						<span class="text-sm font-medium">Monitoring-Modus</span>
+						<select class="select w-full" name="defaultMonitor">
+							<option value="all" selected={data.sonarr.defaultMonitor === 'all'}>Alle Episoden</option>
+							<option value="future" selected={data.sonarr.defaultMonitor === 'future'}>Zukünftige</option>
+							<option value="missing" selected={data.sonarr.defaultMonitor === 'missing'}>Fehlende</option>
+							<option value="firstSeason" selected={data.sonarr.defaultMonitor === 'firstSeason'}>Erste Staffel</option>
+							<option value="none" selected={data.sonarr.defaultMonitor === 'none'}>Keine</option>
+						</select>
+					</label>
+					<label class="flex cursor-pointer items-center gap-2">
+						<input class="checkbox checkbox-sm" type="checkbox" name="searchOnAdd" checked={data.sonarr.searchOnAdd} />
+						<span class="text-sm">Beim Hinzufügen sofort nach fehlenden Episoden suchen</span>
+					</label>
+				</div>
+				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
+			</form>
+			<div class="flex flex-wrap gap-2">
+				<form method="POST" action="?/sonarr">
+					<input type="hidden" name="intent" value="test" />
+					<button class="btn btn-outline btn-sm" type="submit">Verbindung testen</button>
+				</form>
+				<form
+					method="POST"
+					action="?/sonarr"
+					use:enhance={() => {
+						return async ({ result, update }) => {
+							await update();
+							if (result.type === 'success') {
+								sonarrSync.running = true;
+								void refreshSonarrStatus();
+							}
+						};
+					}}
+				>
+					<input type="hidden" name="intent" value="sync" />
+					<button class="btn btn-outline btn-sm" type="submit" disabled={sonarrSync.running}>
+						Jetzt synchronisieren
+					</button>
+				</form>
+			</div>
+			{#if sonarrSync.running}
+				<div class="grid gap-2" role="status" {@attach pollSonarrStatus}>
+					<p class="flex items-center gap-2 text-sm">
+						<span class="loading loading-spinner loading-sm"></span>
+						Sonarr wird im Hintergrund synchronisiert…
+						{#if sonarrSync.total > 0}
+							({sonarrSync.processed} / {sonarrSync.total} Serien)
+						{:else if sonarrSync.phase}
+							({sonarrSync.phase})
+						{/if}
+					</p>
+					{#if sonarrSync.total > 0}
+						<progress class="progress progress-primary w-full" value={sonarrSync.processed} max={sonarrSync.total}></progress>
+					{:else}
+						<progress class="progress progress-primary w-full"></progress>
+					{/if}
+				</div>
+			{:else if sonarrSync.lastSyncAt || sonarrSync.lastSyncSummary || sonarrSync.lastSyncError}
+				<p class="text-sm opacity-70">
+					Letzter Sync: {sonarrSync.lastSyncStatus}
+					{#if sonarrSync.lastSyncSummary} · {sonarrSync.lastSyncSummary}{/if}
+					{#if sonarrSync.lastSyncError} · {sonarrSync.lastSyncError}{/if}
+				</p>
+			{/if}
+			<details class="rounded-box bg-base-200 p-3">
+				<summary class="cursor-pointer text-sm font-medium">Optional: Custom Import-Liste für Sonarr</summary>
+				<p class="mt-2 break-all text-sm">{data.sonarrListUrl}</p>
+				<div class="mt-2 flex flex-wrap gap-2">
+					<button class="btn btn-outline btn-sm" type="button" onclick={() => copySonarrList()}>
+						{copiedList ? 'Kopiert' : 'URL kopieren'}
+					</button>
+					<form method="POST" action="?/sonarr">
+						<input type="hidden" name="intent" value="token" />
+						<button class="btn btn-ghost btn-sm" type="submit">Token erneuern</button>
+					</form>
+				</div>
+				<p class="mt-2 text-xs opacity-70">
+					In Sonarr unter Settings → Import Lists → Custom Lists die URL eintragen. Die Liste enthält Serien mit dem Status „Möchte ich sehen“.
+				</p>
 			</details>
 		</div>
 	</section>

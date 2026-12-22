@@ -204,6 +204,13 @@ export async function getSeasonEpisodes(
 	return { ok: true, episodes };
 }
 
+export async function getTvExternalIds(tmdbId: number) {
+	const response = await tmdbGet(`tv/${tmdbId}/external_ids`, {});
+	if (!response.ok) return null;
+	const body = response.body as { tvdb_id?: number | null };
+	return typeof body.tvdb_id === 'number' && body.tvdb_id > 0 ? body.tvdb_id : null;
+}
+
 export async function titleRecommendations(
 	mediaType: MediaType,
 	tmdbId: number,

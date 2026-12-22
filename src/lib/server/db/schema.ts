@@ -113,6 +113,7 @@ export const titles = sqliteTable(
 		releaseDate: text('release_date'),
 		runtimeMinutes: integer('runtime_minutes'),
 		episodeCount: integer('episode_count'),
+		tvdbId: integer('tvdb_id'),
 		posterPath: text('poster_path'),
 		backdropPath: text('backdrop_path'),
 		genres: text('genres', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
@@ -310,5 +311,54 @@ export const jellyfinLibrary = sqliteTable(
 	(table) => [
 		primaryKey({ columns: [table.mediaType, table.tmdbId] }),
 		check('jellyfin_library_media_type', sql`${table.mediaType} IN ('movie', 'tv')`)
+	]
+);
+
+export const sonarrMonitorModes = ['all', 'future', 'missing', 'firstSeason', 'none'] as const;
+export const sonarrSyncStatuses = ['idle', 'ok', 'error'] as const;
+
+export const sonarrConfig = sqliteTable(
+	'sonarr_config',
+	{
+		id: integer('id').primaryKey(),
+		url: text('url'),
+		apiKey: text('api_key'),
+		allowInsecureTls: integer('allow_insecure_tls', { mode: 'boolean' }),
+		rootFolderPath: text('root_folder_path'),
+		qualityProfileId: integer('quality_profile_id'),
+		defaultMonitor: text('default_monitor', { enum: sonarrMonitorModes }).notNull().default('all'),
+		searchOnAdd: integer('search_on_add', { mode: 'boolean' }).notNull().default(true),
+		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(30),
+		listToken: text('list_token'),
+		lastSyncAt: text('last_sync_at'),
+		lastSyncStatus: text('last_sync_status', { enum: sonarrSyncStatuses }).notNull().default('idle'),
+		lastSyncSummary: text('last_sync_summary'),
+		lastSyncError: text('last_sync_error')
+	},
+	(table) => [
+		check('sonarr_config_singleton', sql`${table.id} = 1`),
+		check('sonarr_config_monitor', sql`${table.defaultMonitor} IN ('all', 'future', 'missing', 'firstSeason', 'none')`),
+		check('sonarr_config_status', sql`${table.lastSyncStatus} IN ('idle', 'ok', 'error')`)
+	]
+);
+
+export const sonarrSeries = sqliteTable(
+	'sonarr_series',
+	{
+		sonarrId: integer('sonarr_id').primaryKey(),
+		tvdbId: integer('tvdb_id').notNull(),
+		tmdbId: integer('tmdb_id'),
+		title: text('title').notNull(),
+		titleSlug: text('title_slug').notNull(),
+		monitored: integer('monitored', { mode: 'boolean' }).notNull().default(false),
+		status: text('status'),
+		episodeFileCount: integer('episode_file_count').notNull().default(0),
+		episodeCount: integer('episode_count').notNull().default(0),
+		path: text('path'),
+		updatedAt: text('updated_at').notNull()
+	},
+	(table) => [
+		index('sonarr_series_tvdb_id').on(table.tvdbId),
+		index('sonarr_series_tmdb_id').on(table.tmdbId)
 	]
 );
