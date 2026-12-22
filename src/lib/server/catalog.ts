@@ -8,7 +8,7 @@ import {
 	type TitleKind,
 	type WatchStatus
 } from '#lib/media.js';
-import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, or } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { ratings, titles, user, watchlist } from './db/schema.js';
 
@@ -183,6 +183,21 @@ export async function watchStatusesFor(userId: string, hits: { mediaType: MediaT
 		statuses.set(`${mediaTypeFor(row.kind)}-${row.tmdbId}`, row.status);
 	}
 	return statuses;
+}
+
+export async function listHighRatings(userId: string) {
+	return db
+		.select({
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			title: titles.title,
+			score: ratings.score,
+			updatedAt: ratings.updatedAt
+		})
+		.from(ratings)
+		.innerJoin(titles, eq(titles.id, ratings.titleId))
+		.where(and(eq(ratings.userId, userId), gte(ratings.score, 7)))
+		.orderBy(desc(ratings.score), desc(ratings.updatedAt));
 }
 
 export async function listWatchlist(userId: string) {

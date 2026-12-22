@@ -153,6 +153,33 @@ async function tmdbGet(
 	}
 }
 
+export async function titleRecommendations(
+	mediaType: MediaType,
+	tmdbId: number,
+	language: string
+): Promise<SearchHit[]> {
+	const path = mediaType === 'movie' ? `movie/${tmdbId}/recommendations` : `tv/${tmdbId}/recommendations`;
+	const response = await tmdbGet(path, { language });
+	if (!response.ok) return [];
+	const payload = response.body as { results?: TmdbItem[] };
+	return (payload.results ?? [])
+		.map((item) => toHit(item, mediaType))
+		.filter((item): item is SearchHit => item !== null);
+}
+
+export async function weeklyTrending(
+	language: string
+): Promise<{ results: SearchHit[] } | { error: 'missing-key' | 'unavailable' }> {
+	const response = await tmdbGet('trending/all/week', { language });
+	if (!response.ok) return { error: response.reason === 'missing-key' ? 'missing-key' : 'unavailable' };
+	const payload = response.body as { results?: TmdbItem[] };
+	const results = (payload.results ?? [])
+		.map((item) => toHit(item, null))
+		.filter((item): item is SearchHit => item !== null)
+		.slice(0, 16);
+	return { results };
+}
+
 export async function searchTmdb(
 	query: string,
 	type: MediaFilter,
