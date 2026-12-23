@@ -1,63 +1,65 @@
 # Shelf
 
-Shelf ist eine selbst gehostete Streaming-Tracker-PWA und eine Alternative zu Trakt TV und Sofa Time.
+Shelf is a self-hosted streaming tracker PWA and an alternative to Trakt TV and Sofa Time.
 
-## Technik
+> **Language:** The Shelf UI is currently available in German only. Multi-language support is planned. TMDB metadata can already be configured for German or English.
 
-Shelf nutzt SvelteKit, TypeScript, DaisyUI, PNPM und Drizzle ORM mit SQLite (`node:sqlite`). Der Betrieb erfolgt per Docker auf einem NAS. TLS übernimmt der Reverse Proxy; im Container lauscht Shelf auf HTTP Port 3000.
+## Tech stack
 
-## Anbindungen
+Shelf uses SvelteKit, TypeScript, DaisyUI, PNPM, and Drizzle ORM with SQLite (`node:sqlite`). It runs in Docker on a NAS. TLS is handled by the reverse proxy; inside the container, Shelf listens on HTTP port 3000.
 
-Shelf vermittelt serverseitig zu Sonarr (Serien), Radarr (Filme), Jellyfin (Wiedergabe und Gesehen-Status), Trakt (Import) und TMDB (Filminfos). Alle API-Schlüssel bleiben ausschließlich auf dem Server.
+## Integrations
 
-Im NAS-Betrieb können Jellyfin, Sonarr und Radarr im selben Docker-Netz per HTTP und Containernamen erreicht werden. `*_ALLOW_INSECURE_TLS` ist nur nötig, wenn die Entwicklung gegen selbstsignierte HTTPS-Adressen läuft.
+Shelf talks to Sonarr (TV shows), Radarr (movies), Jellyfin (playback and watched status), Trakt (import), and TMDB (movie and TV metadata) from the server. All API keys stay on the server.
 
-## Konfiguration
+On a NAS, Jellyfin, Sonarr, and Radarr can be reached over HTTP by container name on the same Docker network. `*_ALLOW_INSECURE_TLS` is only needed when developing against self-signed HTTPS endpoints.
 
-| Variable                            | Pflicht | Bedeutung                                                                                   |
-| ----------------------------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                      | ja      | Pfad zur SQLite-Datei, im Container `/data/shelf.sqlite`                                    |
-| `BETTER_AUTH_SECRET`                | ja      | Langes Zufallsgeheimnis für Sitzungen                                                       |
-| `BETTER_AUTH_URL`                   | ja      | Öffentliche Herkunft, lokal `http://localhost:5173`                                         |
-| `ORIGIN`                            | ja      | Dieselbe Herkunft wie `BETTER_AUTH_URL`, damit Formulare im Produktionsbetrieb erlaubt sind |
-| `TMDB_API_KEY`                      | nein    | TMDB-v3-Schlüssel oder v4 Read Access Token für die Suche                                   |
-| `JELLYFIN_URL` / `JELLYFIN_API_KEY` | nein    | Jellyfin-Adresse und API-Schlüssel                                                          |
-| `JELLYFIN_ALLOW_INSECURE_TLS`       | nein    | `true`, um selbstsignierte Jellyfin-Zertifikate zu erlauben                                 |
-| `SONARR_URL` / `SONARR_API_KEY`     | nein    | Sonarr-Adresse und API-Schlüssel                                                            |
-| `SONARR_ALLOW_INSECURE_TLS`         | nein    | `true`, um selbstsignierte Sonarr-Zertifikate zu erlauben                                   |
-| `RADARR_URL` / `RADARR_API_KEY`     | nein    | Radarr-Adresse und API-Schlüssel                                                            |
-| `RADARR_ALLOW_INSECURE_TLS`         | nein    | `true`, um selbstsignierte Radarr-Zertifikate zu erlauben                                   |
-| `TRAKT_CLIENT_ID`                   | nein    | Trakt.tv Client-ID für den Import                                                           |
+## Configuration
 
-Lege lokal eine `.env` aus `.env.example` an. Hinter dem Reverse Proxy sind `BETTER_AUTH_URL` und `ORIGIN` die HTTPS-Adresse.
+| Variable                            | Required | Description                                                          |
+| ----------------------------------- | -------- | -------------------------------------------------------------------- |
+| `DATABASE_URL`                      | yes      | Path to the SQLite file; in the container, `/data/shelf.sqlite`      |
+| `BETTER_AUTH_SECRET`                | yes      | Long random secret for sessions                                      |
+| `BETTER_AUTH_URL`                   | yes      | Public origin; locally `http://localhost:5173`                       |
+| `ORIGIN`                            | yes      | Same origin as `BETTER_AUTH_URL`, so forms are allowed in production |
+| `TMDB_API_KEY`                      | no       | TMDB v3 API key or v4 Read Access Token for search                   |
+| `JELLYFIN_URL` / `JELLYFIN_API_KEY` | no       | Jellyfin URL and API key                                             |
+| `JELLYFIN_ALLOW_INSECURE_TLS`       | no       | `true` to allow self-signed Jellyfin certificates                    |
+| `SONARR_URL` / `SONARR_API_KEY`     | no       | Sonarr URL and API key                                               |
+| `SONARR_ALLOW_INSECURE_TLS`         | no       | `true` to allow self-signed Sonarr certificates                      |
+| `RADARR_URL` / `RADARR_API_KEY`     | no       | Radarr URL and API key                                               |
+| `RADARR_ALLOW_INSECURE_TLS`         | no       | `true` to allow self-signed Radarr certificates                      |
+| `TRAKT_CLIENT_ID`                   | no       | Trakt.tv client ID for import                                        |
 
-## Entwicklung
+For local development, create a `.env` from `.env.example`. Behind the reverse proxy, `BETTER_AUTH_URL` and `ORIGIN` are the HTTPS address.
 
-Node 26 (siehe `.node-version`) und pnpm 12.
+## Development
+
+Node 26 (see `.node-version`) and pnpm 12.
 
 ```sh
 pnpm install
 pnpm dev
 ```
 
-Die Datenbankmigrationen laufen beim Serverstart. `pnpm db:generate` erzeugt neue Migrationen nach Schemaänderungen.
+Database migrations run when the server starts. `pnpm db:generate` creates new migrations after schema changes.
 
-Solange kein Account existiert, führt Shelf zur Ersteinrichtung. Der erste Account wird Admin und meldet sich mit E-Mail und Passwort an. Die offene Registrierung ist aus, bis ein Admin sie im Admin-Bereich einschaltet.
+Until an account exists, Shelf opens the first-run setup. The first account becomes admin and signs in with email and password. Open registration stays off until an admin enables it in the admin area.
 
-Nützliche Befehle:
+Useful commands:
 
 ```sh
-pnpm lint     # Prettier und ESLint
+pnpm lint     # Prettier and ESLint
 pnpm check    # svelte-check
 pnpm test     # Vitest
-pnpm build    # Produktionsbuild
+pnpm build    # Production build
 ```
 
 ## Docker
 
-Images erscheinen nach einem Release auf Docker Hub als `$DOCKERHUB_USERNAME/shelf:<version>` und `latest`.
+After a release, images are published on Docker Hub as `$DOCKERHUB_USERNAME/shelf:<version>` and `latest`.
 
-Volume `/data` speichert die SQLite-Datei. Migrationen laufen automatisch beim Start. Der Healthcheck ist `GET /api/health` und antwortet mit `{ "status": "ok" }`, sobald die Datenbank erreichbar ist.
+The `/data` volume stores the SQLite file. Migrations run automatically on startup. The health check is `GET /api/health` and returns `{ "status": "ok" }` once the database is reachable.
 
 ```sh
 docker build -t shelf .
@@ -65,7 +67,7 @@ docker run -d \
   --name shelf \
   -p 3000:3000 \
   -e DATABASE_URL=/data/shelf.sqlite \
-  -e BETTER_AUTH_SECRET='langes-zufallsgeheimnis' \
+  -e BETTER_AUTH_SECRET='long-random-secret' \
   -e BETTER_AUTH_URL=https://shelf.example.com \
   -e ORIGIN=https://shelf.example.com \
   -v /absolute/path/to/shelf-data:/data \
@@ -74,8 +76,8 @@ docker run -d \
 
 ## CI/CD
 
-- **CI** prüft Format, Lint, Typen, Unit-Tests und einen Docker-Start gegen `/api/health`.
-- **Dependabot** öffnet monatlich Update-PRs. Patch- und Minor-Updates können nach grüner CI automatisch gemerged werden.
-- **Releases** laufen monatlich oder manuell über semantic-release und veröffentlichen das Docker-Image.
+- **CI** checks formatting, lint, types, unit tests, and a Docker start against `/api/health`.
+- **Dependabot** opens update PRs monthly. Patch and minor updates can be merged automatically after CI is green.
+- **Releases** run monthly or on demand via semantic-release and publish the Docker image.
 
-Dafür braucht das Repository die Secrets `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` und optional `DEPENDABOT_FORMAT_TOKEN`.
+The repository needs the secrets `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, and optionally `DEPENDABOT_FORMAT_TOKEN`.
