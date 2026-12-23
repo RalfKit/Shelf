@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { applyTheme, themeLabels, themePreferences, themePreference } from '#lib/theme.js';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
@@ -91,14 +92,16 @@
 <main class="mx-auto grid w-full max-w-xl gap-6 p-4 sm:p-6">
 	{#if data.isAdmin}
 		<div class="flex justify-end">
-			<a class="btn btn-outline btn-sm" href="/admin">Admin-Dashboard</a>
+			<a class="btn btn-outline btn-sm" href={resolve('/admin')}>Admin-Dashboard</a>
 		</div>
 	{/if}
 	<section class="card bg-base-100 shadow-md">
 		<div class="card-body gap-5">
 			<div>
 				<h1 class="text-2xl font-semibold">Einstellungen</h1>
-				<p class="mt-1 text-sm opacity-70">Deine Angaben für Shelf. Die E-Mail ist die Anmeldung.</p>
+				<p class="mt-1 text-sm opacity-70">
+					Deine Angaben für Shelf. Die E-Mail ist die Anmeldung.
+				</p>
 			</div>
 			{#if form?.saved}
 				<p class="alert alert-success" role="status">{form.saved}</p>
@@ -116,7 +119,11 @@
 				</label>
 				<button class="btn btn-primary" type="submit">Name speichern</button>
 			</form>
-			<form method="POST" action="?/sprache" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+			<form
+				method="POST"
+				action="?/sprache"
+				class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+			>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Sprache für Filmdaten</span>
 					<select class="select w-full" name="language">
@@ -146,19 +153,22 @@
 			<form method="POST" action="?/vorschlaege" class="grid gap-3">
 				<label class="flex cursor-pointer items-start gap-3">
 					<input
-						class="toggle toggle-primary mt-0.5"
+						class="toggle mt-0.5 toggle-primary"
 						type="checkbox"
 						name="hideTrackedRecommendations"
 						checked={data.hideTrackedRecommendations}
 					/>
 					<span class="grid gap-1">
-						<span class="text-sm font-medium">Titel aus meiner Liste in Vorschlägen ausblenden</span>
+						<span class="text-sm font-medium">
+							Titel aus meiner Liste in Vorschlägen ausblenden
+						</span>
 						<span class="text-xs opacity-70">
-							Blendet Titel auf deiner Liste oder im Verlauf bei „Für dich empfohlen“ und „Ähnliche Filme/Serien“ aus. „Aktuell angesagt“ bleibt unverändert.
+							Blendet Titel auf deiner Liste oder im Verlauf bei „Für dich empfohlen“ und „Ähnliche
+							Filme/Serien“ aus. „Aktuell angesagt“ bleibt unverändert.
 						</span>
 					</span>
 				</label>
-				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
+				<button class="btn w-fit btn-primary" type="submit">Speichern</button>
 			</form>
 			<form method="POST" action="?/design" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
 				<label class="grid gap-1">
@@ -194,7 +204,9 @@
 				</p>
 			{/if}
 			{#if !trakt.configured}
-				<p class="text-sm opacity-70">Trakt ist noch nicht eingerichtet. Ein Admin hinterlegt die Client ID.</p>
+				<p class="text-sm opacity-70">
+					Trakt ist noch nicht eingerichtet. Ein Admin hinterlegt die Client ID.
+				</p>
 			{:else if trakt.connected}
 				<p class="text-sm opacity-70">
 					Verbunden als <span class="font-medium">{trakt.username ?? 'Trakt-Konto'}</span>.
@@ -216,12 +228,21 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Dubletten</span>
 					<select class="select w-full" bind:value={duplicateMode}>
-						<option value="skip_existing_item">Bereits vorhandene Filme/Episoden überspringen</option>
-						<option value="skip_nearby_timestamp">Nur zeitnahe Dubletten (±10 Min.) überspringen</option>
+						<option value="skip_existing_item">
+							Bereits vorhandene Filme/Episoden überspringen
+						</option>
+						<option value="skip_nearby_timestamp">
+							Nur zeitnahe Dubletten (±10 Min.) überspringen
+						</option>
 					</select>
 				</label>
 				<div class="flex flex-wrap gap-2">
-					<button class="btn btn-primary btn-sm" type="button" disabled={importState.running} onclick={() => startImport()}>
+					<button
+						class="btn btn-primary btn-sm"
+						type="button"
+						disabled={importState.running}
+						onclick={() => startImport()}
+					>
 						Jetzt importieren
 					</button>
 					<form method="POST" action="?/traktDisconnect">
@@ -231,7 +252,7 @@
 				{#if importState.running}
 					<div class="grid gap-2" role="status" {@attach pollImportStatus}>
 						<p class="flex items-center gap-2 text-sm">
-							<span class="loading loading-spinner loading-sm"></span>
+							<span class="loading loading-sm loading-spinner"></span>
 							Trakt wird im Hintergrund importiert…
 							{#if importState.total > 0}
 								({importState.processed} / {importState.total})
@@ -240,9 +261,13 @@
 							{/if}
 						</p>
 						{#if importState.total > 0}
-							<progress class="progress progress-primary w-full" value={importState.processed} max={importState.total}></progress>
+							<progress
+								class="progress w-full progress-primary"
+								value={importState.processed}
+								max={importState.total}
+							></progress>
 						{:else}
-							<progress class="progress progress-primary w-full"></progress>
+							<progress class="progress w-full progress-primary"></progress>
 						{/if}
 					</div>
 				{:else if importState.summary || importState.error || trakt.lastImportSummary || trakt.lastImportError}
@@ -260,7 +285,9 @@
 				<p class="text-sm opacity-70">
 					Verbinde dein Trakt-Konto. Shelf speichert nur die Token auf dem Server.
 				</p>
-				<a class="btn btn-primary w-fit" href="/api/trakt/auth">Mit Trakt.tv verbinden</a>
+				<a class="btn w-fit btn-primary" href={resolve('/api/trakt/auth')}>
+					Mit Trakt.tv verbinden
+				</a>
 			{/if}
 		</div>
 	</section>
@@ -273,21 +300,39 @@
 			</div>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Aktuelles Passwort</span>
-				<input class="input w-full" name="currentPassword" type="password" autocomplete="current-password" required />
+				<input
+					class="input w-full"
+					name="currentPassword"
+					type="password"
+					autocomplete="current-password"
+					required
+				/>
 			</label>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Neues Passwort</span>
-				<input class="input w-full" name="password" type="password" autocomplete="new-password" required />
+				<input
+					class="input w-full"
+					name="password"
+					type="password"
+					autocomplete="new-password"
+					required
+				/>
 			</label>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Neues Passwort wiederholen</span>
-				<input class="input w-full" name="passwordAgain" type="password" autocomplete="new-password" required />
+				<input
+					class="input w-full"
+					name="passwordAgain"
+					type="password"
+					autocomplete="new-password"
+					required
+				/>
 			</label>
-			<button class="btn btn-primary w-full sm:w-auto" type="submit">Passwort ändern</button>
+			<button class="btn w-full btn-primary sm:w-auto" type="submit">Passwort ändern</button>
 		</div>
 	</form>
 
 	<form method="POST" action="/logout">
-		<button class="btn btn-error w-full" type="submit">Abmelden</button>
+		<button class="btn w-full btn-error" type="submit">Abmelden</button>
 	</form>
 </main>

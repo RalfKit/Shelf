@@ -54,7 +54,9 @@ function causeChain(error: unknown) {
 	while (current && typeof current === 'object' && !seen.has(current)) {
 		seen.add(current);
 		const entry = current as { code?: string; message?: string; cause?: unknown };
-		const bits = [entry.code, entry.message].filter((value) => value !== undefined && value !== '').map(String);
+		const bits = [entry.code, entry.message]
+			.filter((value) => value !== undefined && value !== '')
+			.map(String);
 		if (bits.length > 0) parts.push(bits.join(' '));
 		current = entry.cause;
 	}
@@ -86,7 +88,8 @@ async function traktFetch(
 	}
 ) {
 	const url = new URL(`${TRAKT_BASE}${path}`);
-	for (const [key, value] of Object.entries(options?.search ?? {})) url.searchParams.set(key, value);
+	for (const [key, value] of Object.entries(options?.search ?? {}))
+		url.searchParams.set(key, value);
 	for (let attempt = 0; attempt < 4; attempt += 1) {
 		try {
 			const response = await fetch(url, {

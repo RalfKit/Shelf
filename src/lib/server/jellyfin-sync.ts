@@ -2,7 +2,14 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { kindFor, normalizeHistoryWatchedAt, type MediaType } from '#lib/media.js';
 import { findTitle, metadataLanguageFor, trackAfterWatch, upsertTitle } from './catalog.js';
 import { clearJellyfinEpochDates, db, dedupeWatchHistory } from './db/index.js';
-import { jellyfinConfig, jellyfinLibrary, titles, user, watchHistory, watchlist } from './db/schema.js';
+import {
+	jellyfinConfig,
+	jellyfinLibrary,
+	titles,
+	user,
+	watchHistory,
+	watchlist
+} from './db/schema.js';
 import { effectiveJellyfinConnection, jellyfinConfigRow } from './jellyfin-config.js';
 import {
 	getJellyfinLibraryItems,
@@ -130,7 +137,9 @@ async function refreshLibrary(serverId: string | null) {
 		for (const row of chunk) {
 			await db
 				.delete(jellyfinLibrary)
-				.where(and(eq(jellyfinLibrary.mediaType, row.mediaType), eq(jellyfinLibrary.tmdbId, row.tmdbId)));
+				.where(
+					and(eq(jellyfinLibrary.mediaType, row.mediaType), eq(jellyfinLibrary.tmdbId, row.tmdbId))
+				);
 		}
 		await yieldLoop();
 	}
@@ -218,7 +227,10 @@ async function importLibraryWatchlist(userId: string, jellyfinUserId: string) {
 	}
 	setProgress({ phase: 'Watchlist', processed: 0, total: inserts.length });
 	for (let index = 0; index < inserts.length; index += 50) {
-		await db.insert(watchlist).values(inserts.slice(index, index + 50)).onConflictDoNothing();
+		await db
+			.insert(watchlist)
+			.values(inserts.slice(index, index + 50))
+			.onConflictDoNothing();
 		setProgress({ processed: Math.min(index + 50, inserts.length) });
 		await yieldLoop();
 	}
@@ -239,7 +251,10 @@ async function importUser(userId: string, jellyfinUserId: string) {
 	}
 
 	const stored = await loadStoredTitles(
-		[...groups.values()].map((items) => ({ mediaType: items[0].mediaType, tmdbId: items[0].tmdbId }))
+		[...groups.values()].map((items) => ({
+			mediaType: items[0].mediaType,
+			tmdbId: items[0].tmdbId
+		}))
 	);
 	const missing = [...groups.values()]
 		.map((items) => items[0])
@@ -323,7 +338,10 @@ async function importUser(userId: string, jellyfinUserId: string) {
 		}
 
 		for (let index = 0; index < inserts.length; index += 50) {
-			await db.insert(watchHistory).values(inserts.slice(index, index + 50)).onConflictDoNothing();
+			await db
+				.insert(watchHistory)
+				.values(inserts.slice(index, index + 50))
+				.onConflictDoNothing();
 		}
 		await trackAfterWatch(userId, titleId);
 		processed += 1;
@@ -349,10 +367,10 @@ async function runSync(userId?: string): Promise<SyncResult> {
 			.set({ serverId: info.id, serverName: info.name })
 			.where(eq(jellyfinConfig.id, 1));
 		const libraryCount = await refreshLibrary(info.id);
-		const people = await db
-			.select({ id: user.id, jellyfinUserId: user.jellyfinUserId })
-			.from(user);
-		const mapped = people.filter((person) => person.jellyfinUserId && (!userId || person.id === userId));
+		const people = await db.select({ id: user.id, jellyfinUserId: user.jellyfinUserId }).from(user);
+		const mapped = people.filter(
+			(person) => person.jellyfinUserId && (!userId || person.id === userId)
+		);
 		let movies = 0;
 		let episodes = 0;
 		let watchlistAdded = 0;

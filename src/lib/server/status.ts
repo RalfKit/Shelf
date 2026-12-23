@@ -1,5 +1,34 @@
 import type { ManualStatus, TitleKind, WatchStatus } from '#lib/media.js';
 
+export type WatchHistoryProgressRow = {
+	seasonNumber: number | null;
+	episodeNumber: number | null;
+	watchedAt: string | null;
+};
+
+export function countWatchProgress(rows: WatchHistoryProgressRow[]) {
+	let movieWatchCount = 0;
+	let latestDatedWatchedAt: string | null = null;
+	const seen = new Set<string>();
+
+	for (const row of rows) {
+		if (row.seasonNumber === null && row.episodeNumber === null) {
+			movieWatchCount += 1;
+		} else if (row.seasonNumber !== null && row.seasonNumber >= 1 && row.episodeNumber !== null) {
+			seen.add(`${row.seasonNumber}-${row.episodeNumber}`);
+		}
+		if (row.watchedAt && (!latestDatedWatchedAt || row.watchedAt > latestDatedWatchedAt)) {
+			latestDatedWatchedAt = row.watchedAt;
+		}
+	}
+
+	return {
+		movieWatchCount,
+		distinctRegularEpisodes: seen.size,
+		latestDatedWatchedAt
+	};
+}
+
 export function computeEffectiveStatus(input: {
 	kind: TitleKind;
 	onWatchlist: boolean;

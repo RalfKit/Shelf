@@ -1,7 +1,7 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import WatchlistToggle from '#lib/components/WatchlistToggle.svelte';
-	import { titleHref } from '#lib/media.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -28,17 +28,14 @@
 	<title>Shelf</title>
 </svelte:head>
 
-{#snippet posterGrid(
-	cards: typeof data.watchlist,
-	withToggle = true
-)}
+{#snippet posterGrid(cards: typeof data.watchlist, withToggle = true)}
 	<ul
 		class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
 	>
 		{#each cards as card (cardId(card))}
 			{#if withToggle}
 				<PosterCard
-					href={titleHref(card.mediaType, card.tmdbId)}
+					tmdbId={card.tmdbId}
 					title={card.title}
 					year={card.year}
 					mediaType={card.mediaType}
@@ -61,7 +58,7 @@
 				</PosterCard>
 			{:else}
 				<PosterCard
-					href={titleHref(card.mediaType, card.tmdbId)}
+					tmdbId={card.tmdbId}
 					title={card.title}
 					year={card.year}
 					mediaType={card.mediaType}
@@ -96,13 +93,13 @@
 				<h2>Zuletzt zur Watchlist hinzugefügt</h2>
 			</div>
 			{#if data.watchlistCount > 0}
-				<a class="btn btn-ghost btn-sm shrink-0" href="/watchlist">Alle ansehen</a>
+				<a class="btn shrink-0 btn-ghost btn-sm" href={resolve('/watchlist')}>Alle ansehen</a>
 			{/if}
 		</div>
 		{#if data.watchlist.length === 0}
 			<p class="text-sm opacity-70">
 				Deine Watchlist ist noch leer.
-				<a class="link link-hover" href="/search">Zur Suche</a>
+				<a class="link link-hover" href={resolve('/search')}>Zur Suche</a>
 			</p>
 		{:else}
 			{@render posterGrid(data.watchlist)}
@@ -117,10 +114,16 @@
 			{#if data.seedTitles.length > 0}
 				<p class="text-sm opacity-70">Basierend auf {data.seedTitles.join(', ')}</p>
 			{/if}
-			<nav class="flex gap-1 overflow-x-auto overflow-y-hidden py-1" aria-label="Empfehlungen filtern">
+			<nav
+				class="flex gap-1 overflow-x-auto overflow-y-hidden py-1"
+				aria-label="Empfehlungen filtern"
+			>
 				{#each [{ id: 'all', label: 'Alle' }, { id: 'movie', label: 'Filme' }, { id: 'tv', label: 'Serien' }] as filter (filter.id)}
 					<button
-						class={['btn btn-sm shrink-0', recommendationFilter === filter.id ? 'btn-active' : 'btn-ghost']}
+						class={[
+							'btn shrink-0 btn-sm',
+							recommendationFilter === filter.id ? 'btn-active' : 'btn-ghost'
+						]}
 						type="button"
 						aria-pressed={recommendationFilter === filter.id}
 						onclick={() => (recommendationFilter = filter.id as 'all' | 'movie' | 'tv')}

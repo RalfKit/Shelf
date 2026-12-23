@@ -2,6 +2,7 @@
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { afterNavigate } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { applyTheme, themePreference } from '#lib/theme.js';
 	import type { LayoutProps } from './$types';
@@ -16,7 +17,7 @@
 		{ href: '/watchlist', label: 'Watchlist' },
 		{ href: '/history', label: 'Verlauf' },
 		{ href: '/stats', label: 'Statistiken' }
-	];
+	] as const;
 
 	let pathname = $derived(page.url.pathname);
 	let searchQuery = $derived(pathname === '/search' ? (page.url.searchParams.get('q') ?? '') : '');
@@ -39,7 +40,11 @@
 	{#if data.user}
 		<header class="sticky top-0 z-20 border-b border-base-300 bg-base-100">
 			<div class="flex h-14 w-full items-center gap-2 px-4 sm:px-6 lg:px-8">
-				<a class="btn btn-ghost btn-sm shrink-0 gap-2 px-1.5 md:px-2" href="/" aria-label="Shelf">
+				<a
+					class="btn shrink-0 gap-2 btn-ghost px-1.5 btn-sm md:px-2"
+					href={resolve('/')}
+					aria-label="Shelf"
+				>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						viewBox="0 0 24 24"
@@ -61,8 +66,8 @@
 				<nav class="hidden items-center gap-1 md:flex" aria-label="Hauptnavigation">
 					{#each links as link (link.href)}
 						<a
-							class={['btn btn-sm shrink-0', current(link.href) ? 'btn-active' : 'btn-ghost']}
-							href={link.href}
+							class={['btn shrink-0 btn-sm', current(link.href) ? 'btn-active' : 'btn-ghost']}
+							href={resolve(link.href)}
 							aria-current={current(link.href) ? 'page' : undefined}
 						>
 							{link.label}
@@ -76,7 +81,7 @@
 					<label class="block min-w-0">
 						<span class="sr-only">Suche</span>
 						<input
-							class="input input-sm w-full"
+							class="input w-full input-sm"
 							type="search"
 							name="q"
 							placeholder="Filme und Serien suchen"
@@ -84,7 +89,11 @@
 						/>
 					</label>
 				</form>
-				<a class="btn btn-ghost btn-sm btn-square shrink-0" href="/settings" aria-label="Einstellungen">
+				<a
+					class="btn btn-square shrink-0 btn-ghost btn-sm"
+					href={resolve('/settings')}
+					aria-label="Einstellungen"
+				>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						viewBox="0 0 24 24"
@@ -109,7 +118,11 @@
 	{#if data.user}
 		<div class="md:hidden">
 			<nav class="dock z-30" aria-label="Navigation">
-				<a href="/" aria-current={current('/') ? 'page' : undefined} class={current('/') ? 'dock-active' : ''}>
+				<a
+					href={resolve('/')}
+					aria-current={current('/') ? 'page' : undefined}
+					class={current('/') ? 'dock-active' : ''}
+				>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						viewBox="0 0 24 24"
@@ -126,7 +139,7 @@
 					<span class="dock-label">Startseite</span>
 				</a>
 				<a
-					href="/watchlist"
+					href={resolve('/watchlist')}
 					aria-current={current('/watchlist') ? 'page' : undefined}
 					class={current('/watchlist') ? 'dock-active' : ''}
 				>
@@ -146,7 +159,7 @@
 					<span class="dock-label">Watchlist</span>
 				</a>
 				<a
-					href="/history"
+					href={resolve('/history')}
 					aria-current={current('/history') ? 'page' : undefined}
 					class={current('/history') ? 'dock-active' : ''}
 				>
@@ -167,7 +180,7 @@
 					<span class="dock-label">Verlauf</span>
 				</a>
 				<a
-					href="/stats"
+					href={resolve('/stats')}
 					aria-current={current('/stats') ? 'page' : undefined}
 					class={current('/stats') ? 'dock-active' : ''}
 				>

@@ -1,6 +1,11 @@
 import { redirect } from '@sveltejs/kit';
 import { effectiveTraktApp } from '#lib/server/trakt-config.js';
-import { createPkcePair, encodePkceState, traktPkceCookie, traktRedirectUri } from '#lib/server/trakt-pkce.js';
+import {
+	createPkcePair,
+	encodePkceState,
+	traktPkceCookie,
+	traktRedirectUri
+} from '#lib/server/trakt-pkce.js';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ locals, url, cookies }) => {

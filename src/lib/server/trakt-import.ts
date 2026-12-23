@@ -360,7 +360,10 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 				}
 			}
 			for (let index = 0; index < historyInserts.length; index += 50) {
-				await db.insert(watchHistory).values(historyInserts.slice(index, index + 50)).onConflictDoNothing();
+				await db
+					.insert(watchHistory)
+					.values(historyInserts.slice(index, index + 50))
+					.onConflictDoNothing();
 				await yieldLoop();
 			}
 		}
@@ -371,7 +374,8 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 				.from(watchlist)
 				.where(eq(watchlist.userId, userId));
 			const listed = new Set(existingList.map((row) => row.titleId));
-			const inserts: { userId: string; titleId: number; status: 'planned'; updatedAt: string }[] = [];
+			const inserts: { userId: string; titleId: number; status: 'planned'; updatedAt: string }[] =
+				[];
 			const consider = (mediaType: 'movie' | 'tv', tmdbId: number | null) => {
 				const titleId = tmdbId ? titleIds.get(`${mediaType}-${tmdbId}`) : undefined;
 				if (!titleId || listed.has(titleId)) {
@@ -384,7 +388,10 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 			for (const row of watchlistMovies) consider('movie', positiveTmdb(row.movie?.ids?.tmdb));
 			for (const row of watchlistShows) consider('tv', positiveTmdb(row.show?.ids?.tmdb));
 			for (let index = 0; index < inserts.length; index += 50) {
-				await db.insert(watchlist).values(inserts.slice(index, index + 50)).onConflictDoNothing();
+				await db
+					.insert(watchlist)
+					.values(inserts.slice(index, index + 50))
+					.onConflictDoNothing();
 				await yieldLoop();
 			}
 			counts.watchlist = inserts.length;
@@ -397,7 +404,11 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 				.where(eq(ratings.userId, userId));
 			const rated = new Set(existingRatings.map((row) => row.titleId));
 			const inserts: { userId: string; titleId: number; score: number; updatedAt: string }[] = [];
-			const consider = (mediaType: 'movie' | 'tv', tmdbId: number | null, rating: number | undefined) => {
+			const consider = (
+				mediaType: 'movie' | 'tv',
+				tmdbId: number | null,
+				rating: number | undefined
+			) => {
 				const titleId = tmdbId ? titleIds.get(`${mediaType}-${tmdbId}`) : undefined;
 				const score = typeof rating === 'number' ? Math.round(rating) : NaN;
 				if (!titleId || rated.has(titleId) || !Number.isInteger(score) || score < 1 || score > 10) {
@@ -407,10 +418,14 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 				rated.add(titleId);
 				inserts.push({ userId, titleId, score, updatedAt: stamp() });
 			};
-			for (const row of ratingMovies) consider('movie', positiveTmdb(row.movie?.ids?.tmdb), row.rating);
+			for (const row of ratingMovies)
+				consider('movie', positiveTmdb(row.movie?.ids?.tmdb), row.rating);
 			for (const row of ratingShows) consider('tv', positiveTmdb(row.show?.ids?.tmdb), row.rating);
 			for (let index = 0; index < inserts.length; index += 50) {
-				await db.insert(ratings).values(inserts.slice(index, index + 50)).onConflictDoNothing();
+				await db
+					.insert(ratings)
+					.values(inserts.slice(index, index + 50))
+					.onConflictDoNothing();
 				await yieldLoop();
 			}
 			counts.ratings = inserts.length;

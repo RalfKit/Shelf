@@ -37,17 +37,26 @@
 		if (!value) return 'Datum unbekannt';
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return 'Datum unbekannt';
-		return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+		return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(
+			date
+		);
 	}
 
 	function sourceBadgeClass(source: string) {
-		return source === 'jellyfin' || source === 'trakt' ? 'badge badge-outline badge-xs' : 'badge badge-ghost badge-sm';
+		return source === 'jellyfin' || source === 'trakt'
+			? 'badge badge-outline badge-xs'
+			: 'badge badge-ghost badge-sm';
 	}
 
 	function messageOf(cause: unknown, fallback: string) {
 		if (cause && typeof cause === 'object' && 'body' in cause) {
 			const body = cause.body;
-			if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') {
+			if (
+				body &&
+				typeof body === 'object' &&
+				'message' in body &&
+				typeof body.message === 'string'
+			) {
 				return body.message;
 			}
 		}
@@ -125,24 +134,26 @@
 	<div class="modal-box max-w-full overflow-x-hidden">
 		<h3 class="text-lg font-semibold wrap-break-word">{heading}</h3>
 		{#if errorMessage}
-			<p class="alert alert-error mt-3" role="alert"><span>{errorMessage}</span></p>
+			<p class="mt-3 alert alert-error" role="alert"><span>{errorMessage}</span></p>
 		{/if}
 		{#if loading}
 			<div class="grid place-items-center py-8">
-				<span class="loading loading-spinner loading-md"></span>
+				<span class="loading loading-md loading-spinner"></span>
 			</div>
 		{:else if entries.length === 0}
 			<p class="mt-3 text-sm opacity-70">Noch keine Einträge.</p>
 		{:else}
-			<ul class="mt-3 grid min-w-0 max-w-full gap-2 overflow-x-hidden">
+			<ul class="mt-3 grid max-w-full min-w-0 gap-2 overflow-x-hidden">
 				{#each entries as entry (entry.id)}
-					<li class="flex min-w-0 max-w-full items-center justify-between gap-3 overflow-x-hidden rounded-box bg-base-200 px-3 py-2">
+					<li
+						class="flex max-w-full min-w-0 items-center justify-between gap-3 overflow-x-hidden rounded-box bg-base-200 px-3 py-2"
+					>
 						<div class="min-w-0">
 							<p class="text-sm wrap-break-word">{formatWatchedAt(entry.watchedAt)}</p>
 							<span class={sourceBadgeClass(entry.source)}>{historySourceLabel(entry.source)}</span>
 						</div>
 						<button
-							class="btn btn-ghost btn-sm btn-square"
+							class="btn btn-square btn-ghost btn-sm"
 							type="button"
 							aria-label="Eintrag löschen"
 							disabled={pending}
@@ -167,10 +178,20 @@
 		{/if}
 		<div class="modal-action flex-wrap">
 			<button class="btn btn-ghost" type="button" onclick={onClose}>Schließen</button>
-			<button class="btn btn-outline" type="button" disabled={pending || loading} onclick={() => (dateOpen = true)}>
+			<button
+				class="btn btn-outline"
+				type="button"
+				disabled={pending || loading}
+				onclick={() => (dateOpen = true)}
+			>
 				Mit Datum nachtragen
 			</button>
-			<button class="btn btn-primary" type="button" disabled={pending || loading} onclick={markAgain}>
+			<button
+				class="btn btn-primary"
+				type="button"
+				disabled={pending || loading}
+				onclick={markAgain}
+			>
 				{entries.length > 0 ? 'Nochmal gesehen' : 'Als gesehen markieren'}
 			</button>
 		</div>

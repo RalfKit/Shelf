@@ -1,6 +1,5 @@
 import {
 	isManualStatus,
-	isWatchStatus,
 	kindFor,
 	mediaTypeFor,
 	yearFrom,
@@ -14,8 +13,11 @@ import {
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { ratings, titles, user, watchHistory, watchlist } from './db/schema.js';
-import { computeEffectiveStatus } from './status.js';
+import { computeEffectiveStatus, countWatchProgress } from './status.js';
 import { timestampsForChoice } from './watch-dates.js';
+import { shouldSkipWatchInsert } from './watch-insert.js';
+
+export { shouldSkipWatchInsert };
 
 export type MetadataLanguage = 'de' | 'en';
 
@@ -65,7 +67,11 @@ export async function pauseAfterDaysFor(userId: string) {
 }
 
 export async function themeFor(userId: string) {
-	const [row] = await db.select({ theme: user.theme }).from(user).where(eq(user.id, userId)).limit(1);
+	const [row] = await db
+		.select({ theme: user.theme })
+		.from(user)
+		.where(eq(user.id, userId))
+		.limit(1);
 	return row?.theme ?? null;
 }
 
@@ -190,36 +196,22 @@ async function historyStatsFor(userId: string, titleIds: number[]) {
 		.from(watchHistory)
 		.where(and(eq(watchHistory.userId, userId), inArray(watchHistory.titleId, titleIds)));
 
-	const seenEpisodes = new Map<number, Set<string>>();
+	const grouped = new Map<number, typeof rows>();
 	for (const row of rows) {
-		const current = stats.get(row.titleId) ?? {
-			movieWatchCount: 0,
-			distinctRegularEpisodes: 0,
-			latestDatedWatchedAt: null
-		};
-		if (row.seasonNumber === null && row.episodeNumber === null) {
-			current.movieWatchCount += 1;
-		} else if (
-			row.seasonNumber !== null &&
-			row.seasonNumber >= 1 &&
-			row.episodeNumber !== null
-		) {
-			const seen = seenEpisodes.get(row.titleId) ?? new Set<string>();
-			seen.add(`${row.seasonNumber}-${row.episodeNumber}`);
-			seenEpisodes.set(row.titleId, seen);
-			current.distinctRegularEpisodes = seen.size;
-		}
-		if (row.watchedAt && (!current.latestDatedWatchedAt || row.watchedAt > current.latestDatedWatchedAt)) {
-			current.latestDatedWatchedAt = row.watchedAt;
-		}
-		stats.set(row.titleId, current);
+		const list = grouped.get(row.titleId) ?? [];
+		list.push(row);
+		grouped.set(row.titleId, list);
+	}
+	for (const [titleId, titleRows] of grouped) {
+		stats.set(titleId, countWatchProgress(titleRows));
 	}
 	return stats;
 }
 
 export async function effectiveStatusForTitle(userId: string, titleId: number) {
 	const [title] = await db.select().from(titles).where(eq(titles.id, titleId)).limit(1);
-	if (!title) return { watchStatus: null, listed: false, manualStatus: null as ManualStatus | null };
+	if (!title)
+		return { watchStatus: null, listed: false, manualStatus: null as ManualStatus | null };
 
 	const [listed] = await db
 		.select({ status: watchlist.status, manualStatus: watchlist.manualStatus })
@@ -275,10 +267,17 @@ export async function saveWatchStatus(
 export async function clearWatchStatus(userId: string, kind: TitleKind, tmdbId: number) {
 	const stored = await findTitle(kind, tmdbId);
 	if (!stored) return;
-	await db.delete(watchlist).where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, stored.id)));
+	await db
+		.delete(watchlist)
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, stored.id)));
 }
 
-export async function saveRating(userId: string, title: TitleInfo, language: MetadataLanguage, score: number) {
+export async function saveRating(
+	userId: string,
+	title: TitleInfo,
+	language: MetadataLanguage,
+	score: number
+) {
 	const titleId = await upsertTitle(title, language);
 	const updatedAt = stamp();
 	await db
@@ -296,12 +295,17 @@ export async function clearRating(userId: string, kind: TitleKind, tmdbId: numbe
 	await db.delete(ratings).where(and(eq(ratings.userId, userId), eq(ratings.titleId, stored.id)));
 }
 
-export async function watchStatusesFor(userId: string, hits: { mediaType: MediaType; id: number }[]) {
+export async function watchStatusesFor(
+	userId: string,
+	hits: { mediaType: MediaType; id: number }[]
+) {
 	const movieIds = hits.filter((hit) => hit.mediaType === 'movie').map((hit) => hit.id);
 	const seriesIds = hits.filter((hit) => hit.mediaType === 'tv').map((hit) => hit.id);
 	const filters = [];
-	if (movieIds.length > 0) filters.push(and(eq(titles.kind, 'movie'), inArray(titles.tmdbId, movieIds)));
-	if (seriesIds.length > 0) filters.push(and(eq(titles.kind, 'series'), inArray(titles.tmdbId, seriesIds)));
+	if (movieIds.length > 0)
+		filters.push(and(eq(titles.kind, 'movie'), inArray(titles.tmdbId, movieIds)));
+	if (seriesIds.length > 0)
+		filters.push(and(eq(titles.kind, 'series'), inArray(titles.tmdbId, seriesIds)));
 
 	const statuses = new Map<string, WatchStatus>();
 	if (filters.length === 0) return statuses;
@@ -405,7 +409,9 @@ export async function updateWatchItem(userId: string, titleId: number, status: W
 }
 
 export async function removeWatchItem(userId: string, titleId: number) {
-	await db.delete(watchlist).where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
+	await db
+		.delete(watchlist)
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
 }
 
 export async function movieWatchSummary(userId: string, tmdbId: number) {
@@ -493,17 +499,13 @@ function sameEpisode(
 	episodeNumber: number | null | undefined
 ) {
 	return and(
-		seasonNumber == null ? isNull(watchHistory.seasonNumber) : eq(watchHistory.seasonNumber, seasonNumber),
-		episodeNumber == null ? isNull(watchHistory.episodeNumber) : eq(watchHistory.episodeNumber, episodeNumber)
+		seasonNumber == null
+			? isNull(watchHistory.seasonNumber)
+			: eq(watchHistory.seasonNumber, seasonNumber),
+		episodeNumber == null
+			? isNull(watchHistory.episodeNumber)
+			: eq(watchHistory.episodeNumber, episodeNumber)
 	);
-}
-
-export function shouldSkipWatchInsert(
-	existing: { watchedAt: string | null }[],
-	watchedAt: string | null
-) {
-	if (watchedAt == null) return existing.some((row) => row.watchedAt == null);
-	return existing.some((row) => row.watchedAt === watchedAt);
 }
 
 async function existingWatchRows(

@@ -9,8 +9,15 @@ import {
 	saveJellyfinSettings,
 	syncIntervals
 } from '#lib/server/jellyfin-config.js';
-import { getJellyfinUsers, jellyfinErrorMessage, testJellyfinConnection } from '#lib/server/jellyfin.js';
-import { jellyfinSyncProgress, triggerJellyfinSyncInBackground } from '#lib/server/jellyfin-sync.js';
+import {
+	getJellyfinUsers,
+	jellyfinErrorMessage,
+	testJellyfinConnection
+} from '#lib/server/jellyfin.js';
+import {
+	jellyfinSyncProgress,
+	triggerJellyfinSyncInBackground
+} from '#lib/server/jellyfin-sync.js';
 import {
 	effectiveSonarrConnection,
 	isSonarrMonitor,
@@ -144,7 +151,10 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const parsed = readAccount(form, true);
 		if (isInputError(parsed)) {
-			return fail(400, { message: parsed.error, email: parsed.error ? String(form.get('email') ?? '') : '' });
+			return fail(400, {
+				message: parsed.error,
+				email: parsed.error ? String(form.get('email') ?? '') : ''
+			});
 		}
 		try {
 			await auth.api.createUser({
@@ -158,7 +168,11 @@ export const actions: Actions = {
 			});
 		} catch (cause) {
 			if (!(cause instanceof APIError)) throw cause;
-			return fail(400, { message: 'Die Person konnte nicht angelegt werden. Die E-Mail ist vielleicht schon vergeben.', email: parsed.email });
+			return fail(400, {
+				message:
+					'Die Person konnte nicht angelegt werden. Die E-Mail ist vielleicht schon vergeben.',
+				email: parsed.email
+			});
 		}
 		redirect(303, '/admin');
 	},
@@ -167,8 +181,10 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const userId = String(form.get('userId') ?? '');
 		const role = String(form.get('role') ?? '');
-		if (userId === current.id) return fail(400, { message: 'Die eigene Rolle lässt sich hier nicht ändern.' });
-		if (role !== 'admin' && role !== 'user') return fail(400, { message: 'Die Rolle ist ungültig.' });
+		if (userId === current.id)
+			return fail(400, { message: 'Die eigene Rolle lässt sich hier nicht ändern.' });
+		if (role !== 'admin' && role !== 'user')
+			return fail(400, { message: 'Die Rolle ist ungültig.' });
 		try {
 			await auth.api.setRole({ body: { userId, role }, headers: request.headers });
 		} catch (cause) {
@@ -203,7 +219,11 @@ export const actions: Actions = {
 			const connection = await effectiveJellyfinConnection();
 			if (!connection) return fail(400, { message: 'Jellyfin ist nicht eingerichtet.' });
 			const started = triggerJellyfinSyncInBackground();
-			return { saved: started ? 'Synchronisierung im Hintergrund gestartet.' : 'Synchronisierung läuft bereits.' };
+			return {
+				saved: started
+					? 'Synchronisierung im Hintergrund gestartet.'
+					: 'Synchronisierung läuft bereits.'
+			};
 		}
 		const interval = Number(String(form.get('syncIntervalMinutes') ?? ''));
 		if (!syncIntervals.includes(interval as (typeof syncIntervals)[number])) {
@@ -231,7 +251,9 @@ export const actions: Actions = {
 			if (!connection) return fail(400, { message: 'Sonarr ist nicht eingerichtet.' });
 			try {
 				const info = await testSonarrConnection({ ...connection, timeoutMs: 5000 });
-				return { saved: `Verbunden mit ${info.appName}${info.version ? ` (${info.version})` : ''}.` };
+				return {
+					saved: `Verbunden mit ${info.appName}${info.version ? ` (${info.version})` : ''}.`
+				};
 			} catch (cause) {
 				return fail(400, { message: sonarrErrorMessage(cause) });
 			}
@@ -240,17 +262,25 @@ export const actions: Actions = {
 			const connection = await effectiveSonarrConnection();
 			if (!connection) return fail(400, { message: 'Sonarr ist nicht eingerichtet.' });
 			const started = triggerSonarrSyncInBackground();
-			return { saved: started ? 'Sonarr-Synchronisierung im Hintergrund gestartet.' : 'Sonarr-Synchronisierung läuft bereits.' };
+			return {
+				saved: started
+					? 'Sonarr-Synchronisierung im Hintergrund gestartet.'
+					: 'Sonarr-Synchronisierung läuft bereits.'
+			};
 		}
 		const interval = Number(String(form.get('syncIntervalMinutes') ?? ''));
 		if (!sonarrSyncIntervals.includes(interval as (typeof sonarrSyncIntervals)[number])) {
 			return fail(400, { message: 'Das Sync-Intervall ist ungültig.' });
 		}
 		const monitor = String(form.get('defaultMonitor') ?? 'all');
-		if (!isSonarrMonitor(monitor)) return fail(400, { message: 'Der Monitoring-Modus ist ungültig.' });
+		if (!isSonarrMonitor(monitor))
+			return fail(400, { message: 'Der Monitoring-Modus ist ungültig.' });
 		const qualityRaw = String(form.get('qualityProfileId') ?? '');
 		const qualityProfileId = qualityRaw ? Number(qualityRaw) : null;
-		if (qualityProfileId !== null && (!Number.isInteger(qualityProfileId) || qualityProfileId <= 0)) {
+		if (
+			qualityProfileId !== null &&
+			(!Number.isInteger(qualityProfileId) || qualityProfileId <= 0)
+		) {
 			return fail(400, { message: 'Das Qualitätsprofil ist ungültig.' });
 		}
 		await saveSonarrSettings({
@@ -279,7 +309,9 @@ export const actions: Actions = {
 			if (!connection) return fail(400, { message: 'Radarr ist nicht eingerichtet.' });
 			try {
 				const info = await testRadarrConnection({ ...connection, timeoutMs: 5000 });
-				return { saved: `Verbunden mit ${info.appName}${info.version ? ` (${info.version})` : ''}.` };
+				return {
+					saved: `Verbunden mit ${info.appName}${info.version ? ` (${info.version})` : ''}.`
+				};
 			} catch (cause) {
 				return fail(400, { message: radarrErrorMessage(cause) });
 			}
@@ -288,17 +320,25 @@ export const actions: Actions = {
 			const connection = await effectiveRadarrConnection();
 			if (!connection) return fail(400, { message: 'Radarr ist nicht eingerichtet.' });
 			const started = triggerRadarrSyncInBackground();
-			return { saved: started ? 'Radarr-Synchronisierung im Hintergrund gestartet.' : 'Radarr-Synchronisierung läuft bereits.' };
+			return {
+				saved: started
+					? 'Radarr-Synchronisierung im Hintergrund gestartet.'
+					: 'Radarr-Synchronisierung läuft bereits.'
+			};
 		}
 		const interval = Number(String(form.get('syncIntervalMinutes') ?? ''));
 		if (!radarrSyncIntervals.includes(interval as (typeof radarrSyncIntervals)[number])) {
 			return fail(400, { message: 'Das Sync-Intervall ist ungültig.' });
 		}
 		const availability = String(form.get('minimumAvailability') ?? 'released');
-		if (!isRadarrAvailability(availability)) return fail(400, { message: 'Die Mindestverfügbarkeit ist ungültig.' });
+		if (!isRadarrAvailability(availability))
+			return fail(400, { message: 'Die Mindestverfügbarkeit ist ungültig.' });
 		const qualityRaw = String(form.get('qualityProfileId') ?? '');
 		const qualityProfileId = qualityRaw ? Number(qualityRaw) : null;
-		if (qualityProfileId !== null && (!Number.isInteger(qualityProfileId) || qualityProfileId <= 0)) {
+		if (
+			qualityProfileId !== null &&
+			(!Number.isInteger(qualityProfileId) || qualityProfileId <= 0)
+		) {
 			return fail(400, { message: 'Das Qualitätsprofil ist ungültig.' });
 		}
 		await saveRadarrSettings({
@@ -333,7 +373,9 @@ export const actions: Actions = {
 			const connection = await effectiveJellyfinConnection();
 			if (connection) {
 				try {
-					jellyfinUserName = (await getJellyfinUsers(connection)).find((entry) => entry.id === jellyfinUserId)?.name ?? null;
+					jellyfinUserName =
+						(await getJellyfinUsers(connection)).find((entry) => entry.id === jellyfinUserId)
+							?.name ?? null;
 				} catch {
 					jellyfinUserName = null;
 				}
@@ -359,7 +401,8 @@ export const actions: Actions = {
 		const current = requireAdmin(locals);
 		const form = await request.formData();
 		const userId = String(form.get('userId') ?? '');
-		if (userId === current.id) return fail(400, { message: 'Das eigene Passwort änderst du im Konto.' });
+		if (userId === current.id)
+			return fail(400, { message: 'Das eigene Passwort änderst du im Konto.' });
 		const parsed = readPassword(form);
 		if (isInputError(parsed)) return fail(400, { message: parsed.error });
 		try {

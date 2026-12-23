@@ -39,7 +39,9 @@
 		if (!value) return 'Datum unbekannt';
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return 'Datum unbekannt';
-		return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+		return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(
+			date
+		);
 	}
 
 	function anchorLabel(entry: Anchor) {
@@ -77,7 +79,7 @@
 {#snippet insertSlot(slot: string, label: string, beforeId?: number, afterId?: number)}
 	<button
 		class={[
-			'btn btn-ghost btn-xs h-auto min-h-8 w-full whitespace-normal py-1',
+			'btn h-auto min-h-8 w-full btn-ghost py-1 whitespace-normal btn-xs',
 			selectedSlot === slot && 'btn-active'
 		]}
 		type="button"
@@ -91,11 +93,15 @@
 {#snippet historyList(entries: Anchor[], prefix: string)}
 	{@const ordered = newestFirst(entries)}
 	{#if ordered.length > 0}
-		<div class="grid max-h-56 min-w-0 max-w-full gap-1 overflow-x-hidden overflow-y-auto">
-			{@render insertSlot(`${prefix}-after-newest`, 'Hier einfügen (nach neuestem Eintrag)', ordered[0].id)}
+		<div class="grid max-h-56 max-w-full min-w-0 gap-1 overflow-x-hidden overflow-y-auto">
+			{@render insertSlot(
+				`${prefix}-after-newest`,
+				'Hier einfügen (nach neuestem Eintrag)',
+				ordered[0].id
+			)}
 			{#each ordered as entry, index (entry.id)}
-				<div class="min-w-0 max-w-full rounded-box bg-base-200 px-2 py-2">
-					<p class="min-w-0 wrap-break-word text-xs">{anchorLabel(entry)}</p>
+				<div class="max-w-full min-w-0 rounded-box bg-base-200 px-2 py-2">
+					<p class="min-w-0 text-xs wrap-break-word">{anchorLabel(entry)}</p>
 				</div>
 				{#if index < ordered.length - 1}
 					{@render insertSlot(
@@ -116,18 +122,18 @@
 	{/if}
 {/snippet}
 
-<div class="grid min-w-0 max-w-full gap-3 overflow-x-hidden">
+<div class="grid max-w-full min-w-0 gap-3 overflow-x-hidden">
 	<div class="grid min-w-0 gap-1">
 		{#each modes as mode (mode.id)}
 			<label class="flex min-w-0 cursor-pointer items-start gap-2">
 				<input
-					class="radio radio-sm mt-0.5 shrink-0"
+					class="radio mt-0.5 shrink-0 radio-sm"
 					type="radio"
 					name="date-mode"
 					checked={choice.mode === mode.id}
 					onchange={() => setMode(mode.id)}
 				/>
-				<span class="min-w-0 wrap-break-word text-sm">{mode.label}</span>
+				<span class="min-w-0 text-sm wrap-break-word">{mode.label}</span>
 			</label>
 		{/each}
 	</div>
@@ -147,10 +153,10 @@
 	{#if choice.mode === 'between'}
 		{#if loading}
 			<div class="grid place-items-center py-4">
-				<span class="loading loading-spinner loading-sm"></span>
+				<span class="loading loading-sm loading-spinner"></span>
 			</div>
 		{:else}
-			<p class="text-sm opacity-70 wrap-break-word">Wähle eine Stelle im Verlauf.</p>
+			<p class="text-sm wrap-break-word opacity-70">Wähle eine Stelle im Verlauf.</p>
 			{#if (anchors?.sameTitle.length ?? 0) > 0}
 				<p class="text-xs font-medium opacity-70">Dieser Titel</p>
 				{@render historyList(anchors?.sameTitle ?? [], 'same')}

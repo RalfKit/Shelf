@@ -27,7 +27,8 @@ export const variables = defineEnvVars({
 		schema: required('BETTER_AUTH_URL')
 	},
 	TMDB_API_KEY: {
-		description: 'Optionaler TMDB-Schlüssel für die Suche: v3-API-Schlüssel oder v4 Read Access Token',
+		description:
+			'Optionaler TMDB-Schlüssel für die Suche: v3-API-Schlüssel oder v4 Read Access Token',
 		schema: optional
 	},
 	JELLYFIN_URL: {
@@ -39,7 +40,8 @@ export const variables = defineEnvVars({
 		schema: optional
 	},
 	JELLYFIN_ALLOW_INSECURE_TLS: {
-		description: 'Optional true, um lokale oder selbstsignierte Jellyfin-HTTPS-Zertifikate zu erlauben',
+		description:
+			'Optional true, um lokale oder selbstsignierte Jellyfin-HTTPS-Zertifikate zu erlauben',
 		schema: optional
 	},
 	SONARR_URL: {
@@ -51,7 +53,8 @@ export const variables = defineEnvVars({
 		schema: optional
 	},
 	SONARR_ALLOW_INSECURE_TLS: {
-		description: 'Optional true, um lokale oder selbstsignierte Sonarr-HTTPS-Zertifikate zu erlauben',
+		description:
+			'Optional true, um lokale oder selbstsignierte Sonarr-HTTPS-Zertifikate zu erlauben',
 		schema: optional
 	},
 	RADARR_URL: {
@@ -63,7 +66,8 @@ export const variables = defineEnvVars({
 		schema: optional
 	},
 	RADARR_ALLOW_INSECURE_TLS: {
-		description: 'Optional true, um lokale oder selbstsignierte Radarr-HTTPS-Zertifikate zu erlauben',
+		description:
+			'Optional true, um lokale oder selbstsignierte Radarr-HTTPS-Zertifikate zu erlauben',
 		schema: optional
 	},
 	TRAKT_CLIENT_ID: {

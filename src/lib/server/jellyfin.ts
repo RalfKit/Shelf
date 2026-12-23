@@ -159,7 +159,11 @@ function insecureGet(
 	});
 }
 
-async function jellyfinGet<T>(config: JellyfinConnection, path: string, params?: Record<string, string>) {
+async function jellyfinGet<T>(
+	config: JellyfinConnection,
+	path: string,
+	params?: Record<string, string>
+) {
 	const url = new URL(`${normalizeUrl(config.url)}${path}`);
 	for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, value);
 	try {
@@ -186,33 +190,52 @@ async function jellyfinGet<T>(config: JellyfinConnection, path: string, params?:
 	}
 }
 
-async function jellyfinItems(config: JellyfinConnection, path: string, params: Record<string, string>) {
+async function jellyfinItems(
+	config: JellyfinConnection,
+	path: string,
+	params: Record<string, string>
+) {
 	const items: JellyfinItem[] = [];
 	let start = 0;
 	const limit = 200;
 	while (true) {
-		const page = await jellyfinGet<{ Items?: JellyfinItem[]; TotalRecordCount?: number }>(config, path, {
-			...params,
-			StartIndex: String(start),
-			Limit: String(limit)
-		});
+		const page = await jellyfinGet<{ Items?: JellyfinItem[]; TotalRecordCount?: number }>(
+			config,
+			path,
+			{
+				...params,
+				StartIndex: String(start),
+				Limit: String(limit)
+			}
+		);
 		const batch = page.Items ?? [];
 		items.push(...batch);
 		start += batch.length;
-		if (batch.length < limit || (page.TotalRecordCount !== undefined && start >= page.TotalRecordCount)) break;
+		if (
+			batch.length < limit ||
+			(page.TotalRecordCount !== undefined && start >= page.TotalRecordCount)
+		)
+			break;
 	}
 	return items;
 }
 
-export async function testJellyfinConnection(config: JellyfinConnection): Promise<JellyfinServerInfo> {
-	const info = await jellyfinGet<{ Id?: string; ServerName?: string; Version?: string }>(config, '/System/Info');
+export async function testJellyfinConnection(
+	config: JellyfinConnection
+): Promise<JellyfinServerInfo> {
+	const info = await jellyfinGet<{ Id?: string; ServerName?: string; Version?: string }>(
+		config,
+		'/System/Info'
+	);
 	if (!info.Id || !info.ServerName) throw new Error('Jellyfin hat keine Serverdaten geliefert.');
 	return { id: info.Id, name: info.ServerName, version: info.Version ?? '' };
 }
 
 export async function getJellyfinUsers(config: JellyfinConnection): Promise<JellyfinUser[]> {
 	const users = await jellyfinGet<{ Id?: string; Name?: string }[]>(config, '/Users');
-	return users.flatMap((entry) => (entry.Id && entry.Name ? [{ id: entry.Id, name: entry.Name }] : []));
+	return users.flatMap((entry) =>
+		entry.Id && entry.Name ? [{ id: entry.Id, name: entry.Name }] : []
+	);
 }
 
 export async function getJellyfinLibraryItems(
@@ -229,7 +252,8 @@ export async function getJellyfinLibraryItems(
 	for (const item of items) {
 		const tmdbId = tmdbIdFrom(item);
 		if (!item.Id || !tmdbId) continue;
-		if (item.Type === 'Movie') library.push({ mediaType: 'movie', tmdbId, jellyfinItemId: item.Id });
+		if (item.Type === 'Movie')
+			library.push({ mediaType: 'movie', tmdbId, jellyfinItemId: item.Id });
 		if (item.Type === 'Series') library.push({ mediaType: 'tv', tmdbId, jellyfinItemId: item.Id });
 	}
 	return library;
@@ -281,7 +305,8 @@ export async function getJellyfinPlayedItems(
 		const seasonNumber = episode.ParentIndexNumber;
 		const start = episode.IndexNumber;
 		if (!tmdbId || seasonNumber === undefined || start === undefined) continue;
-		const end = episode.IndexNumberEnd && episode.IndexNumberEnd >= start ? episode.IndexNumberEnd : start;
+		const end =
+			episode.IndexNumberEnd && episode.IndexNumberEnd >= start ? episode.IndexNumberEnd : start;
 		for (let episodeNumber = start; episodeNumber <= end; episodeNumber += 1) {
 			played.push({
 				mediaType: 'tv',

@@ -57,7 +57,11 @@ export function radarrSyncProgress(): RadarrSyncProgress {
 }
 
 export async function radarrMatchForTitle(tmdbId: number) {
-	const [match] = await db.select().from(radarrMovies).where(eq(radarrMovies.tmdbId, tmdbId)).limit(1);
+	const [match] = await db
+		.select()
+		.from(radarrMovies)
+		.where(eq(radarrMovies.tmdbId, tmdbId))
+		.limit(1);
 	return match ?? null;
 }
 
@@ -174,7 +178,10 @@ async function importRadarrWatchlist() {
 			inserts.push({ userId: person.id, titleId, status: 'planned', updatedAt: stamp() });
 		}
 		for (let index = 0; index < inserts.length; index += 50) {
-			await db.insert(watchlist).values(inserts.slice(index, index + 50)).onConflictDoNothing();
+			await db
+				.insert(watchlist)
+				.values(inserts.slice(index, index + 50))
+				.onConflictDoNothing();
 			await yieldLoop();
 		}
 		added += inserts.length;
@@ -230,7 +237,9 @@ async function runSync(): Promise<SyncResult> {
 		const existing = await db.select({ radarrId: radarrMovies.radarrId }).from(radarrMovies);
 		const stale = existing.filter((row) => !keep.has(row.radarrId)).map((row) => row.radarrId);
 		for (let index = 0; index < stale.length; index += 50) {
-			await db.delete(radarrMovies).where(inArray(radarrMovies.radarrId, stale.slice(index, index + 50)));
+			await db
+				.delete(radarrMovies)
+				.where(inArray(radarrMovies.radarrId, stale.slice(index, index + 50)));
 			await yieldLoop();
 		}
 		const watchlistAdded = await importRadarrWatchlist();

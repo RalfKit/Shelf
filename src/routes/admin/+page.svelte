@@ -125,7 +125,11 @@
 			{:else if form?.saved}
 				<p class="alert alert-success" role="status">{form.saved}</p>
 			{/if}
-			<form method="POST" action="?/registrierung" class="flex flex-wrap items-center justify-between gap-3">
+			<form
+				method="POST"
+				action="?/registrierung"
+				class="flex flex-wrap items-center justify-between gap-3"
+			>
 				<label class="flex cursor-pointer items-center gap-3">
 					<input class="toggle" type="checkbox" name="open" checked={data.openRegistration} />
 					<span>Offene Registrierung</span>
@@ -168,11 +172,22 @@
 				<input type="hidden" name="intent" value="save" />
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Jellyfin-Adresse</span>
-					<input class="input w-full" name="url" value={data.jellyfin.url} placeholder="http://localhost:8096" />
+					<input
+						class="input w-full"
+						name="url"
+						value={data.jellyfin.url}
+						placeholder="http://localhost:8096"
+					/>
 				</label>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">API-Schlüssel</span>
-					<input class="input w-full" name="apiKey" type="password" autocomplete="off" placeholder={data.jellyfin.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''} />
+					<input
+						class="input w-full"
+						name="apiKey"
+						type="password"
+						autocomplete="off"
+						placeholder={data.jellyfin.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''}
+					/>
 				</label>
 				<label class="flex cursor-pointer items-center gap-2">
 					<input class="checkbox checkbox-sm" type="checkbox" name="clearKey" />
@@ -180,7 +195,7 @@
 				</label>
 				<label class="flex cursor-pointer items-start gap-2">
 					<input
-						class="checkbox checkbox-sm mt-0.5"
+						class="checkbox mt-0.5 checkbox-sm"
 						type="checkbox"
 						name="allowInsecureTls"
 						checked={data.jellyfin.allowInsecureTls}
@@ -188,7 +203,8 @@
 					<span class="grid gap-1">
 						<span class="text-sm">Lokale / selbstsignierte HTTPS-Zertifikate erlauben</span>
 						<span class="text-xs opacity-70">
-							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder NODE_EXTRA_CA_CERTS.
+							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder
+							NODE_EXTRA_CA_CERTS.
 						</span>
 					</span>
 				</label>
@@ -202,7 +218,7 @@
 						{/each}
 					</select>
 				</label>
-				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
+				<button class="btn w-fit btn-primary" type="submit">Speichern</button>
 			</form>
 			<div class="flex flex-wrap gap-2">
 				<form method="POST" action="?/jellyfin">
@@ -231,7 +247,7 @@
 			{#if sync.running}
 				<div class="grid gap-2" role="status" {@attach pollSyncStatus}>
 					<p class="flex items-center gap-2 text-sm">
-						<span class="loading loading-spinner loading-sm"></span>
+						<span class="loading loading-sm loading-spinner"></span>
 						Synchronisiere im Hintergrund…
 						{#if sync.total > 0}
 							({sync.processed} / {sync.total} Titel)
@@ -240,28 +256,41 @@
 						{/if}
 					</p>
 					{#if sync.total > 0}
-						<progress class="progress progress-primary w-full" value={sync.processed} max={sync.total}></progress>
+						<progress
+							class="progress w-full progress-primary"
+							value={sync.processed}
+							max={sync.total}
+						></progress>
 					{:else}
-						<progress class="progress progress-primary w-full"></progress>
+						<progress class="progress w-full progress-primary"></progress>
 					{/if}
 				</div>
 			{:else if sync.lastSyncAt || sync.lastSyncSummary || sync.lastSyncError}
 				<p class="text-sm opacity-70">
 					Letzter Sync: {sync.lastSyncStatus}
-					{#if sync.lastSyncSummary} · {sync.lastSyncSummary}{/if}
-					{#if sync.lastSyncError} · {sync.lastSyncError}{/if}
+					{#if sync.lastSyncSummary}
+						· {sync.lastSyncSummary}{/if}
+					{#if sync.lastSyncError}
+						· {sync.lastSyncError}{/if}
 				</p>
 			{/if}
 			<div class="grid gap-2">
 				<h3 class="font-medium">Benutzerzuordnung</h3>
 				{#each data.people as person (person.id)}
-					<form method="POST" action="?/jellyfinUser" class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+					<form
+						method="POST"
+						action="?/jellyfinUser"
+						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+					>
 						<input type="hidden" name="userId" value={person.id} />
 						<p class="text-sm">{person.name}</p>
 						<select class="select w-full" name="jellyfinUserId">
 							<option value="">Nicht verknüpft</option>
 							{#each data.jellyfinUsers as jellyfinUser (jellyfinUser.id)}
-								<option value={jellyfinUser.id} selected={person.jellyfinUserId === jellyfinUser.id}>
+								<option
+									value={jellyfinUser.id}
+									selected={person.jellyfinUserId === jellyfinUser.id}
+								>
 									{jellyfinUser.name}
 								</option>
 							{/each}
@@ -272,8 +301,8 @@
 			</div>
 			<details class="rounded-box bg-base-200 p-3">
 				<summary class="cursor-pointer text-sm font-medium">Optional: Jellyfin-Webhook</summary>
-				<p class="mt-2 break-all text-sm">{data.webhookUrl}</p>
-				<p class="mt-1 break-all font-mono text-xs">{data.jellyfin.webhookSecret}</p>
+				<p class="mt-2 text-sm break-all">{data.webhookUrl}</p>
+				<p class="mt-1 font-mono text-xs break-all">{data.jellyfin.webhookSecret}</p>
 				<form method="POST" action="?/jellyfin" class="mt-2">
 					<input type="hidden" name="intent" value="secret" />
 					<button class="btn btn-ghost btn-sm" type="submit">Geheimnis erneuern</button>
@@ -308,7 +337,8 @@
 						<li><strong>Send All Properties (ignore template):</strong> aktivieren.</li>
 						<li><strong>Item Type:</strong> Episodes und Movies.</li>
 						<li>
-							<strong>User Filter:</strong> leer lassen. Shelf ordnet über die Benutzerzuordnung automatisch zu.
+							<strong>User Filter:</strong> leer lassen. Shelf ordnet über die Benutzerzuordnung automatisch
+							zu.
 						</li>
 					</ul>
 				</details>
@@ -339,11 +369,22 @@
 				<input type="hidden" name="intent" value="save" />
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Sonarr-Adresse</span>
-					<input class="input w-full" name="url" value={data.sonarr.url} placeholder="http://localhost:8989" />
+					<input
+						class="input w-full"
+						name="url"
+						value={data.sonarr.url}
+						placeholder="http://localhost:8989"
+					/>
 				</label>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">API-Schlüssel</span>
-					<input class="input w-full" name="apiKey" type="password" autocomplete="off" placeholder={data.sonarr.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''} />
+					<input
+						class="input w-full"
+						name="apiKey"
+						type="password"
+						autocomplete="off"
+						placeholder={data.sonarr.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''}
+					/>
 				</label>
 				<label class="flex cursor-pointer items-center gap-2">
 					<input class="checkbox checkbox-sm" type="checkbox" name="clearKey" />
@@ -351,7 +392,7 @@
 				</label>
 				<label class="flex cursor-pointer items-start gap-2">
 					<input
-						class="checkbox checkbox-sm mt-0.5"
+						class="checkbox mt-0.5 checkbox-sm"
 						type="checkbox"
 						name="allowInsecureTls"
 						checked={data.sonarr.allowInsecureTls}
@@ -359,7 +400,8 @@
 					<span class="grid gap-1">
 						<span class="text-sm">Lokale / selbstsignierte HTTPS-Zertifikate erlauben</span>
 						<span class="text-xs opacity-70">
-							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder NODE_EXTRA_CA_CERTS.
+							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder
+							NODE_EXTRA_CA_CERTS.
 						</span>
 					</span>
 				</label>
@@ -380,7 +422,9 @@
 						<select class="select w-full" name="rootFolderPath">
 							<option value="">Nicht gewählt</option>
 							{#each data.sonarrRootFolders as folder (folder.id)}
-								<option value={folder.path} selected={data.sonarr.rootFolderPath === folder.path}>{folder.path}</option>
+								<option value={folder.path} selected={data.sonarr.rootFolderPath === folder.path}>
+									{folder.path}
+								</option>
 							{/each}
 						</select>
 					</label>
@@ -389,26 +433,41 @@
 						<select class="select w-full" name="qualityProfileId">
 							<option value="">Nicht gewählt</option>
 							{#each data.sonarrQualityProfiles as profile (profile.id)}
-								<option value={profile.id} selected={data.sonarr.qualityProfileId === profile.id}>{profile.name}</option>
+								<option value={profile.id} selected={data.sonarr.qualityProfileId === profile.id}>
+									{profile.name}
+								</option>
 							{/each}
 						</select>
 					</label>
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Monitoring-Modus</span>
 						<select class="select w-full" name="defaultMonitor">
-							<option value="all" selected={data.sonarr.defaultMonitor === 'all'}>Alle Episoden</option>
-							<option value="future" selected={data.sonarr.defaultMonitor === 'future'}>Zukünftige</option>
-							<option value="missing" selected={data.sonarr.defaultMonitor === 'missing'}>Fehlende</option>
-							<option value="firstSeason" selected={data.sonarr.defaultMonitor === 'firstSeason'}>Erste Staffel</option>
+							<option value="all" selected={data.sonarr.defaultMonitor === 'all'}>
+								Alle Episoden
+							</option>
+							<option value="future" selected={data.sonarr.defaultMonitor === 'future'}>
+								Zukünftige
+							</option>
+							<option value="missing" selected={data.sonarr.defaultMonitor === 'missing'}>
+								Fehlende
+							</option>
+							<option value="firstSeason" selected={data.sonarr.defaultMonitor === 'firstSeason'}>
+								Erste Staffel
+							</option>
 							<option value="none" selected={data.sonarr.defaultMonitor === 'none'}>Keine</option>
 						</select>
 					</label>
 					<label class="flex cursor-pointer items-center gap-2">
-						<input class="checkbox checkbox-sm" type="checkbox" name="searchOnAdd" checked={data.sonarr.searchOnAdd} />
+						<input
+							class="checkbox checkbox-sm"
+							type="checkbox"
+							name="searchOnAdd"
+							checked={data.sonarr.searchOnAdd}
+						/>
 						<span class="text-sm">Beim Hinzufügen sofort nach fehlenden Episoden suchen</span>
 					</label>
 				</div>
-				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
+				<button class="btn w-fit btn-primary" type="submit">Speichern</button>
 			</form>
 			<div class="flex flex-wrap gap-2">
 				<form method="POST" action="?/sonarr">
@@ -437,7 +496,7 @@
 			{#if sonarrSync.running}
 				<div class="grid gap-2" role="status" {@attach pollSonarrStatus}>
 					<p class="flex items-center gap-2 text-sm">
-						<span class="loading loading-spinner loading-sm"></span>
+						<span class="loading loading-sm loading-spinner"></span>
 						Sonarr wird im Hintergrund synchronisiert…
 						{#if sonarrSync.total > 0}
 							({sonarrSync.processed} / {sonarrSync.total} Serien)
@@ -446,21 +505,29 @@
 						{/if}
 					</p>
 					{#if sonarrSync.total > 0}
-						<progress class="progress progress-primary w-full" value={sonarrSync.processed} max={sonarrSync.total}></progress>
+						<progress
+							class="progress w-full progress-primary"
+							value={sonarrSync.processed}
+							max={sonarrSync.total}
+						></progress>
 					{:else}
-						<progress class="progress progress-primary w-full"></progress>
+						<progress class="progress w-full progress-primary"></progress>
 					{/if}
 				</div>
 			{:else if sonarrSync.lastSyncAt || sonarrSync.lastSyncSummary || sonarrSync.lastSyncError}
 				<p class="text-sm opacity-70">
 					Letzter Sync: {sonarrSync.lastSyncStatus}
-					{#if sonarrSync.lastSyncSummary} · {sonarrSync.lastSyncSummary}{/if}
-					{#if sonarrSync.lastSyncError} · {sonarrSync.lastSyncError}{/if}
+					{#if sonarrSync.lastSyncSummary}
+						· {sonarrSync.lastSyncSummary}{/if}
+					{#if sonarrSync.lastSyncError}
+						· {sonarrSync.lastSyncError}{/if}
 				</p>
 			{/if}
 			<details class="rounded-box bg-base-200 p-3">
-				<summary class="cursor-pointer text-sm font-medium">Optional: Custom Import-Liste für Sonarr</summary>
-				<p class="mt-2 break-all text-sm">{data.sonarrListUrl}</p>
+				<summary class="cursor-pointer text-sm font-medium">
+					Optional: Custom Import-Liste für Sonarr
+				</summary>
+				<p class="mt-2 text-sm break-all">{data.sonarrListUrl}</p>
 				<div class="mt-2 flex flex-wrap gap-2">
 					<button class="btn btn-outline btn-sm" type="button" onclick={() => copySonarrList()}>
 						{copiedList ? 'Kopiert' : 'URL kopieren'}
@@ -471,7 +538,8 @@
 					</form>
 				</div>
 				<p class="mt-2 text-xs opacity-70">
-					In Sonarr unter Settings → Import Lists → Custom Lists die URL eintragen. Die Liste enthält Serien mit dem Status „Möchte ich sehen“.
+					In Sonarr unter Settings → Import Lists → Custom Lists die URL eintragen. Die Liste
+					enthält Serien mit dem Status „Möchte ich sehen“.
 				</p>
 			</details>
 		</div>
@@ -500,11 +568,22 @@
 				<input type="hidden" name="intent" value="save" />
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Radarr-Adresse</span>
-					<input class="input w-full" name="url" value={data.radarr.url} placeholder="http://localhost:7878" />
+					<input
+						class="input w-full"
+						name="url"
+						value={data.radarr.url}
+						placeholder="http://localhost:7878"
+					/>
 				</label>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">API-Schlüssel</span>
-					<input class="input w-full" name="apiKey" type="password" autocomplete="off" placeholder={data.radarr.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''} />
+					<input
+						class="input w-full"
+						name="apiKey"
+						type="password"
+						autocomplete="off"
+						placeholder={data.radarr.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''}
+					/>
 				</label>
 				<label class="flex cursor-pointer items-center gap-2">
 					<input class="checkbox checkbox-sm" type="checkbox" name="clearKey" />
@@ -512,7 +591,7 @@
 				</label>
 				<label class="flex cursor-pointer items-start gap-2">
 					<input
-						class="checkbox checkbox-sm mt-0.5"
+						class="checkbox mt-0.5 checkbox-sm"
 						type="checkbox"
 						name="allowInsecureTls"
 						checked={data.radarr.allowInsecureTls}
@@ -520,7 +599,8 @@
 					<span class="grid gap-1">
 						<span class="text-sm">Lokale / selbstsignierte HTTPS-Zertifikate erlauben</span>
 						<span class="text-xs opacity-70">
-							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder NODE_EXTRA_CA_CERTS.
+							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder
+							NODE_EXTRA_CA_CERTS.
 						</span>
 					</span>
 				</label>
@@ -541,7 +621,9 @@
 						<select class="select w-full" name="rootFolderPath">
 							<option value="">Nicht gewählt</option>
 							{#each data.radarrRootFolders as folder (folder.id)}
-								<option value={folder.path} selected={data.radarr.rootFolderPath === folder.path}>{folder.path}</option>
+								<option value={folder.path} selected={data.radarr.rootFolderPath === folder.path}>
+									{folder.path}
+								</option>
 							{/each}
 						</select>
 					</label>
@@ -550,24 +632,37 @@
 						<select class="select w-full" name="qualityProfileId">
 							<option value="">Nicht gewählt</option>
 							{#each data.radarrQualityProfiles as profile (profile.id)}
-								<option value={profile.id} selected={data.radarr.qualityProfileId === profile.id}>{profile.name}</option>
+								<option value={profile.id} selected={data.radarr.qualityProfileId === profile.id}>
+									{profile.name}
+								</option>
 							{/each}
 						</select>
 					</label>
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Mindestverfügbarkeit</span>
 						<select class="select w-full" name="minimumAvailability">
-							<option value="announced" selected={data.radarr.minimumAvailability === 'announced'}>Angekündigt</option>
-							<option value="inCinemas" selected={data.radarr.minimumAvailability === 'inCinemas'}>Im Kino</option>
-							<option value="released" selected={data.radarr.minimumAvailability === 'released'}>Veröffentlicht</option>
+							<option value="announced" selected={data.radarr.minimumAvailability === 'announced'}>
+								Angekündigt
+							</option>
+							<option value="inCinemas" selected={data.radarr.minimumAvailability === 'inCinemas'}>
+								Im Kino
+							</option>
+							<option value="released" selected={data.radarr.minimumAvailability === 'released'}>
+								Veröffentlicht
+							</option>
 						</select>
 					</label>
 					<label class="flex cursor-pointer items-center gap-2">
-						<input class="checkbox checkbox-sm" type="checkbox" name="searchOnAdd" checked={data.radarr.searchOnAdd} />
+						<input
+							class="checkbox checkbox-sm"
+							type="checkbox"
+							name="searchOnAdd"
+							checked={data.radarr.searchOnAdd}
+						/>
 						<span class="text-sm">Beim Hinzufügen sofort nach dem Film suchen</span>
 					</label>
 				</div>
-				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
+				<button class="btn w-fit btn-primary" type="submit">Speichern</button>
 			</form>
 			<div class="flex flex-wrap gap-2">
 				<form method="POST" action="?/radarr">
@@ -596,7 +691,7 @@
 			{#if radarrSync.running}
 				<div class="grid gap-2" role="status" {@attach pollRadarrStatus}>
 					<p class="flex items-center gap-2 text-sm">
-						<span class="loading loading-spinner loading-sm"></span>
+						<span class="loading loading-sm loading-spinner"></span>
 						Radarr wird im Hintergrund synchronisiert…
 						{#if radarrSync.total > 0}
 							({radarrSync.processed} / {radarrSync.total} Filme)
@@ -605,21 +700,29 @@
 						{/if}
 					</p>
 					{#if radarrSync.total > 0}
-						<progress class="progress progress-primary w-full" value={radarrSync.processed} max={radarrSync.total}></progress>
+						<progress
+							class="progress w-full progress-primary"
+							value={radarrSync.processed}
+							max={radarrSync.total}
+						></progress>
 					{:else}
-						<progress class="progress progress-primary w-full"></progress>
+						<progress class="progress w-full progress-primary"></progress>
 					{/if}
 				</div>
 			{:else if radarrSync.lastSyncAt || radarrSync.lastSyncSummary || radarrSync.lastSyncError}
 				<p class="text-sm opacity-70">
 					Letzter Sync: {radarrSync.lastSyncStatus}
-					{#if radarrSync.lastSyncSummary} · {radarrSync.lastSyncSummary}{/if}
-					{#if radarrSync.lastSyncError} · {radarrSync.lastSyncError}{/if}
+					{#if radarrSync.lastSyncSummary}
+						· {radarrSync.lastSyncSummary}{/if}
+					{#if radarrSync.lastSyncError}
+						· {radarrSync.lastSyncError}{/if}
 				</p>
 			{/if}
 			<details class="rounded-box bg-base-200 p-3">
-				<summary class="cursor-pointer text-sm font-medium">Optional: Custom Import-Liste für Radarr</summary>
-				<p class="mt-2 break-all text-sm">{data.radarrListUrl}</p>
+				<summary class="cursor-pointer text-sm font-medium">
+					Optional: Custom Import-Liste für Radarr
+				</summary>
+				<p class="mt-2 text-sm break-all">{data.radarrListUrl}</p>
 				<div class="mt-2 flex flex-wrap gap-2">
 					<button class="btn btn-outline btn-sm" type="button" onclick={() => copyRadarrList()}>
 						{copiedRadarrList ? 'Kopiert' : 'URL kopieren'}
@@ -630,7 +733,8 @@
 					</form>
 				</div>
 				<p class="mt-2 text-xs opacity-70">
-					In Radarr unter Settings → Import Lists → Custom Lists die URL eintragen. Die Liste enthält Filme mit dem Status „Möchte ich sehen“.
+					In Radarr unter Settings → Import Lists → Custom Lists die URL eintragen. Die Liste
+					enthält Filme mit dem Status „Möchte ich sehen“.
 				</p>
 			</details>
 		</div>
@@ -658,20 +762,34 @@
 			<form method="POST" action="?/trakt" class="grid gap-3">
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Client ID</span>
-					<input class="input w-full" name="clientId" value={data.trakt.clientId} autocomplete="off" />
+					<input
+						class="input w-full"
+						name="clientId"
+						value={data.trakt.clientId}
+						autocomplete="off"
+					/>
 				</label>
-				<button class="btn btn-primary w-fit" type="submit">Speichern</button>
+				<button class="btn w-fit btn-primary" type="submit">Speichern</button>
 			</form>
 			<div class="rounded-box bg-base-200 p-3 text-sm">
 				<p>
 					Lege unter
-					<a class="link" href="https://trakt.tv/oauth/applications/new" target="_blank" rel="noopener noreferrer">
+					<a
+						class="link"
+						href="https://trakt.tv/oauth/applications/new"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
 						trakt.tv/oauth/applications/new
 					</a>
 					eine kostenlose API-App an. Name: <span class="font-medium">Shelf</span>. Redirect URI:
 					<span class="font-mono">{data.traktRedirectUri}</span>. Kein Client Secret nötig.
 				</p>
-				<button class="btn btn-outline btn-sm mt-2" type="button" onclick={() => copyTraktRedirect()}>
+				<button
+					class="btn mt-2 btn-outline btn-sm"
+					type="button"
+					onclick={() => copyTraktRedirect()}
+				>
 					{copiedTraktRedirect ? 'Kopiert' : 'Redirect URI kopieren'}
 				</button>
 			</div>
@@ -685,12 +803,18 @@
 				<div class="card-body gap-4">
 					<div>
 						<p class="font-medium">{person.name}</p>
-						<p class="break-all text-sm opacity-70">{person.email}</p>
+						<p class="text-sm break-all opacity-70">{person.email}</p>
 					</div>
 					{#if person.id === data.selfId}
-						<p class="text-sm">Das bist du. Rolle: {person.role === 'admin' ? 'Admin' : 'Mitglied'}.</p>
+						<p class="text-sm">
+							Das bist du. Rolle: {person.role === 'admin' ? 'Admin' : 'Mitglied'}.
+						</p>
 					{:else}
-						<form method="POST" action="?/rolle" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+						<form
+							method="POST"
+							action="?/rolle"
+							class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+						>
 							<input type="hidden" name="userId" value={person.id} />
 							<label class="grid gap-1">
 								<span class="text-sm font-medium">Rolle</span>
@@ -706,7 +830,13 @@
 							<div class="grid gap-3 sm:grid-cols-2">
 								<label class="grid gap-1">
 									<span class="text-sm font-medium">Neues Passwort</span>
-									<input class="input w-full" name="password" type="password" autocomplete="new-password" required />
+									<input
+										class="input w-full"
+										name="password"
+										type="password"
+										autocomplete="new-password"
+										required
+									/>
 								</label>
 								<label class="grid gap-1">
 									<span class="text-sm font-medium">Passwort wiederholen</span>
@@ -732,7 +862,14 @@
 			<h2 class="text-xl font-semibold">Person anlegen</h2>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">E-Mail</span>
-				<input class="input w-full" name="email" type="email" autocomplete="off" required value={form?.email ?? ''} />
+				<input
+					class="input w-full"
+					name="email"
+					type="email"
+					autocomplete="off"
+					required
+					value={form?.email ?? ''}
+				/>
 			</label>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Name</span>
@@ -741,11 +878,23 @@
 			<div class="grid gap-3 sm:grid-cols-2">
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Passwort</span>
-					<input class="input w-full" name="password" type="password" autocomplete="new-password" required />
+					<input
+						class="input w-full"
+						name="password"
+						type="password"
+						autocomplete="new-password"
+						required
+					/>
 				</label>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Passwort wiederholen</span>
-					<input class="input w-full" name="passwordAgain" type="password" autocomplete="new-password" required />
+					<input
+						class="input w-full"
+						name="passwordAgain"
+						type="password"
+						autocomplete="new-password"
+						required
+					/>
 				</label>
 			</div>
 			<label class="grid gap-1">
@@ -755,7 +904,7 @@
 					<option value="admin">Admin</option>
 				</select>
 			</label>
-			<button class="btn btn-primary w-full sm:w-auto" type="submit">Person anlegen</button>
+			<button class="btn w-full btn-primary sm:w-auto" type="submit">Person anlegen</button>
 		</div>
 	</form>
 </main>

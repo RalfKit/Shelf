@@ -82,7 +82,8 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 	};
 
 	if (!resolved.ok) {
-		if (resolved.reason === 'missing-key') return { configured: false, unavailable: null, ...empty };
+		if (resolved.reason === 'missing-key')
+			return { configured: false, unavailable: null, ...empty };
 		if (resolved.reason === 'not-found') error(404, 'Titel nicht gefunden.');
 		return {
 			configured: true,
@@ -151,7 +152,8 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 async function storedTitle(mediaType: MediaType, tmdbId: number, language: 'de' | 'en') {
 	const resolved = await resolveTitle(mediaType, tmdbId, language);
 	if (!resolved.ok) {
-		if (resolved.reason === 'not-found') return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
+		if (resolved.reason === 'not-found')
+			return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
 		if (resolved.reason === 'missing-key') {
 			return fail(400, { message: 'Die Filmdaten sind noch nicht eingerichtet.' });
 		}
@@ -210,11 +212,13 @@ export function titleActions(mediaType: MediaType) {
 			const form = await request.formData();
 			const relatedType = String(form.get('mediaType') ?? '');
 			const relatedId = positiveId(form.get('tmdbId'));
-			if (!isMediaType(relatedType) || !relatedId) return fail(400, { message: 'Der Titel ist ungültig.' });
+			if (!isMediaType(relatedType) || !relatedId)
+				return fail(400, { message: 'Der Titel ist ungültig.' });
 
 			const remote = await getTitle(relatedType, relatedId, tmdbLanguage(language));
 			if (!remote.ok) {
-				if (remote.reason === 'not-found') return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
+				if (remote.reason === 'not-found')
+					return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
 				if (remote.reason === 'missing-key') {
 					return fail(400, { message: 'Die Filmdaten sind noch nicht eingerichtet.' });
 				}
@@ -229,7 +233,8 @@ export function titleActions(mediaType: MediaType) {
 			const form = await request.formData();
 			const relatedType = String(form.get('mediaType') ?? '');
 			const relatedId = positiveId(form.get('tmdbId'));
-			if (!isMediaType(relatedType) || !relatedId) return fail(400, { message: 'Der Titel ist ungültig.' });
+			if (!isMediaType(relatedType) || !relatedId)
+				return fail(400, { message: 'Der Titel ist ungültig.' });
 			await clearWatchStatus(current.id, kindFor(relatedType), relatedId);
 			return { ok: true };
 		}

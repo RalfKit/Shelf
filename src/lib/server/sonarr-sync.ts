@@ -1,5 +1,11 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { cacheTitleTvdbId, findSeriesByTvdbId, findTitle, metadataLanguageFor, upsertTitle } from './catalog.js';
+import {
+	cacheTitleTvdbId,
+	findSeriesByTvdbId,
+	findTitle,
+	metadataLanguageFor,
+	upsertTitle
+} from './catalog.js';
 import { db } from './db/index.js';
 import { sonarrConfig, sonarrSeries, titles, user, watchlist } from './db/schema.js';
 import { effectiveSonarrConnection, sonarrConfigRow } from './sonarr-config.js';
@@ -65,11 +71,19 @@ export async function resolveTvdbId(tmdbId: number) {
 }
 
 export async function sonarrMatchForTitle(tmdbId: number) {
-	const [byTmdb] = await db.select().from(sonarrSeries).where(eq(sonarrSeries.tmdbId, tmdbId)).limit(1);
+	const [byTmdb] = await db
+		.select()
+		.from(sonarrSeries)
+		.where(eq(sonarrSeries.tmdbId, tmdbId))
+		.limit(1);
 	if (byTmdb) return byTmdb;
 	const tvdbId = await resolveTvdbId(tmdbId);
 	if (!tvdbId) return null;
-	const [byTvdb] = await db.select().from(sonarrSeries).where(eq(sonarrSeries.tvdbId, tvdbId)).limit(1);
+	const [byTvdb] = await db
+		.select()
+		.from(sonarrSeries)
+		.where(eq(sonarrSeries.tvdbId, tvdbId))
+		.limit(1);
 	if (byTvdb && byTvdb.tmdbId !== tmdbId) {
 		await db.update(sonarrSeries).set({ tmdbId }).where(eq(sonarrSeries.sonarrId, byTvdb.sonarrId));
 		return { ...byTvdb, tmdbId };
@@ -85,7 +99,10 @@ export async function sonarrTitleState(tmdbId: number) {
 	return {
 		configured: Boolean(connection),
 		canAdd,
-		href: match && connection ? `${connection.url}/series/${encodeURIComponent(match.titleSlug)}` : null,
+		href:
+			match && connection
+				? `${connection.url}/series/${encodeURIComponent(match.titleSlug)}`
+				: null,
 		monitored: match?.monitored ?? null,
 		episodeFileCount: match?.episodeFileCount ?? null,
 		episodeCount: match?.episodeCount ?? null
@@ -142,7 +159,10 @@ async function resolveSonarrTmdbId(row: typeof sonarrSeries.$inferSelect) {
 	if (row.tmdbId && row.tmdbId > 0) return row.tmdbId;
 	const stored = await findSeriesByTvdbId(row.tvdbId);
 	if (stored) {
-		await db.update(sonarrSeries).set({ tmdbId: stored.tmdbId }).where(eq(sonarrSeries.sonarrId, row.sonarrId));
+		await db
+			.update(sonarrSeries)
+			.set({ tmdbId: stored.tmdbId })
+			.where(eq(sonarrSeries.sonarrId, row.sonarrId));
 		return stored.tmdbId;
 	}
 	const tmdbId = await findTmdbIdByTvdb(row.tvdbId);
@@ -219,7 +239,10 @@ async function importSonarrWatchlist() {
 			inserts.push({ userId: person.id, titleId, status: 'planned', updatedAt: stamp() });
 		}
 		for (let index = 0; index < inserts.length; index += 50) {
-			await db.insert(watchlist).values(inserts.slice(index, index + 50)).onConflictDoNothing();
+			await db
+				.insert(watchlist)
+				.values(inserts.slice(index, index + 50))
+				.onConflictDoNothing();
 			await yieldLoop();
 		}
 		added += inserts.length;
@@ -279,7 +302,9 @@ async function runSync(): Promise<SyncResult> {
 		const existing = await db.select({ sonarrId: sonarrSeries.sonarrId }).from(sonarrSeries);
 		const stale = existing.filter((row) => !keep.has(row.sonarrId)).map((row) => row.sonarrId);
 		for (let index = 0; index < stale.length; index += 50) {
-			await db.delete(sonarrSeries).where(inArray(sonarrSeries.sonarrId, stale.slice(index, index + 50)));
+			await db
+				.delete(sonarrSeries)
+				.where(inArray(sonarrSeries.sonarrId, stale.slice(index, index + 50)));
 			await yieldLoop();
 		}
 		const watchlistAdded = await importSonarrWatchlist();

@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { deleteHistoryEntry } from '#lib/history.remote.js';
-	import { historySourceLabel, mediaTypeFor, titleHref, tmdbImage } from '#lib/media.js';
+	import { historySourceLabel, mediaTypeFor, tmdbImage } from '#lib/media.js';
 	import { untrack } from 'svelte';
 	import { loadMoreHistory } from './history.remote.js';
 	import type { PageProps } from './$types';
@@ -32,7 +33,9 @@
 		if (!value) return 'Datum unbekannt';
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return 'Datum unbekannt';
-		return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+		return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(
+			date
+		);
 	}
 
 	function formatCount(value: number) {
@@ -117,7 +120,12 @@
 			{@const posterUrl = tmdbImage(entry.posterPath, 'w154')}
 			{@const badge = episodeBadge(entry.seasonNumber, entry.episodeNumber)}
 			<li class="flex items-center gap-3 rounded-box bg-base-100 p-2 shadow-sm">
-				<a class="flex min-w-0 flex-1 items-center gap-3" href={titleHref(mediaType, entry.tmdbId)}>
+				<a
+					class="flex min-w-0 flex-1 items-center gap-3"
+					href={mediaType === 'tv'
+						? resolve('/tv/[id]', { id: String(entry.tmdbId) })
+						: resolve('/movie/[id]', { id: String(entry.tmdbId) })}
+				>
 					<div class="aspect-2/3 w-12 shrink-0 overflow-hidden rounded-md bg-base-300">
 						{#if posterUrl}
 							<img class="h-full w-full object-cover" src={posterUrl} alt="" loading="lazy" />
@@ -128,14 +136,18 @@
 						<p class="mt-1 flex flex-wrap items-center gap-1.5 text-sm opacity-70">
 							{#if badge}<span class="badge badge-outline badge-sm">{badge}</span>{/if}
 							<span>{formatWatchedAt(entry.watchedAt)}</span>
-							<span class={entry.source === 'jellyfin' || entry.source === 'trakt' ? 'badge badge-outline badge-xs' : 'badge badge-ghost badge-sm'}>
+							<span
+								class={entry.source === 'jellyfin' || entry.source === 'trakt'
+									? 'badge badge-outline badge-xs'
+									: 'badge badge-ghost badge-sm'}
+							>
 								{sourceLabel(entry.source)}
 							</span>
 						</p>
 					</div>
 				</a>
 				<button
-					class="btn btn-ghost btn-sm btn-square shrink-0"
+					class="btn btn-square shrink-0 btn-ghost btn-sm"
 					type="button"
 					aria-label={`${entry.title} aus dem Verlauf löschen`}
 					disabled={pending[entry.id]}
@@ -143,7 +155,7 @@
 					onclick={() => remove(entry.id)}
 				>
 					{#if pending[entry.id]}
-						<span class="loading loading-spinner loading-sm"></span>
+						<span class="loading loading-sm loading-spinner"></span>
 					{:else}
 						<svg
 							xmlns="http://www.w3.org/2000/svg"
@@ -183,13 +195,17 @@
 	{/if}
 
 	{#if visibleCount === 0 && !hasMore}
-		<div class="rounded-box border border-dashed border-base-300 bg-base-100 px-6 py-16 text-center">
+		<div
+			class="rounded-box border border-dashed border-base-300 bg-base-100 px-6 py-16 text-center"
+		>
 			<p class="text-lg font-medium">Der Verlauf ist noch leer.</p>
-			<p class="mt-1 text-sm opacity-70">Gesehene Filme und Serien erscheinen hier der Reihe nach.</p>
+			<p class="mt-1 text-sm opacity-70">
+				Gesehene Filme und Serien erscheinen hier der Reihe nach.
+			</p>
 		</div>
 	{:else}
 		{#if undated.length > 0}
-			<div class="collapse collapse-arrow bg-base-100 shadow-sm">
+			<div class="collapse-arrow collapse bg-base-100 shadow-sm">
 				<input type="checkbox" />
 				<div class="collapse-title font-medium">Ohne Datum ({formatCount(undated.length)})</div>
 				<div class="collapse-content">
@@ -203,9 +219,17 @@
 		{#if hasMore}
 			<div class="grid justify-items-center gap-3 py-2" {@attach observeMore}>
 				{#if loadingMore}
-					<span class="loading loading-spinner loading-md" aria-label="Weitere Einträge werden geladen"></span>
+					<span
+						class="loading loading-md loading-spinner"
+						aria-label="Weitere Einträge werden geladen"
+					></span>
 				{/if}
-				<button class="btn btn-outline btn-sm" type="button" disabled={loadingMore} onclick={() => loadMore()}>
+				<button
+					class="btn btn-outline btn-sm"
+					type="button"
+					disabled={loadingMore}
+					onclick={() => loadMore()}
+				>
 					Mehr laden
 				</button>
 			</div>

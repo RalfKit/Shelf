@@ -1,5 +1,13 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+	check,
+	index,
+	integer,
+	primaryKey,
+	sqliteTable,
+	text,
+	uniqueIndex
+} from 'drizzle-orm/sqlite-core';
 
 export const titleKinds = ['movie', 'series'] as const;
 export const watchStatuses = ['planned', 'watching', 'watched', 'paused', 'dropped'] as const;
@@ -118,7 +126,10 @@ export const titles = sqliteTable(
 		tvdbId: integer('tvdb_id'),
 		posterPath: text('poster_path'),
 		backdropPath: text('backdrop_path'),
-		genres: text('genres', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+		genres: text('genres', { mode: 'json' })
+			.$type<string[]>()
+			.notNull()
+			.default(sql`'[]'`),
 		metadataLanguage: text('metadata_language').notNull().default('de'),
 		updatedAt: text('updated_at').notNull()
 	},
@@ -201,13 +212,18 @@ export const viewings = sqliteTable(
 		watchedAt: text('watched_at'),
 		watchedAtKind: text('watched_at_kind', { enum: watchedAtKinds }).notNull(),
 		source: text('source', { enum: viewSources }).notNull(),
-		reportedToJellyfin: integer('reported_to_jellyfin', { mode: 'boolean' }).notNull().default(false),
+		reportedToJellyfin: integer('reported_to_jellyfin', { mode: 'boolean' })
+			.notNull()
+			.default(false),
 		jellyfinEventId: text('jellyfin_event_id').unique(),
 		createdAt: text('created_at').notNull().default(now)
 	},
 	(table) => [
 		check('viewings_one_target', sql`(${table.titleId} IS NULL) <> (${table.episodeId} IS NULL)`),
-		check('viewings_unknown_date', sql`${table.watchedAtKind} != 'unknown' OR ${table.watchedAt} IS NULL`),
+		check(
+			'viewings_unknown_date',
+			sql`${table.watchedAtKind} != 'unknown' OR ${table.watchedAt} IS NULL`
+		),
 		check(
 			'viewings_watched_at_kind',
 			sql`${table.watchedAtKind} IN ('now', 'release', 'custom', 'unknown')`
@@ -236,7 +252,10 @@ export const watchHistory = sqliteTable(
 		createdAt: text('created_at').notNull().default(now)
 	},
 	(table) => [
-		check('watch_history_source', sql`${table.source} IN ('manual', 'jellyfin', 'import', 'trakt')`),
+		check(
+			'watch_history_source',
+			sql`${table.source} IN ('manual', 'jellyfin', 'import', 'trakt')`
+		),
 		index('watch_history_user_watched_at').on(table.userId, table.watchedAt),
 		index('watch_history_user_title_id').on(table.userId, table.titleId)
 	]
@@ -291,7 +310,9 @@ export const jellyfinConfig = sqliteTable(
 		serverId: text('server_id'),
 		serverName: text('server_name'),
 		lastSyncAt: text('last_sync_at'),
-		lastSyncStatus: text('last_sync_status', { enum: jellyfinSyncStatuses }).notNull().default('idle'),
+		lastSyncStatus: text('last_sync_status', { enum: jellyfinSyncStatuses })
+			.notNull()
+			.default('idle'),
 		lastSyncSummary: text('last_sync_summary'),
 		lastSyncError: text('last_sync_error')
 	},
@@ -333,13 +354,18 @@ export const sonarrConfig = sqliteTable(
 		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(30),
 		listToken: text('list_token'),
 		lastSyncAt: text('last_sync_at'),
-		lastSyncStatus: text('last_sync_status', { enum: sonarrSyncStatuses }).notNull().default('idle'),
+		lastSyncStatus: text('last_sync_status', { enum: sonarrSyncStatuses })
+			.notNull()
+			.default('idle'),
 		lastSyncSummary: text('last_sync_summary'),
 		lastSyncError: text('last_sync_error')
 	},
 	(table) => [
 		check('sonarr_config_singleton', sql`${table.id} = 1`),
-		check('sonarr_config_monitor', sql`${table.defaultMonitor} IN ('all', 'future', 'missing', 'firstSeason', 'none')`),
+		check(
+			'sonarr_config_monitor',
+			sql`${table.defaultMonitor} IN ('all', 'future', 'missing', 'firstSeason', 'none')`
+		),
 		check('sonarr_config_status', sql`${table.lastSyncStatus} IN ('idle', 'ok', 'error')`)
 	]
 );
@@ -384,7 +410,9 @@ export const radarrConfig = sqliteTable(
 		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(30),
 		listToken: text('list_token'),
 		lastSyncAt: text('last_sync_at'),
-		lastSyncStatus: text('last_sync_status', { enum: radarrSyncStatuses }).notNull().default('idle'),
+		lastSyncStatus: text('last_sync_status', { enum: radarrSyncStatuses })
+			.notNull()
+			.default('idle'),
 		lastSyncSummary: text('last_sync_summary'),
 		lastSyncError: text('last_sync_error')
 	},
@@ -435,7 +463,9 @@ export const traktUserAuth = sqliteTable('trakt_user_auth', {
 	redirectUri: text('redirect_uri'),
 	connectedAt: text('connected_at').notNull(),
 	lastImportAt: text('last_import_at'),
-	lastImportStatus: text('last_import_status', { enum: traktImportStatuses }).notNull().default('idle'),
+	lastImportStatus: text('last_import_status', { enum: traktImportStatuses })
+		.notNull()
+		.default('idle'),
 	lastImportSummary: text('last_import_summary'),
 	lastImportError: text('last_import_error')
 });

@@ -45,7 +45,8 @@ export const actions: Actions = {
 		if (!locals.user) redirect(303, '/login');
 		const form = await request.formData();
 		const name = String(form.get('name') ?? '').trim();
-		if (name.length < 1 || name.length > 80) return fail(400, { message: 'Der Name fehlt oder ist zu lang.' });
+		if (name.length < 1 || name.length > 80)
+			return fail(400, { message: 'Der Name fehlt oder ist zu lang.' });
 		try {
 			await auth.api.updateUser({ body: { name }, headers: request.headers });
 		} catch (cause) {
@@ -58,8 +59,12 @@ export const actions: Actions = {
 		if (!locals.user) redirect(303, '/login');
 		const form = await request.formData();
 		const language = String(form.get('language') ?? '');
-		if (language !== 'de' && language !== 'en') return fail(400, { message: 'Die Sprache ist ungültig.' });
-		await db.update(user).set({ metadataLanguage: language, updatedAt: new Date() }).where(eq(user.id, locals.user.id));
+		if (language !== 'de' && language !== 'en')
+			return fail(400, { message: 'Die Sprache ist ungültig.' });
+		await db
+			.update(user)
+			.set({ metadataLanguage: language, updatedAt: new Date() })
+			.where(eq(user.id, locals.user.id));
 		return { saved: 'Sprache gespeichert.' };
 	},
 	pause: async ({ request, locals }) => {
@@ -69,7 +74,10 @@ export const actions: Actions = {
 		if (!Number.isInteger(days) || days < 0 || days > 3650) {
 			return fail(400, { message: 'Die Anzahl der Tage ist ungültig.' });
 		}
-		await db.update(user).set({ pauseAfterDays: days, updatedAt: new Date() }).where(eq(user.id, locals.user.id));
+		await db
+			.update(user)
+			.set({ pauseAfterDays: days, updatedAt: new Date() })
+			.where(eq(user.id, locals.user.id));
 		return { saved: 'Automatisches Pausieren gespeichert.' };
 	},
 	vorschlaege: async ({ request, locals }) => {

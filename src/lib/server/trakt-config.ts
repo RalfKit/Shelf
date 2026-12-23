@@ -44,7 +44,11 @@ export async function saveTraktSettings(input: { clientId: string }) {
 }
 
 export async function traktUserAuthRow(userId: string) {
-	const [row] = await db.select().from(traktUserAuth).where(eq(traktUserAuth.userId, userId)).limit(1);
+	const [row] = await db
+		.select()
+		.from(traktUserAuth)
+		.where(eq(traktUserAuth.userId, userId))
+		.limit(1);
 	return row ?? null;
 }
 
