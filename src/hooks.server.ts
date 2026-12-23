@@ -82,7 +82,13 @@ function checkRadarrOnStartup() {
 
 function isAsset(pathname: string) {
 	if (pathname.startsWith('/_app/remote/')) return false;
-	return pathname.startsWith('/_app/') || pathname === '/robots.txt' || pathname === '/favicon.ico';
+	return (
+		pathname.startsWith('/_app/') ||
+		pathname === '/robots.txt' ||
+		pathname === '/favicon.ico' ||
+		pathname === '/manifest.webmanifest' ||
+		pathname.startsWith('/icons/')
+	);
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
