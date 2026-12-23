@@ -113,6 +113,14 @@ export function mediaLabel(mediaType: MediaType) {
 	return mediaType === 'movie' ? 'Film' : 'Serie';
 }
 
+export function historySourceLabel(source: string) {
+	if (source === 'jellyfin') return 'Jellyfin';
+	if (source === 'trakt') return 'Trakt';
+	if (source === 'manual') return 'Manuell';
+	const trimmed = source.trim();
+	return trimmed || 'Manuell';
+}
+
 export function yearFrom(date: string | null | undefined) {
 	if (!date || date.length < 4) return null;
 	const year = date.slice(0, 4);

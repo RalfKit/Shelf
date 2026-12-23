@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { deleteHistoryEntry } from '#lib/history.remote.js';
-	import { mediaTypeFor, titleHref, tmdbImage } from '#lib/media.js';
+	import { historySourceLabel, mediaTypeFor, titleHref, tmdbImage } from '#lib/media.js';
 	import { untrack } from 'svelte';
 	import { loadMoreHistory } from './history.remote.js';
 	import type { PageProps } from './$types';
@@ -40,10 +40,7 @@
 	}
 
 	function sourceLabel(source: string) {
-		if (source === 'jellyfin') return 'Jellyfin';
-		if (source === 'trakt') return 'Trakt';
-		if (source === 'import') return 'Import';
-		return 'Manuell';
+		return historySourceLabel(source);
 	}
 
 	function episodeBadge(season: number | null, episode: number | null) {

@@ -2,7 +2,7 @@
 	import { getWatchHistoryEntries, logEpisodesWatched } from '#lib/episodes.remote.js';
 	import { deleteHistoryEntry, markMovieWatched } from '#lib/history.remote.js';
 	import WatchDateModal from '#lib/components/WatchDateModal.svelte';
-	import type { MediaType } from '#lib/media.js';
+	import { historySourceLabel, type MediaType } from '#lib/media.js';
 
 	let {
 		open,
@@ -40,10 +40,8 @@
 		return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 	}
 
-	function sourceLabel(source: string) {
-		if (source === 'jellyfin') return 'Jellyfin';
-		if (source === 'import') return 'Import';
-		return 'Manuell';
+	function sourceBadgeClass(source: string) {
+		return source === 'jellyfin' || source === 'trakt' ? 'badge badge-outline badge-xs' : 'badge badge-ghost badge-sm';
 	}
 
 	function messageOf(cause: unknown, fallback: string) {
@@ -141,7 +139,7 @@
 					<li class="flex min-w-0 max-w-full items-center justify-between gap-3 overflow-x-hidden rounded-box bg-base-200 px-3 py-2">
 						<div class="min-w-0">
 							<p class="text-sm wrap-break-word">{formatWatchedAt(entry.watchedAt)}</p>
-							<span class="badge badge-ghost badge-sm">{sourceLabel(entry.source)}</span>
+							<span class={sourceBadgeClass(entry.source)}>{historySourceLabel(entry.source)}</span>
 						</div>
 						<button
 							class="btn btn-ghost btn-sm btn-square"
