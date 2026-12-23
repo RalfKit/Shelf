@@ -7,7 +7,12 @@ import {
 	lookupSonarrSeriesByTvdb,
 	sonarrErrorMessage
 } from '#lib/server/sonarr.js';
-import { resolveTvdbId, sonarrMatchForTitle, sonarrTitleState, upsertSonarrSeries } from '#lib/server/sonarr-sync.js';
+import {
+	resolveTvdbId,
+	sonarrMatchForTitle,
+	sonarrTitleState,
+	upsertSonarrSeries
+} from '#lib/server/sonarr-sync.js';
 import { getTitle, tmdbLanguage } from '#lib/server/tmdb.js';
 import { error, redirect } from '@sveltejs/kit';
 
@@ -16,9 +21,9 @@ const addInput = {
 		version: 1 as const,
 		vendor: 'shelf',
 		types: undefined as unknown as { input: { tmdbId: number }; output: { tmdbId: number } },
-		validate(value: unknown):
-			| { value: { tmdbId: number }; issues?: undefined }
-			| { issues: { message: string }[] } {
+		validate(
+			value: unknown
+		): { value: { tmdbId: number }; issues?: undefined } | { issues: { message: string }[] } {
 			if (!value || typeof value !== 'object' || !('tmdbId' in value)) {
 				return { issues: [{ message: 'Die Serie ist ungültig.' }] };
 			}

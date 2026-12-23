@@ -1,5 +1,5 @@
 import type { DateChoice } from '#lib/media.js';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { watchHistory } from './db/schema.js';
 
@@ -101,9 +101,16 @@ export async function timestampsForChoice(
 	}
 
 	if (choice.mode === 'between') {
-		const lower = choice.beforeId ? parseInstant((await anchorTime(userId, choice.beforeId)) ?? '') : null;
-		const upper = choice.afterId ? parseInstant((await anchorTime(userId, choice.afterId)) ?? '') : null;
-		const runtimes = options.runtimes.length === options.count ? options.runtimes : Array.from({ length: options.count }, () => 45);
+		const lower = choice.beforeId
+			? parseInstant((await anchorTime(userId, choice.beforeId)) ?? '')
+			: null;
+		const upper = choice.afterId
+			? parseInstant((await anchorTime(userId, choice.afterId)) ?? '')
+			: null;
+		const runtimes =
+			options.runtimes.length === options.count
+				? options.runtimes
+				: Array.from({ length: options.count }, () => 45);
 		if (lower && upper) return fitBetween(runtimes, lower.getTime(), upper.getTime());
 		if (upper) return beforeUpper(runtimes, upper.getTime());
 		if (lower) return afterLower(runtimes, lower.getTime(), Date.now());
@@ -111,7 +118,9 @@ export async function timestampsForChoice(
 	}
 
 	const end =
-		choice.mode === 'custom' && choice.customAt ? parseInstant(choice.customAt) ?? new Date() : new Date();
+		choice.mode === 'custom' && choice.customAt
+			? (parseInstant(choice.customAt) ?? new Date())
+			: new Date();
 
 	if (options.count === 1) return [end.toISOString()];
 	return reverseRuntimeTimestamps(options.runtimes, end);

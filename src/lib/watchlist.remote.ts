@@ -19,9 +19,9 @@ const toggleInput = {
 		version: 1 as const,
 		vendor: 'shelf',
 		types: undefined as unknown as { input: ToggleInput; output: ToggleInput },
-		validate(value: unknown):
-			| { value: ToggleInput; issues?: undefined }
-			| { issues: { message: string }[] } {
+		validate(
+			value: unknown
+		): { value: ToggleInput; issues?: undefined } | { issues: { message: string }[] } {
 			if (!value || typeof value !== 'object') {
 				return { issues: [{ message: 'Der Titel ist ungültig.' }] };
 			}

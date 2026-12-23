@@ -41,7 +41,9 @@ function checkJellyfinOnStartup() {
 		if (!connection) return;
 		try {
 			const info = await testJellyfinConnection(connection);
-			console.log(`[jellyfin] Verbunden mit ${info.name} (${info.version || 'unbekannte Version'})`);
+			console.log(
+				`[jellyfin] Verbunden mit ${info.name} (${info.version || 'unbekannte Version'})`
+			);
 		} catch (cause) {
 			console.error(`[jellyfin] Verbindung fehlgeschlagen: ${jellyfinErrorMessage(cause)}`);
 		}
@@ -57,7 +59,9 @@ function checkSonarrOnStartup() {
 		if (!connection) return;
 		try {
 			const info = await testSonarrConnection(connection);
-			console.log(`[sonarr] Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`);
+			console.log(
+				`[sonarr] Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`
+			);
 		} catch (cause) {
 			console.error(`[sonarr] Verbindung fehlgeschlagen: ${sonarrErrorMessage(cause)}`);
 		}
@@ -73,7 +77,9 @@ function checkRadarrOnStartup() {
 		if (!connection) return;
 		try {
 			const info = await testRadarrConnection(connection);
-			console.log(`[radarr] Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`);
+			console.log(
+				`[radarr] Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`
+			);
 		} catch (cause) {
 			console.error(`[radarr] Verbindung fehlgeschlagen: ${radarrErrorMessage(cause)}`);
 		}
@@ -102,6 +108,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	if (isAsset(pathname)) return svelteKitHandler({ event, resolve, auth, building });
+
+	if (pathname === '/api/health') return resolve(event);
 
 	if (pathname.startsWith('/api/auth/sign-up') && !(await registrationOpen())) {
 		return new Response('Registrierung ist geschlossen.', { status: 403 });

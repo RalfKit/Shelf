@@ -9,7 +9,11 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const parsed = readAccount(form, false);
 		if (isInputError(parsed)) {
-			return fail(400, { message: parsed.error, email: String(form.get('email') ?? ''), name: String(form.get('name') ?? '') });
+			return fail(400, {
+				message: parsed.error,
+				email: String(form.get('email') ?? ''),
+				name: String(form.get('name') ?? '')
+			});
 		}
 
 		try {
@@ -21,7 +25,9 @@ export const actions: Actions = {
 			if (!(cause instanceof APIError)) throw cause;
 			const taken = cause.message.toLowerCase().includes('exist') || String(cause.status) === '422';
 			return fail(400, {
-				message: taken ? 'Diese E-Mail-Adresse ist schon vergeben.' : 'Das Konto konnte nicht angelegt werden.',
+				message: taken
+					? 'Diese E-Mail-Adresse ist schon vergeben.'
+					: 'Das Konto konnte nicht angelegt werden.',
 				email: parsed.email,
 				name: String(form.get('name') ?? '')
 			});

@@ -165,13 +165,18 @@ export const load: PageServerLoad = async ({ locals }) => {
 		const tmdbLang = tmdbLanguage(language);
 		const [recommendationLists, trend] = await Promise.all([
 			seeds.length > 0
-				? Promise.all(seeds.map((seed) => titleRecommendations(seed.mediaType, seed.tmdbId, tmdbLang)))
+				? Promise.all(
+						seeds.map((seed) => titleRecommendations(seed.mediaType, seed.tmdbId, tmdbLang))
+					)
 				: Promise.resolve([] as SearchHit[][]),
 			weeklyTrending(tmdbLang)
 		]);
 
 		if (seeds.length > 0) {
-			recommendations = await withStatus(locals.user.id, interleave(recommendationLists, hidden, 16));
+			recommendations = await withStatus(
+				locals.user.id,
+				interleave(recommendationLists, hidden, 16)
+			);
 		}
 
 		if ('error' in trend) {
@@ -202,11 +207,13 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const mediaType = String(form.get('mediaType') ?? '');
 		const tmdbId = positiveId(form.get('tmdbId'));
-		if (!isMediaType(mediaType) || !tmdbId) return fail(400, { message: 'Der Titel ist ungültig.' });
+		if (!isMediaType(mediaType) || !tmdbId)
+			return fail(400, { message: 'Der Titel ist ungültig.' });
 
 		const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
 		if (!remote.ok) {
-			if (remote.reason === 'not-found') return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
+			if (remote.reason === 'not-found')
+				return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
 			if (remote.reason === 'missing-key') {
 				return fail(400, { message: 'Die Filmdaten sind noch nicht eingerichtet.' });
 			}
@@ -221,7 +228,8 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const mediaType = String(form.get('mediaType') ?? '');
 		const tmdbId = positiveId(form.get('tmdbId'));
-		if (!isMediaType(mediaType) || !tmdbId) return fail(400, { message: 'Der Titel ist ungültig.' });
+		if (!isMediaType(mediaType) || !tmdbId)
+			return fail(400, { message: 'Der Titel ist ungültig.' });
 		await clearWatchStatus(locals.user.id, kindFor(mediaType), tmdbId);
 		redirect(303, '/');
 	}

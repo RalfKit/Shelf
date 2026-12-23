@@ -8,7 +8,9 @@ export type NewAccount = {
 };
 
 export function readAccount(form: FormData, withRole: boolean): NewAccount | { error: string } {
-	const email = String(form.get('email') ?? '').trim().toLowerCase();
+	const email = String(form.get('email') ?? '')
+		.trim()
+		.toLowerCase();
 	const nameInput = String(form.get('name') ?? '').trim();
 	const password = String(form.get('password') ?? '');
 	const passwordAgain = String(form.get('passwordAgain') ?? '');
@@ -46,6 +48,8 @@ export function readPassword(form: FormData): { password: string } | { error: st
 	return { password };
 }
 
-export function isInputError<T extends object>(value: T | { error: string }): value is { error: string } {
+export function isInputError<T extends object>(
+	value: T | { error: string }
+): value is { error: string } {
 	return 'error' in value;
 }

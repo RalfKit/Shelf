@@ -224,7 +224,8 @@ export async function titleRecommendations(
 	tmdbId: number,
 	language: string
 ): Promise<SearchHit[]> {
-	const path = mediaType === 'movie' ? `movie/${tmdbId}/recommendations` : `tv/${tmdbId}/recommendations`;
+	const path =
+		mediaType === 'movie' ? `movie/${tmdbId}/recommendations` : `tv/${tmdbId}/recommendations`;
 	const response = await tmdbGet(path, { language });
 	if (!response.ok) return [];
 	const payload = response.body as { results?: TmdbItem[] };
@@ -237,7 +238,8 @@ export async function weeklyTrending(
 	language: string
 ): Promise<{ results: SearchHit[] } | { error: 'missing-key' | 'unavailable' }> {
 	const response = await tmdbGet('trending/all/week', { language });
-	if (!response.ok) return { error: response.reason === 'missing-key' ? 'missing-key' : 'unavailable' };
+	if (!response.ok)
+		return { error: response.reason === 'missing-key' ? 'missing-key' : 'unavailable' };
 	const payload = response.body as { results?: TmdbItem[] };
 	const results = (payload.results ?? [])
 		.map((item) => toHit(item, null))
@@ -272,7 +274,9 @@ function textOrNull(value: string | undefined) {
 }
 
 function positiveMinutes(value: number | null | undefined) {
-	return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : null;
+	return typeof value === 'number' && Number.isFinite(value) && value > 0
+		? Math.round(value)
+		: null;
 }
 
 function genreNames(genres: TmdbGenre[] | undefined) {
@@ -282,7 +286,8 @@ function genreNames(genres: TmdbGenre[] | undefined) {
 function seasonsFrom(seasons: TmdbSeason[] | undefined): SeasonInfo[] {
 	return (seasons ?? [])
 		.flatMap((season) => {
-			if (typeof season.season_number !== 'number' || !Number.isInteger(season.season_number)) return [];
+			if (typeof season.season_number !== 'number' || !Number.isInteger(season.season_number))
+				return [];
 			if (season.season_number < 0) return [];
 			return [
 				{
@@ -301,7 +306,9 @@ function seasonsFrom(seasons: TmdbSeason[] | undefined): SeasonInfo[] {
 }
 
 function countOrNull(value: number | undefined) {
-	return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : null;
+	return typeof value === 'number' && Number.isFinite(value) && value > 0
+		? Math.round(value)
+		: null;
 }
 
 function castFrom(cast: TmdbCast[] | undefined): CastMember[] {
@@ -321,7 +328,12 @@ function castFrom(cast: TmdbCast[] | undefined): CastMember[] {
 		})
 		.sort((a, b) => a.order - b.order)
 		.slice(0, 16)
-		.map(({ order: _order, ...member }) => member);
+		.map((member) => ({
+			id: member.id,
+			name: member.name,
+			character: member.character,
+			profilePath: member.profilePath
+		}));
 }
 
 function videoLanguage(language: string) {
@@ -342,13 +354,23 @@ function videosFrom(videos: TmdbVideo[] | undefined, language: string): TitleVid
 			return [{ key, name, type: video.type?.trim() || 'Video', typeRank, officialRank, langRank }];
 		})
 		.sort(
-			(a, b) => a.typeRank - b.typeRank || a.officialRank - b.officialRank || a.langRank - b.langRank
+			(a, b) =>
+				a.typeRank - b.typeRank || a.officialRank - b.officialRank || a.langRank - b.langRank
 		)
 		.slice(0, 6)
-		.map(({ typeRank: _typeRank, officialRank: _officialRank, langRank: _langRank, ...video }) => video);
+		.map((video) => ({
+			key: video.key,
+			name: video.name,
+			type: video.type
+		}));
 }
 
-function relatedFrom(items: TmdbRelated[] | undefined, mediaType: MediaType, currentId: number, seen: Set<number>) {
+function relatedFrom(
+	items: TmdbRelated[] | undefined,
+	mediaType: MediaType,
+	currentId: number,
+	seen: Set<number>
+) {
 	const related: RelatedTitle[] = [];
 	for (const item of items ?? []) {
 		if (typeof item.id !== 'number' || item.id === currentId || seen.has(item.id)) continue;
@@ -370,7 +392,10 @@ function relatedFrom(items: TmdbRelated[] | undefined, mediaType: MediaType, cur
 function similarFrom(body: TmdbTitle, mediaType: MediaType, currentId: number): RelatedTitle[] {
 	const seen = new Set<number>();
 	const recommended = relatedFrom(body.recommendations?.results, mediaType, currentId, seen);
-	const similar = recommended.length > 0 ? recommended : relatedFrom(body.similar?.results, mediaType, currentId, seen);
+	const similar =
+		recommended.length > 0
+			? recommended
+			: relatedFrom(body.similar?.results, mediaType, currentId, seen);
 	return similar.slice(0, 16);
 }
 
@@ -404,7 +429,13 @@ async function collectionFrom(
 			if (!b.releaseDate) return -1;
 			return a.releaseDate.localeCompare(b.releaseDate);
 		})
-		.map(({ releaseDate: _releaseDate, ...part }) => part);
+		.map((part) => ({
+			tmdbId: part.tmdbId,
+			mediaType: part.mediaType,
+			title: part.title,
+			year: part.year,
+			posterPath: part.posterPath
+		}));
 	return { id: body.id, name, parts };
 }
 

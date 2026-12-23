@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { jellyfinPlayedAt } from './server/jellyfin.js';
+import { normalizeHistoryWatchedAt } from './media.js';
+
+describe('normalizeHistoryWatchedAt', () => {
+	it('keeps a real ISO timestamp', () => {
+		expect(normalizeHistoryWatchedAt('2024-06-01T20:15:00.000Z')).toBe('2024-06-01T20:15:00.000Z');
+	});
+
+	it('treats empty, epoch-near, and unparsable values as unknown', () => {
+		expect(normalizeHistoryWatchedAt(null)).toBeNull();
+		expect(normalizeHistoryWatchedAt('')).toBeNull();
+		expect(normalizeHistoryWatchedAt('   ')).toBeNull();
+		expect(normalizeHistoryWatchedAt('1970-01-01T00:00:00.000Z')).toBeNull();
+		expect(normalizeHistoryWatchedAt('1970-01-02T00:00:00Z')).toBeNull();
+		expect(normalizeHistoryWatchedAt('0001-01-01T00:00:00Z')).toBeNull();
+		expect(normalizeHistoryWatchedAt('not-a-date')).toBeNull();
+	});
+
+	it('treats unix seconds and milliseconds on or before the cutoff as unknown', () => {
+		expect(normalizeHistoryWatchedAt('0')).toBeNull();
+		expect(normalizeHistoryWatchedAt('86400')).toBeNull();
+		expect(normalizeHistoryWatchedAt('1717272900')).toBe('1717272900');
+		expect(normalizeHistoryWatchedAt('1717272900000')).toBe('1717272900000');
+	});
+});
+
+describe('jellyfinPlayedAt', () => {
+	it('keeps a real Jellyfin last-played timestamp', () => {
+		expect(jellyfinPlayedAt('2024-06-01T20:15:00.000Z')).toBe('2024-06-01T20:15:00.000Z');
+	});
+
+	it('drops Jellyfin placeholder dates at or before 1970-01-02', () => {
+		expect(jellyfinPlayedAt(undefined)).toBeNull();
+		expect(jellyfinPlayedAt('')).toBeNull();
+		expect(jellyfinPlayedAt('1970-01-01T00:00:00.0000000Z')).toBeNull();
+		expect(jellyfinPlayedAt('0001-01-01T00:00:00.0000000Z')).toBeNull();
+		expect(jellyfinPlayedAt('0')).toBeNull();
+	});
+});

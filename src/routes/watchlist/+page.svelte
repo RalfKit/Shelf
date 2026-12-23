@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import WatchlistToggle from '#lib/components/WatchlistToggle.svelte';
-	import { titleHref, tmdbImage } from '#lib/media.js';
+	import { tmdbImage } from '#lib/media.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -37,8 +38,8 @@
 	<nav class="flex gap-1 overflow-x-auto overflow-y-hidden py-1.5" aria-label="Status">
 		{#each tabs as tab (tab.status)}
 			<a
-				class={['btn btn-sm shrink-0', data.status === tab.status ? 'btn-active' : 'btn-ghost']}
-				href={tab.status === 'all' ? '/watchlist' : `/watchlist?status=${tab.status}`}
+				class={['btn shrink-0 btn-sm', data.status === tab.status ? 'btn-active' : 'btn-ghost']}
+				href={resolve(tab.status === 'all' ? '/watchlist' : `/watchlist?status=${tab.status}`)}
 				aria-current={data.status === tab.status ? 'page' : undefined}
 			>
 				{tab.label}
@@ -52,17 +53,23 @@
 	{/if}
 
 	{#if data.items.length === 0}
-		<div class="rounded-box border border-dashed border-base-300 bg-base-100 px-6 py-16 text-center">
+		<div
+			class="rounded-box border border-dashed border-base-300 bg-base-100 px-6 py-16 text-center"
+		>
 			<p class="text-lg font-medium">
-				{data.status === 'all' ? 'Deine Watchlist ist noch leer.' : `Keine Titel unter „${activeLabel}“.`}
+				{data.status === 'all'
+					? 'Deine Watchlist ist noch leer.'
+					: `Keine Titel unter „${activeLabel}“.`}
 			</p>
 			<p class="mt-1 text-sm opacity-70">Gefundene Filme und Serien kannst du hier sammeln.</p>
 		</div>
 	{:else}
-		<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
+		<ul
+			class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
+		>
 			{#each data.items as item (item.titleId)}
 				<PosterCard
-					href={titleHref(item.mediaType, item.tmdbId)}
+					tmdbId={item.tmdbId}
 					title={item.title}
 					year={item.year}
 					mediaType={item.mediaType}

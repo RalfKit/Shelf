@@ -154,7 +154,8 @@ async function radarrRequest<T>(
 	options?: { method?: 'GET' | 'POST'; params?: Record<string, string>; body?: unknown }
 ) {
 	const url = new URL(`${normalizeUrl(config.url)}${path}`);
-	for (const [key, value] of Object.entries(options?.params ?? {})) url.searchParams.set(key, value);
+	for (const [key, value] of Object.entries(options?.params ?? {}))
+		url.searchParams.set(key, value);
 	const method = options?.method ?? 'GET';
 	const payload = options?.body === undefined ? undefined : JSON.stringify(options.body);
 	try {
@@ -213,20 +214,31 @@ function mapMovie(entry: {
 }
 
 export async function testRadarrConnection(config: RadarrConnection): Promise<RadarrStatus> {
-	const info = await radarrRequest<{ appName?: string; version?: string }>(config, '/api/v3/system/status');
+	const info = await radarrRequest<{ appName?: string; version?: string }>(
+		config,
+		'/api/v3/system/status'
+	);
 	return { appName: info.appName || 'Radarr', version: info.version ?? '' };
 }
 
 export async function getRadarrRootFolders(config: RadarrConnection): Promise<RadarrRootFolder[]> {
-	const rows = await radarrRequest<{ id?: number; path?: string; freeSpace?: number }[]>(config, '/api/v3/rootfolder');
+	const rows = await radarrRequest<{ id?: number; path?: string; freeSpace?: number }[]>(
+		config,
+		'/api/v3/rootfolder'
+	);
 	return rows.flatMap((row) => {
 		const id = positiveId(row.id);
 		return id && row.path ? [{ id, path: row.path, freeSpace: row.freeSpace ?? null }] : [];
 	});
 }
 
-export async function getRadarrQualityProfiles(config: RadarrConnection): Promise<RadarrQualityProfile[]> {
-	const rows = await radarrRequest<{ id?: number; name?: string }[]>(config, '/api/v3/qualityprofile');
+export async function getRadarrQualityProfiles(
+	config: RadarrConnection
+): Promise<RadarrQualityProfile[]> {
+	const rows = await radarrRequest<{ id?: number; name?: string }[]>(
+		config,
+		'/api/v3/qualityprofile'
+	);
 	return rows.flatMap((row) => {
 		const id = positiveId(row.id);
 		return id && row.name ? [{ id, name: row.name }] : [];

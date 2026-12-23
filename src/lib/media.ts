@@ -105,10 +105,6 @@ export function mediaTypeFor(kind: TitleKind): MediaType {
 	return kind === 'series' ? 'tv' : 'movie';
 }
 
-export function titleHref(mediaType: MediaType, tmdbId: number) {
-	return `/${mediaType}/${tmdbId}`;
-}
-
 export function mediaLabel(mediaType: MediaType) {
 	return mediaType === 'movie' ? 'Film' : 'Serie';
 }

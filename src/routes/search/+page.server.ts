@@ -1,6 +1,18 @@
 import { isMediaType, kindFor, positiveId, type WatchStatus } from '#lib/media.js';
-import { clearWatchStatus, metadataLanguageFor, saveWatchStatus, watchStatusesFor } from '#lib/server/catalog.js';
-import { getTitle, mediaFilter, searchTmdb, tmdbConfigured, tmdbLanguage, type SearchHit } from '#lib/server/tmdb.js';
+import {
+	clearWatchStatus,
+	metadataLanguageFor,
+	saveWatchStatus,
+	watchStatusesFor
+} from '#lib/server/catalog.js';
+import {
+	getTitle,
+	mediaFilter,
+	searchTmdb,
+	tmdbConfigured,
+	tmdbLanguage,
+	type SearchHit
+} from '#lib/server/tmdb.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -52,12 +64,15 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const mediaType = String(form.get('mediaType') ?? '');
 		const tmdbId = positiveId(form.get('tmdbId'));
-		if (!isMediaType(mediaType) || !tmdbId) return fail(400, { message: 'Der Titel ist ungültig.' });
+		if (!isMediaType(mediaType) || !tmdbId)
+			return fail(400, { message: 'Der Titel ist ungültig.' });
 
 		const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
 		if (!remote.ok) {
-			if (remote.reason === 'not-found') return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
-			if (remote.reason === 'missing-key') return fail(400, { message: 'Die Filmdaten sind noch nicht eingerichtet.' });
+			if (remote.reason === 'not-found')
+				return fail(404, { message: 'Der Titel wurde nicht gefunden.' });
+			if (remote.reason === 'missing-key')
+				return fail(400, { message: 'Die Filmdaten sind noch nicht eingerichtet.' });
 			return fail(503, { message: 'Die Filmdaten sind gerade nicht erreichbar.' });
 		}
 
@@ -69,7 +84,8 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const mediaType = String(form.get('mediaType') ?? '');
 		const tmdbId = positiveId(form.get('tmdbId'));
-		if (!isMediaType(mediaType) || !tmdbId) return fail(400, { message: 'Der Titel ist ungültig.' });
+		if (!isMediaType(mediaType) || !tmdbId)
+			return fail(400, { message: 'Der Titel ist ungültig.' });
 		await clearWatchStatus(locals.user.id, kindFor(mediaType), tmdbId);
 		redirect(303, searchLocation(url));
 	}

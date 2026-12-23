@@ -37,7 +37,9 @@ export async function jellyfinConfigRow() {
 		return row;
 	}
 	const webhookSecret = randomBytes(24).toString('hex');
-	await db.insert(jellyfinConfig).values({ id: 1, syncIntervalMinutes: 15, webhookSecret, lastSyncStatus: 'idle' });
+	await db
+		.insert(jellyfinConfig)
+		.values({ id: 1, syncIntervalMinutes: 15, webhookSecret, lastSyncStatus: 'idle' });
 	return jellyfinConfigRow();
 }
 

@@ -1,5 +1,12 @@
 import { command, getRequestEvent } from '$app/server';
-import { isDateMode, isMediaType, kindFor, positiveId, type DateChoice, type MediaType } from '#lib/media.js';
+import {
+	isDateMode,
+	isMediaType,
+	kindFor,
+	positiveId,
+	type DateChoice,
+	type MediaType
+} from '#lib/media.js';
 import {
 	episodeWatchCounts,
 	findTitle,
@@ -20,7 +27,9 @@ function schema<T>(validate: (value: unknown) => T | null, message: string) {
 			version: 1 as const,
 			vendor: 'shelf',
 			types: undefined as unknown as { input: T; output: T },
-			validate(value: unknown): { value: T; issues?: undefined } | { issues: { message: string }[] } {
+			validate(
+				value: unknown
+			): { value: T; issues?: undefined } | { issues: { message: string }[] } {
 				const parsed = validate(value);
 				if (!parsed) return { issues: [{ message }] };
 				return { value: parsed };
@@ -52,9 +61,10 @@ type LogInput = {
 function dateChoiceFrom(value: object): DateChoice | null {
 	const mode = 'mode' in value && typeof value.mode === 'string' ? value.mode : 'now';
 	if (!isDateMode(mode)) return null;
-	const customAt = 'customAt' in value && typeof value.customAt === 'string' ? value.customAt : undefined;
-	const beforeId = 'beforeId' in value ? positiveId(value.beforeId) ?? undefined : undefined;
-	const afterId = 'afterId' in value ? positiveId(value.afterId) ?? undefined : undefined;
+	const customAt =
+		'customAt' in value && typeof value.customAt === 'string' ? value.customAt : undefined;
+	const beforeId = 'beforeId' in value ? (positiveId(value.beforeId) ?? undefined) : undefined;
+	const afterId = 'afterId' in value ? (positiveId(value.afterId) ?? undefined) : undefined;
 	if (mode === 'custom' && !customAt) return null;
 	if (mode === 'between' && !beforeId && !afterId) return null;
 	return { mode, customAt, beforeId, afterId };
@@ -155,9 +165,7 @@ export const logEpisodesWatched = command(logInput, async (input) => {
 
 	const titleId = await upsertTitle(title, language);
 	const watched = await episodeWatchCounts(user.id, titleId);
-	const watchedKeys = new Set(
-		watched.map((row) => `${row.seasonNumber}-${row.episodeNumber}`)
-	);
+	const watchedKeys = new Set(watched.map((row) => `${row.seasonNumber}-${row.episodeNumber}`));
 	const showRuntime = title.runtimeMinutes;
 
 	let targets: { seasonNumber: number; episode: SeasonEpisode }[] = [];
@@ -193,11 +201,15 @@ export const logEpisodesWatched = command(logInput, async (input) => {
 		targets.push({ seasonNumber: input.seasonNumber, episode: current });
 	}
 
-	const stamps = await timestampsForChoice(user.id, { ...input, mode: input.mode ?? 'now' }, {
-		count: targets.length,
-		runtimes: targets.map((entry) => runtimeOf(entry.episode, showRuntime)),
-		releaseDates: targets.map((entry) => entry.episode.airDate)
-	});
+	const stamps = await timestampsForChoice(
+		user.id,
+		{ ...input, mode: input.mode ?? 'now' },
+		{
+			count: targets.length,
+			runtimes: targets.map((entry) => runtimeOf(entry.episode, showRuntime)),
+			releaseDates: targets.map((entry) => entry.episode.airDate)
+		}
+	);
 	const entries = targets.map((entry, index) => ({
 		seasonNumber: entry.seasonNumber,
 		episodeNumber: entry.episode.episodeNumber,
@@ -213,12 +225,7 @@ export const getWatchHistoryEntries = command(historyInput, async (input) => {
 	const user = await requireUser();
 	const stored = await findTitle(kindFor(input.mediaType), input.tmdbId);
 	if (!stored) return { entries: [] };
-	const rows = await listTitleHistory(
-		user.id,
-		stored.id,
-		input.seasonNumber,
-		input.episodeNumber
-	);
+	const rows = await listTitleHistory(user.id, stored.id, input.seasonNumber, input.episodeNumber);
 	const dated = rows.filter((row) => row.watchedAt);
 	const undated = rows.filter((row) => !row.watchedAt);
 	return { entries: [...dated, ...undated] };

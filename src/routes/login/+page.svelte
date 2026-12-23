@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -20,16 +21,29 @@
 			{/if}
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">E-Mail</span>
-				<input class="input w-full" name="email" type="email" autocomplete="email" required value={form?.email ?? ''} />
+				<input
+					class="input w-full"
+					name="email"
+					type="email"
+					autocomplete="email"
+					required
+					value={form?.email ?? ''}
+				/>
 			</label>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Passwort</span>
-				<input class="input w-full" name="password" type="password" autocomplete="current-password" required />
+				<input
+					class="input w-full"
+					name="password"
+					type="password"
+					autocomplete="current-password"
+					required
+				/>
 			</label>
 			<button class="btn btn-primary" type="submit">Anmelden</button>
 			{#if data.openRegistration}
 				<p class="text-center text-sm">
-					Noch kein Konto? <a class="link" href="/register">Registrieren</a>
+					Noch kein Konto? <a class="link" href={resolve('/register')}>Registrieren</a>
 				</p>
 			{/if}
 		</div>

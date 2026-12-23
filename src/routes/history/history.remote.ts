@@ -13,20 +13,24 @@ const historyPageInput = {
 		version: 1 as const,
 		vendor: 'shelf',
 		types: undefined as unknown as { input: HistoryPageInput; output: HistoryPageInput },
-		validate(value: unknown):
-			| { value: HistoryPageInput; issues?: undefined }
-			| { issues: { message: string }[] } {
+		validate(
+			value: unknown
+		): { value: HistoryPageInput; issues?: undefined } | { issues: { message: string }[] } {
 			if (value == null) return { value: {} };
 			if (typeof value !== 'object') return { issues: [{ message: 'Der Verlauf ist ungültig.' }] };
-			const queryText = 'query' in value && typeof value.query === 'string' ? value.query : undefined;
+			const queryText =
+				'query' in value && typeof value.query === 'string' ? value.query : undefined;
 			if (!('cursor' in value) || value.cursor == null) return { value: { query: queryText } };
-			if (typeof value.cursor !== 'object') return { issues: [{ message: 'Der Verlauf ist ungültig.' }] };
+			if (typeof value.cursor !== 'object')
+				return { issues: [{ message: 'Der Verlauf ist ungültig.' }] };
 			const id = positiveId('id' in value.cursor ? value.cursor.id : null);
 			const watchedAt =
-				'watchedAt' in value.cursor && (typeof value.cursor.watchedAt === 'string' || value.cursor.watchedAt === null)
+				'watchedAt' in value.cursor &&
+				(typeof value.cursor.watchedAt === 'string' || value.cursor.watchedAt === null)
 					? value.cursor.watchedAt
 					: undefined;
-			if (!id || watchedAt === undefined) return { issues: [{ message: 'Der Verlauf ist ungültig.' }] };
+			if (!id || watchedAt === undefined)
+				return { issues: [{ message: 'Der Verlauf ist ungültig.' }] };
 			return { value: { cursor: { id, watchedAt }, query: queryText } };
 		}
 	}

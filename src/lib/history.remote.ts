@@ -19,7 +19,9 @@ function schema<T>(validate: (value: unknown) => T | null, message: string) {
 			version: 1 as const,
 			vendor: 'shelf',
 			types: undefined as unknown as { input: T; output: T },
-			validate(value: unknown): { value: T; issues?: undefined } | { issues: { message: string }[] } {
+			validate(
+				value: unknown
+			): { value: T; issues?: undefined } | { issues: { message: string }[] } {
 				const parsed = validate(value);
 				if (!parsed) return { issues: [{ message }] };
 				return { value: parsed };
@@ -31,9 +33,10 @@ function schema<T>(validate: (value: unknown) => T | null, message: string) {
 function dateChoiceFrom(value: object): DateChoice | null {
 	const mode = 'mode' in value && typeof value.mode === 'string' ? value.mode : 'now';
 	if (!isDateMode(mode)) return null;
-	const customAt = 'customAt' in value && typeof value.customAt === 'string' ? value.customAt : undefined;
-	const beforeId = 'beforeId' in value ? positiveId(value.beforeId) ?? undefined : undefined;
-	const afterId = 'afterId' in value ? positiveId(value.afterId) ?? undefined : undefined;
+	const customAt =
+		'customAt' in value && typeof value.customAt === 'string' ? value.customAt : undefined;
+	const beforeId = 'beforeId' in value ? (positiveId(value.beforeId) ?? undefined) : undefined;
+	const afterId = 'afterId' in value ? (positiveId(value.afterId) ?? undefined) : undefined;
 	if (mode === 'custom' && !customAt) return null;
 	if (mode === 'between' && !beforeId && !afterId) return null;
 	return { mode, customAt, beforeId, afterId };
@@ -49,7 +52,8 @@ const movieInput = schema((value): MovieInput | null => {
 }, 'Der Titel ist ungültig.');
 
 const anchorsInput = schema((value) => {
-	if (!value || typeof value !== 'object' || !('tmdbId' in value) || !('mediaType' in value)) return null;
+	if (!value || typeof value !== 'object' || !('tmdbId' in value) || !('mediaType' in value))
+		return null;
 	const tmdbId = positiveId(value.tmdbId);
 	const mediaType = String(value.mediaType);
 	if (!tmdbId || (mediaType !== 'movie' && mediaType !== 'tv')) return null;

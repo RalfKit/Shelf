@@ -51,5 +51,8 @@ export const auth = betterAuth({
 			}
 		}
 	},
-	plugins: [admin({ defaultRole: 'user', adminRoles: ['admin'] }), sveltekitCookies(getRequestEvent)]
+	plugins: [
+		admin({ defaultRole: 'user', adminRoles: ['admin'] }),
+		sveltekitCookies(getRequestEvent)
+	]
 });

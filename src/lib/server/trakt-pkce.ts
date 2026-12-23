@@ -32,7 +32,9 @@ export function encodePkceState(value: TraktPkceState) {
 export function decodePkceState(raw: string | undefined): TraktPkceState | null {
 	if (!raw) return null;
 	try {
-		const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as Partial<TraktPkceState>;
+		const parsed = JSON.parse(
+			Buffer.from(raw, 'base64url').toString('utf8')
+		) as Partial<TraktPkceState>;
 		if (
 			!parsed.state ||
 			!parsed.codeVerifier ||

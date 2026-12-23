@@ -1,4 +1,11 @@
-import { isMediaType, isWatchStatus, kindFor, mediaTypeFor, positiveId, yearFrom } from '#lib/media.js';
+import {
+	isMediaType,
+	isWatchStatus,
+	kindFor,
+	mediaTypeFor,
+	positiveId,
+	yearFrom
+} from '#lib/media.js';
 import { clearWatchStatus, listWatchlist, removeWatchItem } from '#lib/server/catalog.js';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';

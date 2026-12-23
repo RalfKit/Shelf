@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import WatchlistToggle from '#lib/components/WatchlistToggle.svelte';
-	import { titleHref } from '#lib/media.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -16,11 +17,11 @@
 	] as const;
 
 	function filterHref(type: string) {
-		const params = new URLSearchParams();
+		const params = new SvelteURLSearchParams();
 		if (data.q) params.set('q', data.q);
 		if (type !== 'all') params.set('type', type);
 		const query = params.toString();
-		return query ? `/search?${query}` : '/search';
+		return query ? resolve(`/search?${query}`) : resolve('/search');
 	}
 
 	function resultId(result: { mediaType: string; id: number }) {
@@ -28,7 +29,7 @@
 	}
 
 	function searchAction(name: 'add' | 'remove') {
-		const params = new URLSearchParams(page.url.search);
+		const params = new SvelteURLSearchParams(page.url.search);
 		for (const key of [...params.keys()]) {
 			if (key.startsWith('/')) params.delete(key);
 		}
@@ -54,7 +55,7 @@
 		<nav class="flex gap-1 overflow-x-auto overflow-y-hidden py-1.5" aria-label="Medientyp">
 			{#each filters as filter (filter.type)}
 				<a
-					class={['btn btn-sm shrink-0', data.type === filter.type ? 'btn-active' : 'btn-ghost']}
+					class={['btn shrink-0 btn-sm', data.type === filter.type ? 'btn-active' : 'btn-ghost']}
 					href={filterHref(filter.type)}
 					aria-current={data.type === filter.type ? 'page' : undefined}
 				>
@@ -84,11 +85,13 @@
 	{:else if data.results.length === 0}
 		<p class="text-sm opacity-70">Keine Treffer für „{data.q}“.</p>
 	{:else}
-		<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
+		<ul
+			class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
+		>
 			{#each data.results as result (result.mediaType + '-' + result.id)}
 				{@const id = resultId(result)}
 				<PosterCard
-					href={titleHref(result.mediaType, result.id)}
+					tmdbId={result.id}
 					title={result.title}
 					year={result.year}
 					mediaType={result.mediaType}

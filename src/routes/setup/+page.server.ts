@@ -9,7 +9,11 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const parsed = readAccount(form, false);
 		if (isInputError(parsed)) {
-			return fail(400, { message: parsed.error, email: String(form.get('email') ?? ''), name: String(form.get('name') ?? '') });
+			return fail(400, {
+				message: parsed.error,
+				email: String(form.get('email') ?? ''),
+				name: String(form.get('name') ?? '')
+			});
 		}
 
 		try {

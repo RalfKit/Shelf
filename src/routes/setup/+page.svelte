@@ -20,7 +20,14 @@
 			{/if}
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">E-Mail</span>
-				<input class="input w-full" name="email" type="email" autocomplete="email" required value={form?.email ?? ''} />
+				<input
+					class="input w-full"
+					name="email"
+					type="email"
+					autocomplete="email"
+					required
+					value={form?.email ?? ''}
+				/>
 			</label>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Name</span>
@@ -28,11 +35,23 @@
 			</label>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Passwort</span>
-				<input class="input w-full" name="password" type="password" autocomplete="new-password" required />
+				<input
+					class="input w-full"
+					name="password"
+					type="password"
+					autocomplete="new-password"
+					required
+				/>
 			</label>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Passwort wiederholen</span>
-				<input class="input w-full" name="passwordAgain" type="password" autocomplete="new-password" required />
+				<input
+					class="input w-full"
+					name="passwordAgain"
+					type="password"
+					autocomplete="new-password"
+					required
+				/>
 			</label>
 			<button class="btn btn-primary" type="submit">Admin anlegen</button>
 		</div>

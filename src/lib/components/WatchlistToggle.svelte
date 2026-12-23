@@ -25,7 +25,12 @@
 	function errorMessage(cause: unknown) {
 		if (cause && typeof cause === 'object' && 'body' in cause) {
 			const body = cause.body;
-			if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') {
+			if (
+				body &&
+				typeof body === 'object' &&
+				'message' in body &&
+				typeof body.message === 'string'
+			) {
 				return body.message;
 			}
 		}
@@ -67,7 +72,7 @@
 		aria-busy={pending || undefined}
 	>
 		{#if pending}
-			<span class="loading loading-spinner loading-sm"></span>
+			<span class="loading loading-sm loading-spinner"></span>
 		{:else if listed}
 			<svg
 				xmlns="http://www.w3.org/2000/svg"
