@@ -113,6 +113,20 @@ export function mediaLabel(mediaType: MediaType) {
 	return mediaType === 'movie' ? 'Film' : 'Serie';
 }
 
+export function normalizeHistoryWatchedAt(value: string | null | undefined) {
+	if (!value) return null;
+	const trimmed = value.trim();
+	if (!trimmed) return null;
+	const numeric = /^[0-9]+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+	const time = Number.isFinite(numeric)
+		? numeric < 1e12
+			? numeric * 1000
+			: numeric
+		: new Date(trimmed).getTime();
+	if (Number.isNaN(time) || time <= Date.parse('1970-01-02T00:00:00Z')) return null;
+	return trimmed;
+}
+
 export function historySourceLabel(source: string) {
 	if (source === 'jellyfin') return 'Jellyfin';
 	if (source === 'trakt') return 'Trakt';

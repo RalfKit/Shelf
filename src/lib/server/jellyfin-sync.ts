@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { kindFor, type MediaType } from '#lib/media.js';
+import { kindFor, normalizeHistoryWatchedAt, type MediaType } from '#lib/media.js';
 import { findTitle, metadataLanguageFor, trackAfterWatch, upsertTitle } from './catalog.js';
 import { clearJellyfinEpochDates, db, dedupeWatchHistory } from './db/index.js';
 import { jellyfinConfig, jellyfinLibrary, titles, user, watchHistory, watchlist } from './db/schema.js';
@@ -303,26 +303,27 @@ async function importUser(userId: string, jellyfinUserId: string) {
 		for (const item of items) {
 			const key = historyKey(titleId, item.seasonNumber, item.episodeNumber);
 			const existing = history.get(key) ?? [];
-			if (alreadyImported(existing, item.lastPlayedAt)) continue;
-			if (!item.lastPlayedAt && existing.some((row) => row.watchedAt == null)) continue;
+			const watchedAt = normalizeHistoryWatchedAt(item.lastPlayedAt);
+			if (alreadyImported(existing, watchedAt)) continue;
+			if (!watchedAt && existing.some((row) => row.watchedAt == null)) continue;
 			const createdAt = stamp();
 			inserts.push({
 				userId,
 				titleId,
 				seasonNumber: item.seasonNumber,
 				episodeNumber: item.episodeNumber,
-				watchedAt: item.lastPlayedAt,
+				watchedAt,
 				source: 'jellyfin',
 				createdAt
 			});
-			existing.push({ watchedAt: item.lastPlayedAt });
+			existing.push({ watchedAt });
 			history.set(key, existing);
 			if (item.mediaType === 'movie') movies += 1;
 			else episodes += 1;
 		}
 
 		for (let index = 0; index < inserts.length; index += 50) {
-			await db.insert(watchHistory).values(inserts.slice(index, index + 50));
+			await db.insert(watchHistory).values(inserts.slice(index, index + 50)).onConflictDoNothing();
 		}
 		await trackAfterWatch(userId, titleId);
 		processed += 1;

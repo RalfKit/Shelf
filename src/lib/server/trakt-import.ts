@@ -1,3 +1,4 @@
+import { normalizeHistoryWatchedAt } from '#lib/media.js';
 import { and, eq } from 'drizzle-orm';
 import {
 	effectiveStatusForTitle,
@@ -337,7 +338,7 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 			for (const row of movies) {
 				const tmdbId = positiveTmdb(row.movie?.ids?.tmdb);
 				const titleId = tmdbId ? titleIds.get(`movie-${tmdbId}`) : undefined;
-				if (titleId) queueHistory(titleId, null, null, row.watched_at ?? null);
+				if (titleId) queueHistory(titleId, null, null, normalizeHistoryWatchedAt(row.watched_at));
 				processed += 1;
 				if (processed % 50 === 0) {
 					setProgress(userId, { processed });
@@ -350,7 +351,7 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 				const season = row.episode?.season;
 				const episode = row.episode?.number;
 				if (titleId && typeof season === 'number' && typeof episode === 'number') {
-					queueHistory(titleId, season, episode, row.watched_at ?? null);
+					queueHistory(titleId, season, episode, normalizeHistoryWatchedAt(row.watched_at));
 				}
 				processed += 1;
 				if (processed % 50 === 0) {

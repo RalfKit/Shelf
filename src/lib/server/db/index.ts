@@ -77,25 +77,71 @@ export function ensureTraktHistorySource() {
 	client.exec('PRAGMA foreign_keys = ON');
 }
 
+function jellyfinEpochSql(alias = '') {
+	const column = (name: string) => (alias ? `${alias}.${name}` : name);
+	return `
+		${column('source')} = 'jellyfin'
+		AND ${column('watched_at')} IS NOT NULL
+		AND (
+			${column('watched_at')} <= '1970-01-02T00:00:00Z'
+			OR ${column('watched_at')} GLOB '0001-*'
+			OR (
+				${column('watched_at')} NOT GLOB '*[^0-9]*'
+				AND CAST(${column('watched_at')} AS INTEGER) <= 86400
+			)
+		)
+	`;
+}
+
 export function clearJellyfinEpochDates() {
 	const table = client
 		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'watch_history'")
 		.get();
 	if (!table) return;
-	client.exec(`
-		UPDATE watch_history
-		SET watched_at = NULL
-		WHERE source = 'jellyfin'
-			AND watched_at IS NOT NULL
-			AND (
-				watched_at <= '1970-01-02T00:00:00Z'
-				OR watched_at GLOB '0001-*'
-				OR (
-					watched_at NOT GLOB '*[^0-9]*'
-					AND CAST(watched_at AS INTEGER) <= 86400
-				)
+	client.exec('BEGIN');
+	try {
+		client.exec(`
+			DELETE FROM watch_history
+			WHERE id IN (
+				SELECT epoch.id
+				FROM watch_history AS epoch
+				WHERE ${jellyfinEpochSql('epoch')}
+					AND EXISTS (
+						SELECT 1
+						FROM watch_history AS undated
+						WHERE undated.watched_at IS NULL
+							AND undated.user_id = epoch.user_id
+							AND undated.title_id = epoch.title_id
+							AND COALESCE(undated.season_number, -1) = COALESCE(epoch.season_number, -1)
+							AND COALESCE(undated.episode_number, -1) = COALESCE(epoch.episode_number, -1)
+					)
 			)
-	`);
+		`);
+		client.exec(`
+			DELETE FROM watch_history
+			WHERE id IN (
+				SELECT id FROM (
+					SELECT id,
+						ROW_NUMBER() OVER (
+							PARTITION BY user_id, title_id, COALESCE(season_number, -1), COALESCE(episode_number, -1)
+							ORDER BY id
+						) AS rn
+					FROM watch_history
+					WHERE ${jellyfinEpochSql()}
+				)
+				WHERE rn > 1
+			)
+		`);
+		client.exec(`
+			UPDATE watch_history
+			SET watched_at = NULL
+			WHERE ${jellyfinEpochSql()}
+		`);
+		client.exec('COMMIT');
+	} catch (error) {
+		client.exec('ROLLBACK');
+		throw error;
+	}
 }
 
 export function dedupeWatchHistory() {
