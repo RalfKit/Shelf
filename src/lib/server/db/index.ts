@@ -77,11 +77,10 @@ export function ensureTraktHistorySource() {
 	client.exec('PRAGMA foreign_keys = ON');
 }
 
-function jellyfinEpochSql(alias = '') {
+function epochWatchDateSql(alias = '') {
 	const column = (name: string) => (alias ? `${alias}.${name}` : name);
 	return `
-		${column('source')} = 'jellyfin'
-		AND ${column('watched_at')} IS NOT NULL
+		${column('watched_at')} IS NOT NULL
 		AND (
 			${column('watched_at')} <= '1970-01-02T00:00:00Z'
 			OR ${column('watched_at')} GLOB '0001-*'
@@ -105,7 +104,7 @@ export function clearJellyfinEpochDates() {
 			WHERE id IN (
 				SELECT epoch.id
 				FROM watch_history AS epoch
-				WHERE ${jellyfinEpochSql('epoch')}
+				WHERE ${epochWatchDateSql('epoch')}
 					AND EXISTS (
 						SELECT 1
 						FROM watch_history AS undated
@@ -127,7 +126,7 @@ export function clearJellyfinEpochDates() {
 							ORDER BY id
 						) AS rn
 					FROM watch_history
-					WHERE ${jellyfinEpochSql()}
+					WHERE ${epochWatchDateSql()}
 				)
 				WHERE rn > 1
 			)
@@ -135,7 +134,7 @@ export function clearJellyfinEpochDates() {
 		client.exec(`
 			UPDATE watch_history
 			SET watched_at = NULL
-			WHERE ${jellyfinEpochSql()}
+			WHERE ${epochWatchDateSql()}
 		`);
 		client.exec('COMMIT');
 	} catch (error) {
