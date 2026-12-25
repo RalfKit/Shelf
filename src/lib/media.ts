@@ -76,6 +76,7 @@ export type TitleInfo = {
 	releaseDate: string | null;
 	year: string | null;
 	runtimeMinutes: number | null;
+	tmdbStatus: string | null;
 	posterPath: string | null;
 	backdropPath: string | null;
 	genres: string[];
@@ -107,6 +108,25 @@ export function mediaTypeFor(kind: TitleKind): MediaType {
 
 export function mediaLabel(mediaType: MediaType) {
 	return mediaType === 'movie' ? 'Film' : 'Serie';
+}
+
+const tmdbStatusLabels: Record<string, string> = {
+	'Returning Series': 'laufend',
+	Ended: 'abgeschlossen',
+	Canceled: 'abgesetzt',
+	Cancelled: 'abgesetzt',
+	'In Production': 'in Produktion',
+	Planned: 'geplant',
+	Released: 'veröffentlicht',
+	Rumored: 'Gerücht',
+	'Post Production': 'Postproduktion',
+	Pilot: 'Pilot'
+};
+
+export function tmdbStatusLabel(status: string | null | undefined) {
+	const value = status?.trim();
+	if (!value) return null;
+	return tmdbStatusLabels[value] ?? value;
 }
 
 export function normalizeHistoryWatchedAt(value: string | null | undefined) {

@@ -4,6 +4,12 @@
 	themes: light, dark, dim;
 }
 
+html,
+body {
+	max-width: 100%;
+	overflow-x: clip;
+}
+
 @plugin 'daisyui/theme' {
 	name: 'shelf-light';
 	default: true;

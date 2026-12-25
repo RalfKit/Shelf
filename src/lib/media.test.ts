@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { jellyfinPlayedAt } from './server/jellyfin.js';
-import { normalizeHistoryWatchedAt } from './media.js';
+import { normalizeHistoryWatchedAt, tmdbStatusLabel } from './media.js';
 
 describe('normalizeHistoryWatchedAt', () => {
 	it('keeps a real ISO timestamp', () => {
@@ -22,6 +22,26 @@ describe('normalizeHistoryWatchedAt', () => {
 		expect(normalizeHistoryWatchedAt('86400')).toBeNull();
 		expect(normalizeHistoryWatchedAt('1717272900')).toBe('1717272900');
 		expect(normalizeHistoryWatchedAt('1717272900000')).toBe('1717272900000');
+	});
+});
+
+describe('tmdbStatusLabel', () => {
+	it('maps TMDB release states to German labels', () => {
+		expect(tmdbStatusLabel('Returning Series')).toBe('laufend');
+		expect(tmdbStatusLabel('Ended')).toBe('abgeschlossen');
+		expect(tmdbStatusLabel('Canceled')).toBe('abgesetzt');
+		expect(tmdbStatusLabel('In Production')).toBe('in Produktion');
+		expect(tmdbStatusLabel('Planned')).toBe('geplant');
+		expect(tmdbStatusLabel('Released')).toBe('veröffentlicht');
+		expect(tmdbStatusLabel('Post Production')).toBe('Postproduktion');
+		expect(tmdbStatusLabel('Rumored')).toBe('Gerücht');
+		expect(tmdbStatusLabel('Pilot')).toBe('Pilot');
+	});
+
+	it('keeps unknown values and hides empty ones', () => {
+		expect(tmdbStatusLabel('Something New')).toBe('Something New');
+		expect(tmdbStatusLabel('  ')).toBeNull();
+		expect(tmdbStatusLabel(null)).toBeNull();
 	});
 });
 

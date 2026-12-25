@@ -97,7 +97,12 @@
 </script>
 
 <dialog class="modal" {@attach syncDialog} onclose={onClose}>
-	<div class="modal-box max-w-full overflow-x-hidden">
+	<div
+		class={[
+			'modal-box max-w-full overflow-x-hidden p-4',
+			choice.mode === 'between' ? 'sm:max-w-md' : 'sm:max-w-sm'
+		]}
+	>
 		<h3 class="text-lg font-semibold wrap-break-word">{heading}</h3>
 		<p class="mt-1 text-sm opacity-70">Wann hast du das gesehen?</p>
 		{#if errorMessage}

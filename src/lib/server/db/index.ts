@@ -49,6 +49,7 @@ function initialize() {
 	ensureThemeColumn();
 	ensureWatchHistoryTable();
 	ensureStatusSchema();
+	ensureTmdbStatusColumn();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
 	ensureRadarrSchema();
@@ -409,6 +410,15 @@ export function ensureTraktSchema() {
 		dbClient.exec('ALTER TABLE trakt_user_auth ADD COLUMN redirect_uri TEXT');
 	}
 	dbClient.prepare('INSERT OR IGNORE INTO trakt_config (id) VALUES (1)').run();
+}
+
+export function ensureTmdbStatusColumn() {
+	const dbClient = sqlite();
+	const titlesTable = dbClient
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'titles'")
+		.get();
+	if (!titlesTable || hasColumn('titles', 'tmdb_status')) return;
+	dbClient.exec('ALTER TABLE titles ADD COLUMN tmdb_status TEXT');
 }
 
 export function ensureThemeColumn() {

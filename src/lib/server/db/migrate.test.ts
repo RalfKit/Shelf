@@ -50,6 +50,8 @@ describe('baseline migrations', () => {
 			])
 		);
 		expect(client.prepare('SELECT 1 AS ok').get()).toEqual({ ok: 1 });
+		const titleColumns = client.prepare('PRAGMA table_info(titles)').all() as { name: string }[];
+		expect(titleColumns.some((column) => column.name === 'tmdb_status')).toBe(true);
 		client.close();
 	});
 
@@ -58,6 +60,10 @@ describe('baseline migrations', () => {
 		const seeded = new DatabaseSync(path);
 		migrate(drizzle({ client: seeded }), { migrationsFolder });
 		seeded.exec('DROP TABLE __drizzle_migrations');
+		const titleColumns = seeded.prepare('PRAGMA table_info(titles)').all() as { name: string }[];
+		if (titleColumns.some((column) => column.name === 'tmdb_status')) {
+			seeded.exec('ALTER TABLE titles DROP COLUMN tmdb_status');
+		}
 		seeded.close();
 
 		const client = new DatabaseSync(path);
@@ -66,6 +72,35 @@ describe('baseline migrations', () => {
 			expect.arrayContaining(['user', 'titles', 'watch_history', '__drizzle_migrations'])
 		);
 		expect(client.prepare('SELECT 1 AS ok').get()).toEqual({ ok: 1 });
+		client.close();
+	});
+
+	it('adds tmdb_status to existing title rows without rewriting them', () => {
+		const path = tempDbPath();
+		const seeded = new DatabaseSync(path);
+		migrate(drizzle({ client: seeded }), { migrationsFolder });
+		seeded.exec('ALTER TABLE titles DROP COLUMN tmdb_status');
+		seeded.exec(
+			'DELETE FROM __drizzle_migrations WHERE id = (SELECT MAX(id) FROM __drizzle_migrations)'
+		);
+		seeded
+			.prepare(
+				`INSERT INTO titles (kind, tmdb_id, title, genres, metadata_language, updated_at)
+				 VALUES ('movie', 550, 'Fight Club', '[]', 'de', '2026-01-01T00:00:00.000Z')`
+			)
+			.run();
+		seeded.close();
+
+		const client = new DatabaseSync(path);
+		expect(() => migrate(drizzle({ client }), { migrationsFolder })).not.toThrow();
+		const titleColumns = client.prepare('PRAGMA table_info(titles)').all() as { name: string }[];
+		expect(titleColumns.some((column) => column.name === 'tmdb_status')).toBe(true);
+		expect(
+			client.prepare('SELECT title, tmdb_status FROM titles WHERE tmdb_id = 550').get()
+		).toEqual({
+			title: 'Fight Club',
+			tmdb_status: null
+		});
 		client.close();
 	});
 });
