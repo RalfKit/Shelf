@@ -1,7 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { traktUserAuthRow } from '#lib/server/trakt-config.js';
 import {
-	isTraktDuplicateMode,
 	triggerTraktImportInBackground,
 	type TraktImportOptions
 } from '#lib/server/trakt-import.js';
@@ -18,13 +17,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	} catch {
 		body = {};
 	}
-	const duplicateMode = String(body.duplicateMode ?? 'skip_existing_item');
-	if (!isTraktDuplicateMode(duplicateMode)) error(400, 'Der Dublettenmodus ist ungültig.');
 	const options: TraktImportOptions = {
 		importHistory: body.importHistory !== false,
 		importWatchlist: body.importWatchlist !== false,
-		importRatings: body.importRatings !== false,
-		duplicateMode
+		importRatings: body.importRatings !== false
 	};
 	const started = triggerTraktImportInBackground(locals.user.id, options);
 	return json({

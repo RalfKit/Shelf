@@ -141,6 +141,32 @@
 					? 'Neue Personen können sich selbst ein Konto anlegen.'
 					: 'Neue Personen können sich nicht selbst registrieren.'}
 			</p>
+			<form
+				method="POST"
+				action="?/verlauf"
+				class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+			>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Dubletten-Fenster (Minuten)</span>
+					<input
+						class="input w-full"
+						name="watchDuplicateWindowMinutes"
+						type="number"
+						min="0"
+						max="1440"
+						step="1"
+						required
+						value={data.watchDuplicateWindowMinutes}
+					/>
+					<span class="text-xs opacity-70">
+						Einträge zum selben Film oder zur selben Folge gelten als dieselbe Wiedergabe, wenn ihre
+						Zeitstempel höchstens so viele Minuten auseinanderliegen. Standard: 30. Gilt für
+						Jellyfin-Sync und Trakt-Import. Vorhandene zeitnahe Dubletten werden dabei
+						zusammengeführt.
+					</span>
+				</label>
+				<button class="btn btn-primary" type="submit">Speichern</button>
+			</form>
 		</div>
 	</section>
 

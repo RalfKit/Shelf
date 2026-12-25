@@ -98,4 +98,48 @@ describe('dedupeWatchHistory', () => {
 			{ source: 'manual', watchedAt: '2024-06-02T20:00:00.000Z' }
 		]);
 	});
+
+	it('merges nearby jellyfin duplicates and keeps the later timestamp', () => {
+		const client = openHistoryDb();
+		insertWatch(client, {
+			seasonNumber: 1,
+			episodeNumber: 2,
+			watchedAt: '2024-06-01T20:00:00.000Z',
+			source: 'jellyfin'
+		});
+		insertWatch(client, {
+			seasonNumber: 1,
+			episodeNumber: 2,
+			watchedAt: '2024-06-01T20:12:00.000Z',
+			source: 'jellyfin'
+		});
+		insertWatch(client, {
+			seasonNumber: 1,
+			episodeNumber: 2,
+			watchedAt: null,
+			source: 'trakt'
+		});
+		insertWatch(client, {
+			seasonNumber: 1,
+			episodeNumber: 3,
+			watchedAt: '2024-06-01T20:00:00.000Z',
+			source: 'jellyfin'
+		});
+		insertWatch(client, {
+			seasonNumber: 1,
+			episodeNumber: 3,
+			watchedAt: '2024-06-01T21:00:00.000Z',
+			source: 'jellyfin'
+		});
+
+		dedupeWatchHistory(client, 30);
+		dedupeWatchHistory(client, 30);
+
+		expect(historyRows(client)).toEqual([
+			{ source: 'jellyfin', watchedAt: '2024-06-01T20:12:00.000Z' },
+			{ source: 'trakt', watchedAt: null },
+			{ source: 'jellyfin', watchedAt: '2024-06-01T20:00:00.000Z' },
+			{ source: 'jellyfin', watchedAt: '2024-06-01T21:00:00.000Z' }
+		]);
+	});
 });

@@ -50,6 +50,8 @@ describe('baseline migrations', () => {
 			])
 		);
 		expect(client.prepare('SELECT 1 AS ok').get()).toEqual({ ok: 1 });
+		const columns = client.prepare('PRAGMA table_info(settings)').all() as { name: string }[];
+		expect(columns.some((column) => column.name === 'watch_duplicate_window_minutes')).toBe(true);
 		client.close();
 	});
 
