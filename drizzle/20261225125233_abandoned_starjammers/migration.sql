@@ -1,1 +1,0 @@
-ALTER TABLE `titles` ADD `tmdb_status` text;
