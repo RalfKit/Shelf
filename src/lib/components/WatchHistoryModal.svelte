@@ -131,7 +131,7 @@
 </script>
 
 <dialog class="modal" {@attach syncDialog} onclose={onClose}>
-	<div class="modal-box max-w-full overflow-x-hidden">
+	<div class="modal-box max-w-full overflow-x-hidden sm:max-w-lg">
 		<h3 class="text-lg font-semibold wrap-break-word">{heading}</h3>
 		{#if errorMessage}
 			<p class="mt-3 alert alert-error" role="alert"><span>{errorMessage}</span></p>

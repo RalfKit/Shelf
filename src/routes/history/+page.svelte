@@ -114,14 +114,14 @@
 </svelte:head>
 
 {#snippet historyList(entries: HistoryEntry[])}
-	<ul class="grid gap-2">
+	<ul class="grid min-w-0 gap-2">
 		{#each entries as entry (entry.id)}
 			{@const mediaType = mediaTypeFor(entry.kind)}
 			{@const posterUrl = tmdbImage(entry.posterPath, 'w154')}
 			{@const badge = episodeBadge(entry.seasonNumber, entry.episodeNumber)}
-			<li class="flex items-center gap-3 rounded-box bg-base-100 p-2 shadow-sm">
+			<li class="flex max-w-full min-w-0 items-center gap-3 rounded-box bg-base-100 p-2 shadow-sm">
 				<a
-					class="flex min-w-0 flex-1 items-center gap-3"
+					class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden"
 					href={mediaType === 'tv'
 						? resolve('/tv/[id]', { id: String(entry.tmdbId) })
 						: resolve('/movie/[id]', { id: String(entry.tmdbId) })}
@@ -131,11 +131,11 @@
 							<img class="h-full w-full object-cover" src={posterUrl} alt="" loading="lazy" />
 						{/if}
 					</div>
-					<div class="min-w-0">
+					<div class="min-w-0 flex-1 overflow-hidden">
 						<p class="truncate font-medium">{entry.title}</p>
-						<p class="mt-1 flex flex-wrap items-center gap-1.5 text-sm opacity-70">
+						<p class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-sm opacity-70">
 							{#if badge}<span class="badge badge-outline badge-sm">{badge}</span>{/if}
-							<span>{formatWatchedAt(entry.watchedAt)}</span>
+							<span class="min-w-0 wrap-break-word">{formatWatchedAt(entry.watchedAt)}</span>
 							<span
 								class={entry.source === 'jellyfin' || entry.source === 'trakt'
 									? 'badge badge-outline badge-xs'
@@ -176,7 +176,9 @@
 	</ul>
 {/snippet}
 
-<main class="mx-auto grid w-full gap-6 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+<main
+	class="mx-auto grid w-full max-w-full min-w-0 gap-6 overflow-x-clip px-4 py-4 sm:px-6 sm:py-6 lg:px-8"
+>
 	<div>
 		<h1 class="text-2xl font-semibold">Verlauf</h1>
 		<p class="mt-1 text-sm opacity-70">
@@ -205,7 +207,7 @@
 		</div>
 	{:else}
 		{#if undated.length > 0}
-			<div class="collapse-arrow collapse bg-base-100 shadow-sm">
+			<div class="collapse-arrow collapse max-w-full min-w-0 overflow-hidden bg-base-100 shadow-sm">
 				<input type="checkbox" />
 				<div class="collapse-title font-medium">Ohne Datum ({formatCount(undated.length)})</div>
 				<div class="collapse-content">

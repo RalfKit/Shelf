@@ -14,6 +14,7 @@
 		mediaLabel,
 		ratingScores,
 		tmdbImage,
+		tmdbStatusLabel,
 		watchStatusLabels,
 		type ManualStatus,
 		type RelatedTitle,
@@ -147,6 +148,7 @@
 	});
 
 	let posterUrl = $derived(title ? tmdbImage(title.posterPath, 'w342') : null);
+	let releaseStatus = $derived(title ? tmdbStatusLabel(title.tmdbStatus) : null);
 	let backdropUrl = $derived(title ? tmdbImage(title.backdropPath, 'w780') : null);
 	let showOriginal = $derived(
 		Boolean(title?.originalTitle && title.originalTitle.trim() !== title.title.trim())
@@ -390,6 +392,9 @@
 							<span class="badge badge-outline">
 								{mediaLabel(title.mediaType)}
 							</span>
+							{#if releaseStatus}
+								<span class="badge badge-outline">{releaseStatus}</span>
+							{/if}
 							{#if jellyfinHref}
 								<a
 									class="btn gap-1 btn-outline btn-sm"

@@ -12,6 +12,7 @@ import {
 	ensureTraktSchema,
 	ensureStatusSchema,
 	ensureThemeColumn,
+	ensureTmdbStatusColumn,
 	ensureWatchHistoryTable
 } from '#lib/server/db/index.js';
 import { startJellyfinScheduler } from '#lib/server/jellyfin-sync.js';
@@ -120,6 +121,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	ensureSettingsSchema();
 	ensureWatchHistoryTable();
 	ensureStatusSchema();
+	ensureTmdbStatusColumn();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
 	ensureRadarrSchema();

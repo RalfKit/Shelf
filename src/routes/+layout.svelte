@@ -36,7 +36,7 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<div class="flex min-h-screen flex-col bg-base-200">
+<div class="flex min-h-dvh max-w-full flex-col overflow-x-clip bg-base-200">
 	{#if data.user}
 		<header class="sticky top-0 z-20 border-b border-base-300 bg-base-100">
 			<div class="flex h-14 w-full items-center gap-2 px-4 sm:px-6 lg:px-8">
@@ -112,93 +112,96 @@
 			</div>
 		</header>
 	{/if}
-	<div class={['flex-1', data.user ? 'pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0' : '']}>
+	<div
+		class={[
+			'min-w-0 flex-1',
+			data.user ? 'pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0' : ''
+		]}
+	>
 		{@render children()}
 	</div>
 	{#if data.user}
-		<div class="md:hidden">
-			<nav class="dock z-30" aria-label="Navigation">
-				<a
-					href={resolve('/')}
-					aria-current={current('/') ? 'page' : undefined}
-					class={current('/') ? 'dock-active' : ''}
+		<nav class="dock fixed inset-x-0 bottom-0 z-30 md:hidden" aria-label="Navigation">
+			<a
+				href={resolve('/')}
+				aria-current={current('/') ? 'page' : undefined}
+				class={current('/') ? 'dock-active' : ''}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					class="size-5"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
 				>
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						viewBox="0 0 24 24"
-						class="size-5"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z" />
-					</svg>
-					<span class="dock-label">Startseite</span>
-				</a>
-				<a
-					href={resolve('/watchlist')}
-					aria-current={current('/watchlist') ? 'page' : undefined}
-					class={current('/watchlist') ? 'dock-active' : ''}
+					<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z" />
+				</svg>
+				<span class="dock-label">Startseite</span>
+			</a>
+			<a
+				href={resolve('/watchlist')}
+				aria-current={current('/watchlist') ? 'page' : undefined}
+				class={current('/watchlist') ? 'dock-active' : ''}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					class="size-5"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
 				>
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						viewBox="0 0 24 24"
-						class="size-5"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3-6 3V5a1 1 0 0 1 1-1z" />
-					</svg>
-					<span class="dock-label">Watchlist</span>
-				</a>
-				<a
-					href={resolve('/history')}
-					aria-current={current('/history') ? 'page' : undefined}
-					class={current('/history') ? 'dock-active' : ''}
+					<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3-6 3V5a1 1 0 0 1 1-1z" />
+				</svg>
+				<span class="dock-label">Watchlist</span>
+			</a>
+			<a
+				href={resolve('/history')}
+				aria-current={current('/history') ? 'page' : undefined}
+				class={current('/history') ? 'dock-active' : ''}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					class="size-5"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
 				>
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						viewBox="0 0 24 24"
-						class="size-5"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<circle cx="12" cy="12" r="8" />
-						<path d="M12 8v5l3 2" />
-					</svg>
-					<span class="dock-label">Verlauf</span>
-				</a>
-				<a
-					href={resolve('/stats')}
-					aria-current={current('/stats') ? 'page' : undefined}
-					class={current('/stats') ? 'dock-active' : ''}
+					<circle cx="12" cy="12" r="8" />
+					<path d="M12 8v5l3 2" />
+				</svg>
+				<span class="dock-label">Verlauf</span>
+			</a>
+			<a
+				href={resolve('/stats')}
+				aria-current={current('/stats') ? 'page' : undefined}
+				class={current('/stats') ? 'dock-active' : ''}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					class="size-5"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					aria-hidden="true"
 				>
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						viewBox="0 0 24 24"
-						class="size-5"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						aria-hidden="true"
-					>
-						<path d="M5 19V10M12 19V5M19 19v-7" />
-					</svg>
-					<span class="dock-label">Statistiken</span>
-				</a>
-			</nav>
-		</div>
+					<path d="M5 19V10M12 19V5M19 19v-7" />
+				</svg>
+				<span class="dock-label">Statistiken</span>
+			</a>
+		</nav>
 	{/if}
 </div>

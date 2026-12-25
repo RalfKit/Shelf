@@ -38,9 +38,9 @@
 		}) => void;
 	} = $props();
 
-	let openSeason = $state<number | null>(null);
+	let openSeasons = $state<Record<number, true>>({});
 	let episodesBySeason = $state<Record<number, Episode[]>>({});
-	let loadingSeason = $state<number | null>(null);
+	let loadingSeasons = $state<Record<number, true>>({});
 	let seasonWatchedState = $state<Record<number, number>>({});
 	let episodeWatchedState = $state<Record<string, number>>({});
 	let busy = $state(false);
@@ -113,14 +113,20 @@
 		return count;
 	}
 
+	function seasonOpen(seasonNumber: number) {
+		return Boolean(openSeasons[seasonNumber]);
+	}
+
 	async function toggleSeason(seasonNumber: number) {
-		if (openSeason === seasonNumber) {
-			openSeason = null;
+		if (openSeasons[seasonNumber]) {
+			const next = { ...openSeasons };
+			delete next[seasonNumber];
+			openSeasons = next;
 			return;
 		}
-		openSeason = seasonNumber;
-		if (episodesBySeason[seasonNumber]) return;
-		loadingSeason = seasonNumber;
+		openSeasons = { ...openSeasons, [seasonNumber]: true };
+		if (episodesBySeason[seasonNumber] || loadingSeasons[seasonNumber]) return;
+		loadingSeasons = { ...loadingSeasons, [seasonNumber]: true };
 		errorMessage = null;
 		try {
 			const result = await fetchSeasonEpisodes({ tmdbId, seasonNumber });
@@ -128,7 +134,9 @@
 		} catch (cause) {
 			errorMessage = messageOf(cause);
 		} finally {
-			loadingSeason = null;
+			const next = { ...loadingSeasons };
+			delete next[seasonNumber];
+			loadingSeasons = next;
 		}
 	}
 
@@ -260,14 +268,36 @@
 					<button
 						class="flex min-w-0 flex-1 flex-col gap-2 text-left sm:flex-row sm:items-center sm:gap-3"
 						type="button"
-						aria-expanded={openSeason === season.seasonNumber}
+						aria-expanded={seasonOpen(season.seasonNumber)}
 						onclick={() => toggleSeason(season.seasonNumber)}
 					>
-						<div class="min-w-0 flex-1">
-							<p class="font-medium wrap-break-word">{seasonTitle(season)}</p>
-							<p class="text-sm opacity-70">
-								{season.episodeCount === 1 ? '1 Folge' : `${season.episodeCount} Folgen`}
-							</p>
+						<div class="flex min-w-0 flex-1 items-start gap-2 sm:items-center">
+							<span
+								class={[
+									'mt-0.5 grid size-6 shrink-0 place-items-center rounded-md text-base-content/70 transition-transform sm:mt-0',
+									seasonOpen(season.seasonNumber) && 'rotate-90'
+								]}
+								aria-hidden="true"
+							>
+								<svg
+									xmlns="http://www.w3.org/2000/svg"
+									viewBox="0 0 24 24"
+									class="size-5"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2.2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								>
+									<path d="m9 6 6 6-6 6" />
+								</svg>
+							</span>
+							<div class="min-w-0 flex-1">
+								<p class="font-medium wrap-break-word">{seasonTitle(season)}</p>
+								<p class="text-sm opacity-70">
+									{season.episodeCount === 1 ? '1 Folge' : `${season.episodeCount} Folgen`}
+								</p>
+							</div>
 						</div>
 						<div class="flex min-w-0 items-center gap-2">
 							<div class="min-w-0 flex-1 sm:w-28 sm:flex-none">
@@ -294,9 +324,9 @@
 						Staffel gesehen
 					</button>
 				</div>
-				{#if openSeason === season.seasonNumber}
+				{#if seasonOpen(season.seasonNumber)}
 					<div class="border-t border-base-300 px-3 py-2">
-						{#if loadingSeason === season.seasonNumber}
+						{#if loadingSeasons[season.seasonNumber]}
 							<div class="grid place-items-center py-6">
 								<span class="loading loading-md loading-spinner"></span>
 							</div>
@@ -401,7 +431,7 @@
 </section>
 
 <dialog class="modal" {@attach syncGapDialog} onclose={() => (gapOpen = false)}>
-	<div class="modal-box max-w-full overflow-x-hidden">
+	<div class="modal-box max-w-full overflow-x-hidden p-4 sm:max-w-md">
 		<h3 class="text-lg font-semibold">Davor auch gesehen?</h3>
 		{#if gap}
 			<p class="mt-2 text-sm wrap-break-word">

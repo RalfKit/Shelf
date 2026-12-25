@@ -82,6 +82,7 @@ type TmdbTitle = {
 	release_date?: string;
 	first_air_date?: string;
 	runtime?: number | null;
+	status?: string;
 	episode_run_time?: number[];
 	genres?: TmdbGenre[];
 	number_of_seasons?: number;
@@ -482,6 +483,7 @@ export async function getTitle(
 			releaseDate,
 			year: yearFrom(releaseDate),
 			runtimeMinutes: runtime,
+			tmdbStatus: textOrNull(body.status),
 			posterPath: body.poster_path ?? null,
 			backdropPath: body.backdrop_path ?? null,
 			genres: genreNames(body.genres),
