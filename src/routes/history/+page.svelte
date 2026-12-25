@@ -116,9 +116,9 @@
 {#snippet historyList(entries: HistoryEntry[])}
 	<ul class="grid min-w-0 gap-2">
 		{#each entries as entry (entry.id)}
-			{@const mediaType = mediaTypeFor(entry.kind)}
-			{@const posterUrl = tmdbImage(entry.posterPath, 'w154')}
-			{@const badge = episodeBadge(entry.seasonNumber, entry.episodeNumber)}
+			{const mediaType = $derived(mediaTypeFor(entry.kind))}
+			{const posterUrl = $derived(tmdbImage(entry.posterPath, 'w154'))}
+			{const badge = $derived(episodeBadge(entry.seasonNumber, entry.episodeNumber))}
 			<li class="flex max-w-full min-w-0 items-center gap-3 rounded-box bg-base-100 p-2 shadow-sm">
 				<a
 					class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden"

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { fromAction } from 'svelte/attachments';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import SeasonAccordion from '#lib/components/SeasonAccordion.svelte';
 	import WatchDateModal from '#lib/components/WatchDateModal.svelte';
@@ -649,7 +650,7 @@
 							<form
 								method="POST"
 								action="?/rating"
-								use:enhance
+								{@attach fromAction(enhance)}
 								onchange={(event) => {
 									if (event.target instanceof HTMLInputElement && event.target.type === 'radio') {
 										event.currentTarget.requestSubmit();
@@ -704,7 +705,7 @@
 								</noscript>
 							</form>
 							{#if rating !== null}
-								<form method="POST" action="?/rating" use:enhance>
+								<form method="POST" action="?/rating" {@attach fromAction(enhance)}>
 									<input type="hidden" name="score" value="" />
 									<button class="btn w-fit btn-ghost btn-sm" type="submit"> Entfernen </button>
 								</form>
@@ -827,7 +828,7 @@
 					</div>
 					<ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
 						{#each title.cast as person (person.id)}
-							{@const portrait = tmdbImage(person.profilePath, 'w185')}
+							{const portrait = $derived(tmdbImage(person.profilePath, 'w185'))}
 							<li class="w-24 shrink-0 sm:w-28">
 								<div class="aspect-2/3 overflow-hidden rounded-box bg-base-300">
 									{#if portrait && !brokenPortraits[person.id]}
@@ -917,7 +918,7 @@
 						class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
 					>
 						{#each title.collection.parts as part (part.tmdbId)}
-							{@const partId = relatedKey(part)}
+							{const partId = $derived(relatedKey(part))}
 							<PosterCard
 								tmdbId={part.tmdbId}
 								title={part.title}
@@ -946,7 +947,7 @@
 						class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
 					>
 						{#each title.similar as item (item.tmdbId)}
-							{@const itemId = relatedKey(item)}
+							{const itemId = $derived(relatedKey(item))}
 							<PosterCard
 								tmdbId={item.tmdbId}
 								title={item.title}

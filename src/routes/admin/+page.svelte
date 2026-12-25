@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { untrack } from 'svelte';
+	import { fromAction } from 'svelte/attachments';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -254,7 +255,7 @@
 				<form
 					method="POST"
 					action="?/jellyfin"
-					use:enhance={() => {
+					{@attach fromAction(enhance, () => () => {
 						return async ({ result, update }) => {
 							await update();
 							if (result.type === 'success') {
@@ -262,7 +263,7 @@
 								void refreshSyncStatus();
 							}
 						};
-					}}
+					})}
 				>
 					<input type="hidden" name="intent" value="sync" />
 					<button class="btn btn-outline btn-sm" type="submit" disabled={sync.running}>
@@ -503,7 +504,7 @@
 				<form
 					method="POST"
 					action="?/sonarr"
-					use:enhance={() => {
+					{@attach fromAction(enhance, () => () => {
 						return async ({ result, update }) => {
 							await update();
 							if (result.type === 'success') {
@@ -511,7 +512,7 @@
 								void refreshSonarrStatus();
 							}
 						};
-					}}
+					})}
 				>
 					<input type="hidden" name="intent" value="sync" />
 					<button class="btn btn-outline btn-sm" type="submit" disabled={sonarrSync.running}>
@@ -698,7 +699,7 @@
 				<form
 					method="POST"
 					action="?/radarr"
-					use:enhance={() => {
+					{@attach fromAction(enhance, () => () => {
 						return async ({ result, update }) => {
 							await update();
 							if (result.type === 'success') {
@@ -706,7 +707,7 @@
 								void refreshRadarrStatus();
 							}
 						};
-					}}
+					})}
 				>
 					<input type="hidden" name="intent" value="sync" />
 					<button class="btn btn-outline btn-sm" type="submit" disabled={radarrSync.running}>
