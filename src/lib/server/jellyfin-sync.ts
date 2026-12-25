@@ -19,6 +19,12 @@ import {
 	type JellyfinPlayedItem
 } from './jellyfin.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
+import { watchDuplicateWindowMinutes } from './settings.js';
+import {
+	alreadyImportedWatch,
+	nearbyJellyfinWatch,
+	type WatchHistoryMatch
+} from './watch-insert.js';
 
 type SyncResult = {
 	ok: boolean;
@@ -83,18 +89,6 @@ function titleKey(mediaType: MediaType, tmdbId: number) {
 
 function historyKey(titleId: number, seasonNumber: number | null, episodeNumber: number | null) {
 	return `${titleId}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
-}
-
-function alreadyImported(rows: { watchedAt: string | null }[], lastPlayedAt: string | null) {
-	if (!lastPlayedAt) return rows.length > 0;
-	if (rows.some((row) => row.watchedAt === lastPlayedAt)) return true;
-	const played = new Date(lastPlayedAt).getTime();
-	if (Number.isNaN(played)) return rows.length > 0;
-	return rows.some((row) => {
-		if (!row.watchedAt) return false;
-		const existing = new Date(row.watchedAt).getTime();
-		return !Number.isNaN(existing) && Math.abs(existing - played) <= 2 * 60_000;
-	});
 }
 
 async function refreshLibrary(serverId: string | null) {
@@ -275,20 +269,23 @@ async function importUser(userId: string, jellyfinUserId: string) {
 		await yieldLoop();
 	});
 
+	const windowMinutes = await watchDuplicateWindowMinutes();
 	const historyRows = await db
 		.select({
+			id: watchHistory.id,
 			titleId: watchHistory.titleId,
 			seasonNumber: watchHistory.seasonNumber,
 			episodeNumber: watchHistory.episodeNumber,
-			watchedAt: watchHistory.watchedAt
+			watchedAt: watchHistory.watchedAt,
+			source: watchHistory.source
 		})
 		.from(watchHistory)
 		.where(eq(watchHistory.userId, userId));
-	const history = new Map<string, { watchedAt: string | null }[]>();
+	const history = new Map<string, WatchHistoryMatch[]>();
 	for (const row of historyRows) {
 		const key = historyKey(row.titleId, row.seasonNumber, row.episodeNumber);
 		const list = history.get(key) ?? [];
-		list.push({ watchedAt: row.watchedAt });
+		list.push({ id: row.id, watchedAt: row.watchedAt, source: row.source });
 		history.set(key, list);
 	}
 
@@ -319,7 +316,23 @@ async function importUser(userId: string, jellyfinUserId: string) {
 			const key = historyKey(titleId, item.seasonNumber, item.episodeNumber);
 			const existing = history.get(key) ?? [];
 			const watchedAt = normalizeHistoryWatchedAt(item.lastPlayedAt);
-			if (alreadyImported(existing, watchedAt)) continue;
+			if (alreadyImportedWatch(existing, watchedAt, windowMinutes)) {
+				if (watchedAt) {
+					const nearby = nearbyJellyfinWatch(existing, watchedAt, windowMinutes);
+					const incoming = new Date(watchedAt).getTime();
+					const current = nearby?.watchedAt ? new Date(nearby.watchedAt).getTime() : Number.NaN;
+					if (
+						nearby?.id &&
+						!Number.isNaN(incoming) &&
+						incoming > current &&
+						!existing.some((row) => row.watchedAt === watchedAt)
+					) {
+						await db.update(watchHistory).set({ watchedAt }).where(eq(watchHistory.id, nearby.id));
+						nearby.watchedAt = watchedAt;
+					}
+				}
+				continue;
+			}
 			if (!watchedAt && existing.some((row) => row.watchedAt == null)) continue;
 			const createdAt = stamp();
 			inserts.push({
@@ -331,7 +344,7 @@ async function importUser(userId: string, jellyfinUserId: string) {
 				source: 'jellyfin',
 				createdAt
 			});
-			existing.push({ watchedAt });
+			existing.push({ watchedAt, source: 'jellyfin' });
 			history.set(key, existing);
 			if (item.mediaType === 'movie') movies += 1;
 			else episodes += 1;
@@ -381,6 +394,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 			movies += imported.movies;
 			episodes += imported.episodes;
 		}
+		dedupeWatchHistory();
 		const summary = `${libraryCount} Bibliothekstitel, ${movies} neue Filme, ${episodes} neue Folgen, ${watchlistAdded} neu auf der Watchlist`;
 		await db
 			.update(jellyfinConfig)

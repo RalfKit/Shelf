@@ -1,7 +1,13 @@
 import { auth } from '#lib/server/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
-import { registrationOpen, setRegistrationOpen } from '#lib/server/settings.js';
+import {
+	parseWatchDuplicateWindowMinutes,
+	registrationOpen,
+	setRegistrationOpen,
+	setWatchDuplicateWindowMinutes,
+	watchDuplicateWindowMinutes
+} from '#lib/server/settings.js';
 import {
 	effectiveJellyfinConnection,
 	jellyfinAdminView,
@@ -120,6 +126,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		people,
 		selfId: current.id,
 		openRegistration: await registrationOpen(),
+		watchDuplicateWindowMinutes: await watchDuplicateWindowMinutes(),
 		jellyfin,
 		jellyfinUsers,
 		sync: jellyfinSyncProgress(),
@@ -145,6 +152,18 @@ export const actions: Actions = {
 		const form = await request.formData();
 		await setRegistrationOpen(form.get('open') === 'on');
 		redirect(303, '/admin');
+	},
+	verlauf: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const form = await request.formData();
+		const minutes = parseWatchDuplicateWindowMinutes(form.get('watchDuplicateWindowMinutes'));
+		if (minutes === null) {
+			return fail(400, {
+				message: 'Das Dubletten-Fenster muss zwischen 0 und 1440 Minuten liegen.'
+			});
+		}
+		await setWatchDuplicateWindowMinutes(minutes);
+		return { saved: 'Dubletten-Fenster gespeichert.' };
 	},
 	anlegen: async ({ request, locals }) => {
 		requireAdmin(locals);

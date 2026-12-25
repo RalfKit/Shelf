@@ -16,7 +16,6 @@ export const watchedAtKinds = ['now', 'release', 'custom', 'unknown'] as const;
 export const viewSources = ['jellyfin', 'manual'] as const;
 export const historySources = ['manual', 'jellyfin', 'import', 'trakt'] as const;
 export const traktImportStatuses = ['idle', 'ok', 'error'] as const;
-export const traktDuplicateModes = ['skip_existing_item', 'skip_nearby_timestamp'] as const;
 export const userRoles = ['admin', 'user'] as const;
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
@@ -292,7 +291,8 @@ export const settings = sqliteTable(
 		radarrQualityProfileId: integer('radarr_quality_profile_id'),
 		sonarrRootFolder: text('sonarr_root_folder'),
 		radarrRootFolder: text('radarr_root_folder'),
-		openRegistration: integer('open_registration', { mode: 'boolean' }).notNull().default(false)
+		openRegistration: integer('open_registration', { mode: 'boolean' }).notNull().default(false),
+		watchDuplicateWindowMinutes: integer('watch_duplicate_window_minutes').notNull().default(30)
 	},
 	(table) => [check('settings_singleton', sql`${table.id} = 1`)]
 );

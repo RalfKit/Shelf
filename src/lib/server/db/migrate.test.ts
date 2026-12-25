@@ -52,6 +52,12 @@ describe('baseline migrations', () => {
 		expect(client.prepare('SELECT 1 AS ok').get()).toEqual({ ok: 1 });
 		const titleColumns = client.prepare('PRAGMA table_info(titles)').all() as { name: string }[];
 		expect(titleColumns.some((column) => column.name === 'tmdb_status')).toBe(true);
+		const settingsColumns = client.prepare('PRAGMA table_info(settings)').all() as {
+			name: string;
+		}[];
+		expect(settingsColumns.some((column) => column.name === 'watch_duplicate_window_minutes')).toBe(
+			true
+		);
 		client.close();
 	});
 
