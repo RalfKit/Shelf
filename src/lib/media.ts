@@ -146,6 +146,7 @@ export function normalizeHistoryWatchedAt(value: string | null | undefined) {
 export function historySourceLabel(source: string) {
 	if (source === 'jellyfin') return 'Jellyfin';
 	if (source === 'trakt') return 'Trakt';
+	if (source === 'import') return 'Import';
 	if (source === 'manual') return 'Manuell';
 	const trimmed = source.trim();
 	return trimmed || 'Manuell';

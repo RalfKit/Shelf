@@ -1,0 +1,133 @@
+<script lang="ts">
+	import { idleFileImportProgress, type FileImportProgress } from '#lib/file-import.js';
+	import { untrack } from 'svelte';
+
+	let { initial }: { initial: FileImportProgress } = $props();
+
+	let file = $state<File | null>(null);
+	let dateOrder = $state<'auto' | 'dmy' | 'mdy'>('auto');
+	let importState = $state(untrack(() => ({ ...idleFileImportProgress, ...initial })));
+
+	async function refreshImportStatus() {
+		const response = await fetch('/api/netflix/import-status');
+		if (!response.ok) return;
+		importState = { ...idleFileImportProgress, ...(await response.json()) };
+	}
+
+	function pollImportStatus() {
+		void refreshImportStatus();
+		const timer = setInterval(() => {
+			void refreshImportStatus();
+		}, 2000);
+		return () => clearInterval(timer);
+	}
+
+	async function startImport() {
+		if (!file) {
+			importState = { ...importState, error: 'Bitte eine Netflix-CSV-Datei auswählen.' };
+			return;
+		}
+		const body = new FormData();
+		body.set('file', file);
+		body.set('dateOrder', dateOrder);
+		const response = await fetch('/api/netflix/import', { method: 'POST', body });
+		const payload = await response.json().catch(() => ({}));
+		if (!response.ok) {
+			importState = {
+				...idleFileImportProgress,
+				error: payload.message ?? 'Der Netflix-Import konnte nicht gestartet werden.'
+			};
+			return;
+		}
+		importState = { ...idleFileImportProgress, running: true };
+		void refreshImportStatus();
+	}
+</script>
+
+<section class="card bg-base-100 shadow-md">
+	<div class="card-body gap-4">
+		<div>
+			<h2 class="text-xl font-semibold">Netflix</h2>
+			<p class="mt-1 text-sm opacity-70">
+				Viewing Activity als CSV importieren. Netflix liefert nur den Kalendertag.
+			</p>
+		</div>
+		<label class="grid gap-1">
+			<span class="text-sm font-medium">Netflix-CSV</span>
+			<input
+				class="file-input w-full"
+				type="file"
+				accept=".csv,text/csv"
+				onchange={(event) => {
+					file = event.currentTarget.files?.[0] ?? null;
+				}}
+			/>
+		</label>
+		<label class="grid gap-1">
+			<span class="text-sm font-medium">Datumsformat</span>
+			<select class="select w-full" bind:value={dateOrder}>
+				<option value="auto">Automatisch erkennen</option>
+				<option value="dmy">Tag/Monat/Jahr</option>
+				<option value="mdy">Monat/Tag/Jahr</option>
+			</select>
+		</label>
+		<p class="text-sm opacity-70">
+			Titel werden über TMDB zugeordnet. Derselbe Film oder dieselbe Folge am selben Tag wird
+			übersprungen, ebenso zeitnahe Dubletten aus dem Admin-Fenster.
+		</p>
+		<button
+			class="btn w-fit btn-primary btn-sm"
+			type="button"
+			disabled={importState.running}
+			onclick={() => startImport()}
+		>
+			Netflix importieren
+		</button>
+		{#if importState.running}
+			<div class="grid gap-2" role="status" {@attach pollImportStatus}>
+				<p class="flex items-center gap-2 text-sm">
+					<span class="loading loading-sm loading-spinner"></span>
+					Netflix wird im Hintergrund importiert…
+					{#if importState.total > 0}
+						({importState.processed} / {importState.total})
+					{:else if importState.phase}
+						({importState.phase})
+					{/if}
+				</p>
+				{#if importState.total > 0}
+					<progress
+						class="progress w-full progress-primary"
+						value={importState.processed}
+						max={importState.total}
+					></progress>
+				{:else}
+					<progress class="progress w-full progress-primary"></progress>
+				{/if}
+			</div>
+		{:else}
+			{#if importState.error}
+				<p class="alert alert-error" role="alert">{importState.error}</p>
+			{/if}
+			{#if importState.summary}
+				<p class="text-sm opacity-70">Letzter Import: {importState.summary}</p>
+			{/if}
+		{/if}
+		{#if importState.unmatched.length > 0}
+			<div class="grid gap-1">
+				<p class="text-sm font-medium">Nicht zugeordnet</p>
+				<ul class="max-h-48 list-disc overflow-auto pl-5 text-sm opacity-80">
+					{#each importState.unmatched as title, index (`${title}-${index}`)}
+						<li>{title}</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+		{#if importState.errors.length > 0}
+			<ul class="list-disc pl-5 text-sm opacity-80">
+				{#each importState.errors as message, index (`${message}-${index}`)}
+					<li>{message}</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+</section>
