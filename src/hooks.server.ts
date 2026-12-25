@@ -7,6 +7,7 @@ import {
 	db,
 	ensureJellyfinSchema,
 	ensureRadarrSchema,
+	ensureSettingsSchema,
 	ensureSonarrSchema,
 	ensureTraktSchema,
 	ensureStatusSchema,
@@ -116,6 +117,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	ensureThemeColumn();
+	ensureSettingsSchema();
 	ensureWatchHistoryTable();
 	ensureStatusSchema();
 	ensureJellyfinSchema();

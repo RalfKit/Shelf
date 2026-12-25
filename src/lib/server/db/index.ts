@@ -9,6 +9,10 @@ import {
 	clearJellyfinEpochDates as clearEpochDates,
 	dedupeWatchHistory as dedupeHistory
 } from './history.js';
+import {
+	clampWatchDuplicateWindowMinutes,
+	defaultWatchDuplicateWindowMinutes
+} from '../watch-insert.js';
 
 type Database = NodeSQLiteDatabase;
 
@@ -47,6 +51,7 @@ function initialize() {
 	ready = true;
 
 	ensureThemeColumn();
+	ensureSettingsSchema();
 	ensureWatchHistoryTable();
 	ensureStatusSchema();
 	ensureJellyfinSchema();
@@ -134,8 +139,36 @@ export function clearJellyfinEpochDates(target: DatabaseSync = sqlite()) {
 	clearEpochDates(target);
 }
 
+function watchDuplicateWindowMinutes(target: DatabaseSync) {
+	const table = target
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'settings'")
+		.get();
+	if (!table) return defaultWatchDuplicateWindowMinutes;
+	const columns = target.prepare('PRAGMA table_info(settings)').all() as { name: string }[];
+	if (!columns.some((column) => column.name === 'watch_duplicate_window_minutes')) {
+		return defaultWatchDuplicateWindowMinutes;
+	}
+	const row = target
+		.prepare('SELECT watch_duplicate_window_minutes AS minutes FROM settings WHERE id = 1')
+		.get() as { minutes: number } | undefined;
+	return clampWatchDuplicateWindowMinutes(row?.minutes);
+}
+
 export function dedupeWatchHistory(target: DatabaseSync = sqlite()) {
-	dedupeHistory(target);
+	dedupeHistory(target, watchDuplicateWindowMinutes(target));
+}
+
+export function ensureSettingsSchema() {
+	const dbClient = sqlite();
+	const table = dbClient
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'settings'")
+		.get();
+	if (!table) return;
+	if (!hasColumn('settings', 'watch_duplicate_window_minutes')) {
+		dbClient.exec(
+			'ALTER TABLE settings ADD COLUMN watch_duplicate_window_minutes INTEGER NOT NULL DEFAULT 30'
+		);
+	}
 }
 
 function tableSql(name: string) {

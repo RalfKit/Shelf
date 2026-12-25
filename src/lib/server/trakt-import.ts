@@ -7,8 +7,10 @@ import {
 	shouldSkipWatchInsert,
 	upsertTitle
 } from './catalog.js';
-import { db } from './db/index.js';
+import { db, dedupeWatchHistory } from './db/index.js';
 import { ratings, traktUserAuth, watchHistory, watchlist } from './db/schema.js';
+import { watchDuplicateWindowMinutes } from './settings.js';
+import { hasNearbyWatch } from './watch-insert.js';
 import { effectiveTraktApp, traktUserAuthRow } from './trakt-config.js';
 import {
 	fetchTraktPages,
@@ -24,14 +26,10 @@ import {
 } from './trakt.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 
-export const traktDuplicateModes = ['skip_existing_item', 'skip_nearby_timestamp'] as const;
-export type TraktDuplicateMode = (typeof traktDuplicateModes)[number];
-
 export type TraktImportOptions = {
 	importHistory: boolean;
 	importWatchlist: boolean;
 	importRatings: boolean;
-	duplicateMode: TraktDuplicateMode;
 };
 
 export type TraktImportProgress = {
@@ -92,10 +90,6 @@ export function traktImportProgress(userId: string): TraktImportProgress {
 	return progressMap().get(userId) ?? idleProgress;
 }
 
-export function isTraktDuplicateMode(value: string): value is TraktDuplicateMode {
-	return (traktDuplicateModes as readonly string[]).includes(value);
-}
-
 async function mapPool<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
 	let index = 0;
 	async function run() {
@@ -152,18 +146,13 @@ export async function ensureFreshTraktToken(userId: string) {
 function shouldSkipHistory(
 	existing: { watchedAt: string | null }[],
 	watchedAt: string | null,
-	mode: TraktDuplicateMode
+	windowMinutes: number
 ) {
 	if (shouldSkipWatchInsert(existing, watchedAt)) return true;
-	if (mode === 'skip_existing_item') return existing.length > 0;
 	if (!watchedAt) return existing.some((row) => row.watchedAt == null);
 	const played = new Date(watchedAt).getTime();
 	if (Number.isNaN(played)) return existing.length > 0;
-	return existing.some((row) => {
-		if (!row.watchedAt) return false;
-		const current = new Date(row.watchedAt).getTime();
-		return !Number.isNaN(current) && Math.abs(current - played) <= 10 * 60_000;
-	});
+	return hasNearbyWatch(existing, watchedAt, windowMinutes);
 }
 
 async function runImport(userId: string, options: TraktImportOptions): Promise<ImportResult> {
@@ -178,6 +167,8 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 	};
 
 	try {
+		dedupeWatchHistory();
+		const windowMinutes = await watchDuplicateWindowMinutes();
 		const language = (await metadataLanguageFor(userId)) ?? 'de';
 		const needed = new Map<string, { mediaType: 'movie' | 'tv'; tmdbId: number }>();
 		const remember = (mediaType: 'movie' | 'tv', tmdbId: number | null) => {
@@ -316,7 +307,7 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 			) => {
 				const key = historyKey(titleId, seasonNumber, episodeNumber);
 				const existing = historyByKey.get(key) ?? [];
-				if (shouldSkipHistory(existing, watchedAt, options.duplicateMode)) {
+				if (shouldSkipHistory(existing, watchedAt, windowMinutes)) {
 					counts.skipped += 1;
 					return;
 				}

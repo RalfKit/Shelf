@@ -20,7 +20,6 @@
 	let importHistory = $state(true);
 	let importWatchlist = $state(true);
 	let importRatings = $state(true);
-	let duplicateMode = $state<'skip_existing_item' | 'skip_nearby_timestamp'>('skip_existing_item');
 	let importState = $state(
 		untrack(() => ({
 			running: data.traktImport.running,
@@ -68,8 +67,7 @@
 			body: JSON.stringify({
 				importHistory,
 				importWatchlist,
-				importRatings,
-				duplicateMode
+				importRatings
 			})
 		});
 		if (!response.ok) {
@@ -225,17 +223,10 @@
 						<span class="text-sm">Bewertungen importieren</span>
 					</label>
 				</div>
-				<label class="grid gap-1">
-					<span class="text-sm font-medium">Dubletten</span>
-					<select class="select w-full" bind:value={duplicateMode}>
-						<option value="skip_existing_item">
-							Bereits vorhandene Filme/Episoden überspringen
-						</option>
-						<option value="skip_nearby_timestamp">
-							Nur zeitnahe Dubletten (±10 Min.) überspringen
-						</option>
-					</select>
-				</label>
+				<p class="text-sm opacity-70">
+					Zeitnahe Dubletten werden anhand des Admin-Fensters erkannt. Erneutes Ansehen an einem
+					anderen Tag bleibt erhalten.
+				</p>
 				<div class="flex flex-wrap gap-2">
 					<button
 						class="btn btn-primary btn-sm"
