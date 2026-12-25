@@ -114,9 +114,9 @@
 	<title>Admin · Shelf</title>
 </svelte:head>
 
-<main class="mx-auto grid w-full max-w-3xl gap-6 p-4 sm:p-6">
-	<section class="card bg-base-100 shadow-md">
-		<div class="card-body gap-4">
+<main class="mx-auto grid w-full max-w-3xl min-w-0 gap-6 p-4 sm:p-6">
+	<section class="card max-w-full min-w-0 bg-base-100 shadow-md">
+		<div class="card-body min-w-0 gap-4">
 			<div>
 				<h1 class="text-2xl font-semibold">Admin</h1>
 				<p class="mt-1 text-sm opacity-70">Benutzer und die Registrierung verwalten.</p>
@@ -131,9 +131,9 @@
 				action="?/registrierung"
 				class="flex flex-wrap items-center justify-between gap-3"
 			>
-				<label class="flex cursor-pointer items-center gap-3">
+				<label class="flex min-w-0 cursor-pointer items-center gap-3">
 					<input class="toggle" type="checkbox" name="open" checked={data.openRegistration} />
-					<span>Offene Registrierung</span>
+					<span class="min-w-0">Offene Registrierung</span>
 				</label>
 				<button class="btn btn-primary btn-sm" type="submit">Speichern</button>
 			</form>
@@ -150,7 +150,7 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Dubletten-Fenster (Minuten)</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="watchDuplicateWindowMinutes"
 						type="number"
 						min="0"
@@ -171,8 +171,8 @@
 		</div>
 	</section>
 
-	<section class="card bg-base-100 shadow-md">
-		<div class="card-body gap-4">
+	<section class="card max-w-full min-w-0 bg-base-100 shadow-md">
+		<div class="card-body min-w-0 gap-4">
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 class="text-xl font-semibold">Jellyfin</h2>
 				<span class={['badge', data.jellyfin.configured ? 'badge-success' : 'badge-ghost']}>
@@ -200,7 +200,7 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Jellyfin-Adresse</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="url"
 						value={data.jellyfin.url}
 						placeholder="http://localhost:8096"
@@ -209,25 +209,25 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">API-Schlüssel</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="apiKey"
 						type="password"
 						autocomplete="off"
 						placeholder={data.jellyfin.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''}
 					/>
 				</label>
-				<label class="flex cursor-pointer items-center gap-2">
+				<label class="flex min-w-0 cursor-pointer items-center gap-2">
 					<input class="checkbox checkbox-sm" type="checkbox" name="clearKey" />
-					<span class="text-sm">Datenbank-Schlüssel entfernen, damit .env wieder gilt</span>
+					<span class="min-w-0 text-sm">Datenbank-Schlüssel entfernen, damit .env wieder gilt</span>
 				</label>
-				<label class="flex cursor-pointer items-start gap-2">
+				<label class="flex min-w-0 cursor-pointer items-start gap-2">
 					<input
 						class="checkbox mt-0.5 checkbox-sm"
 						type="checkbox"
 						name="allowInsecureTls"
 						checked={data.jellyfin.allowInsecureTls}
 					/>
-					<span class="grid gap-1">
+					<span class="grid min-w-0 gap-1">
 						<span class="text-sm">Lokale / selbstsignierte HTTPS-Zertifikate erlauben</span>
 						<span class="text-xs opacity-70">
 							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder
@@ -237,7 +237,7 @@
 				</label>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Sync-Intervall</span>
-					<select class="select w-full" name="syncIntervalMinutes">
+					<select class="select w-full max-w-full min-w-0" name="syncIntervalMinutes">
 						{#each [0, 5, 15, 30, 60] as minutes (minutes)}
 							<option value={minutes} selected={data.jellyfin.syncIntervalMinutes === minutes}>
 								{minutes === 0 ? 'Aus' : `${minutes} Minuten`}
@@ -311,7 +311,7 @@
 					>
 						<input type="hidden" name="userId" value={person.id} />
 						<p class="text-sm">{person.name}</p>
-						<select class="select w-full" name="jellyfinUserId">
+						<select class="select w-full max-w-full min-w-0" name="jellyfinUserId">
 							<option value="">Nicht verknüpft</option>
 							{#each data.jellyfinUsers as jellyfinUser (jellyfinUser.id)}
 								<option
@@ -373,8 +373,8 @@
 		</div>
 	</section>
 
-	<section class="card bg-base-100 shadow-md">
-		<div class="card-body gap-4">
+	<section class="card max-w-full min-w-0 bg-base-100 shadow-md">
+		<div class="card-body min-w-0 gap-4">
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 class="text-xl font-semibold">Sonarr</h2>
 				<span class={['badge', data.sonarr.configured ? 'badge-success' : 'badge-ghost']}>
@@ -397,7 +397,7 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Sonarr-Adresse</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="url"
 						value={data.sonarr.url}
 						placeholder="http://localhost:8989"
@@ -406,25 +406,25 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">API-Schlüssel</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="apiKey"
 						type="password"
 						autocomplete="off"
 						placeholder={data.sonarr.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''}
 					/>
 				</label>
-				<label class="flex cursor-pointer items-center gap-2">
+				<label class="flex min-w-0 cursor-pointer items-center gap-2">
 					<input class="checkbox checkbox-sm" type="checkbox" name="clearKey" />
-					<span class="text-sm">Datenbank-Schlüssel entfernen, damit .env wieder gilt</span>
+					<span class="min-w-0 text-sm">Datenbank-Schlüssel entfernen, damit .env wieder gilt</span>
 				</label>
-				<label class="flex cursor-pointer items-start gap-2">
+				<label class="flex min-w-0 cursor-pointer items-start gap-2">
 					<input
 						class="checkbox mt-0.5 checkbox-sm"
 						type="checkbox"
 						name="allowInsecureTls"
 						checked={data.sonarr.allowInsecureTls}
 					/>
-					<span class="grid gap-1">
+					<span class="grid min-w-0 gap-1">
 						<span class="text-sm">Lokale / selbstsignierte HTTPS-Zertifikate erlauben</span>
 						<span class="text-xs opacity-70">
 							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder
@@ -434,7 +434,7 @@
 				</label>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Sync-Intervall</span>
-					<select class="select w-full" name="syncIntervalMinutes">
+					<select class="select w-full max-w-full min-w-0" name="syncIntervalMinutes">
 						{#each [0, 15, 30, 60] as minutes (minutes)}
 							<option value={minutes} selected={data.sonarr.syncIntervalMinutes === minutes}>
 								{minutes === 0 ? 'Aus' : `${minutes} Minuten`}
@@ -446,7 +446,7 @@
 					<h3 class="font-medium">Standardwerte für 1-Klick-Hinzufügen</h3>
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Root-Ordner</span>
-						<select class="select w-full" name="rootFolderPath">
+						<select class="select w-full max-w-full min-w-0" name="rootFolderPath">
 							<option value="">Nicht gewählt</option>
 							{#each data.sonarrRootFolders as folder (folder.id)}
 								<option value={folder.path} selected={data.sonarr.rootFolderPath === folder.path}>
@@ -457,7 +457,7 @@
 					</label>
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Qualitätsprofil</span>
-						<select class="select w-full" name="qualityProfileId">
+						<select class="select w-full max-w-full min-w-0" name="qualityProfileId">
 							<option value="">Nicht gewählt</option>
 							{#each data.sonarrQualityProfiles as profile (profile.id)}
 								<option value={profile.id} selected={data.sonarr.qualityProfileId === profile.id}>
@@ -468,7 +468,7 @@
 					</label>
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Monitoring-Modus</span>
-						<select class="select w-full" name="defaultMonitor">
+						<select class="select w-full max-w-full min-w-0" name="defaultMonitor">
 							<option value="all" selected={data.sonarr.defaultMonitor === 'all'}>
 								Alle Episoden
 							</option>
@@ -484,14 +484,16 @@
 							<option value="none" selected={data.sonarr.defaultMonitor === 'none'}>Keine</option>
 						</select>
 					</label>
-					<label class="flex cursor-pointer items-center gap-2">
+					<label class="flex min-w-0 cursor-pointer items-center gap-2">
 						<input
 							class="checkbox checkbox-sm"
 							type="checkbox"
 							name="searchOnAdd"
 							checked={data.sonarr.searchOnAdd}
 						/>
-						<span class="text-sm">Beim Hinzufügen sofort nach fehlenden Episoden suchen</span>
+						<span class="min-w-0 text-sm">
+							Beim Hinzufügen sofort nach fehlenden Episoden suchen
+						</span>
 					</label>
 				</div>
 				<button class="btn w-fit btn-primary" type="submit">Speichern</button>
@@ -572,8 +574,8 @@
 		</div>
 	</section>
 
-	<section class="card bg-base-100 shadow-md">
-		<div class="card-body gap-4">
+	<section class="card max-w-full min-w-0 bg-base-100 shadow-md">
+		<div class="card-body min-w-0 gap-4">
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 class="text-xl font-semibold">Radarr</h2>
 				<span class={['badge', data.radarr.configured ? 'badge-success' : 'badge-ghost']}>
@@ -596,7 +598,7 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Radarr-Adresse</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="url"
 						value={data.radarr.url}
 						placeholder="http://localhost:7878"
@@ -605,25 +607,25 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">API-Schlüssel</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="apiKey"
 						type="password"
 						autocomplete="off"
 						placeholder={data.radarr.keySet ? 'Gesetzt, leer lassen zum Behalten' : ''}
 					/>
 				</label>
-				<label class="flex cursor-pointer items-center gap-2">
+				<label class="flex min-w-0 cursor-pointer items-center gap-2">
 					<input class="checkbox checkbox-sm" type="checkbox" name="clearKey" />
-					<span class="text-sm">Datenbank-Schlüssel entfernen, damit .env wieder gilt</span>
+					<span class="min-w-0 text-sm">Datenbank-Schlüssel entfernen, damit .env wieder gilt</span>
 				</label>
-				<label class="flex cursor-pointer items-start gap-2">
+				<label class="flex min-w-0 cursor-pointer items-start gap-2">
 					<input
 						class="checkbox mt-0.5 checkbox-sm"
 						type="checkbox"
 						name="allowInsecureTls"
 						checked={data.radarr.allowInsecureTls}
 					/>
-					<span class="grid gap-1">
+					<span class="grid min-w-0 gap-1">
 						<span class="text-sm">Lokale / selbstsignierte HTTPS-Zertifikate erlauben</span>
 						<span class="text-xs opacity-70">
 							Für lokale Caddy- oder NAS-Zertifikate. Alternativ NODE_OPTIONS=--use-system-ca oder
@@ -633,7 +635,7 @@
 				</label>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Sync-Intervall</span>
-					<select class="select w-full" name="syncIntervalMinutes">
+					<select class="select w-full max-w-full min-w-0" name="syncIntervalMinutes">
 						{#each [0, 15, 30, 60] as minutes (minutes)}
 							<option value={minutes} selected={data.radarr.syncIntervalMinutes === minutes}>
 								{minutes === 0 ? 'Aus' : `${minutes} Minuten`}
@@ -645,7 +647,7 @@
 					<h3 class="font-medium">Standardwerte für 1-Klick-Hinzufügen</h3>
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Root-Ordner</span>
-						<select class="select w-full" name="rootFolderPath">
+						<select class="select w-full max-w-full min-w-0" name="rootFolderPath">
 							<option value="">Nicht gewählt</option>
 							{#each data.radarrRootFolders as folder (folder.id)}
 								<option value={folder.path} selected={data.radarr.rootFolderPath === folder.path}>
@@ -656,7 +658,7 @@
 					</label>
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Qualitätsprofil</span>
-						<select class="select w-full" name="qualityProfileId">
+						<select class="select w-full max-w-full min-w-0" name="qualityProfileId">
 							<option value="">Nicht gewählt</option>
 							{#each data.radarrQualityProfiles as profile (profile.id)}
 								<option value={profile.id} selected={data.radarr.qualityProfileId === profile.id}>
@@ -667,7 +669,7 @@
 					</label>
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Mindestverfügbarkeit</span>
-						<select class="select w-full" name="minimumAvailability">
+						<select class="select w-full max-w-full min-w-0" name="minimumAvailability">
 							<option value="announced" selected={data.radarr.minimumAvailability === 'announced'}>
 								Angekündigt
 							</option>
@@ -679,14 +681,14 @@
 							</option>
 						</select>
 					</label>
-					<label class="flex cursor-pointer items-center gap-2">
+					<label class="flex min-w-0 cursor-pointer items-center gap-2">
 						<input
 							class="checkbox checkbox-sm"
 							type="checkbox"
 							name="searchOnAdd"
 							checked={data.radarr.searchOnAdd}
 						/>
-						<span class="text-sm">Beim Hinzufügen sofort nach dem Film suchen</span>
+						<span class="min-w-0 text-sm">Beim Hinzufügen sofort nach dem Film suchen</span>
 					</label>
 				</div>
 				<button class="btn w-fit btn-primary" type="submit">Speichern</button>
@@ -767,8 +769,8 @@
 		</div>
 	</section>
 
-	<section class="card bg-base-100 shadow-md">
-		<div class="card-body gap-4">
+	<section class="card max-w-full min-w-0 bg-base-100 shadow-md">
+		<div class="card-body min-w-0 gap-4">
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 class="text-xl font-semibold">Trakt.tv</h2>
 				<span class={['badge', data.trakt.configured ? 'badge-success' : 'badge-ghost']}>
@@ -790,7 +792,7 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Client ID</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="clientId"
 						value={data.trakt.clientId}
 						autocomplete="off"
@@ -802,7 +804,7 @@
 				<p>
 					Lege unter
 					<a
-						class="link"
+						class="link break-all"
 						href="https://trakt.tv/oauth/applications/new"
 						target="_blank"
 						rel="noopener noreferrer"
@@ -810,7 +812,8 @@
 						trakt.tv/oauth/applications/new
 					</a>
 					eine kostenlose API-App an. Name: <span class="font-medium">Shelf</span>. Redirect URI:
-					<span class="font-mono">{data.traktRedirectUri}</span>. Kein Client Secret nötig.
+					<span class="font-mono break-all">{data.traktRedirectUri}</span>. Kein Client Secret
+					nötig.
 				</p>
 				<button
 					class="btn mt-2 btn-outline btn-sm"
@@ -823,11 +826,11 @@
 		</div>
 	</section>
 
-	<section class="grid gap-3">
+	<section class="grid max-w-full min-w-0 gap-3">
 		<h2 class="px-1 text-xl font-semibold">Personen</h2>
 		{#each data.people as person (person.id)}
-			<article class="card bg-base-100 shadow-md">
-				<div class="card-body gap-4">
+			<article class="card max-w-full min-w-0 bg-base-100 shadow-md">
+				<div class="card-body min-w-0 gap-4">
 					<div>
 						<p class="font-medium">{person.name}</p>
 						<p class="text-sm break-all opacity-70">{person.email}</p>
@@ -845,7 +848,7 @@
 							<input type="hidden" name="userId" value={person.id} />
 							<label class="grid gap-1">
 								<span class="text-sm font-medium">Rolle</span>
-								<select class="select w-full" name="role">
+								<select class="select w-full max-w-full min-w-0" name="role">
 									<option value="user" selected={person.role !== 'admin'}>Mitglied</option>
 									<option value="admin" selected={person.role === 'admin'}>Admin</option>
 								</select>
@@ -858,7 +861,7 @@
 								<label class="grid gap-1">
 									<span class="text-sm font-medium">Neues Passwort</span>
 									<input
-										class="input w-full"
+										class="input w-full max-w-full min-w-0"
 										name="password"
 										type="password"
 										autocomplete="new-password"
@@ -868,7 +871,7 @@
 								<label class="grid gap-1">
 									<span class="text-sm font-medium">Passwort wiederholen</span>
 									<input
-										class="input w-full"
+										class="input w-full max-w-full min-w-0"
 										name="passwordAgain"
 										type="password"
 										autocomplete="new-password"
@@ -884,13 +887,13 @@
 		{/each}
 	</section>
 
-	<form method="POST" action="?/anlegen" class="card bg-base-100 shadow-md">
-		<div class="card-body gap-4">
+	<form method="POST" action="?/anlegen" class="card max-w-full min-w-0 bg-base-100 shadow-md">
+		<div class="card-body min-w-0 gap-4">
 			<h2 class="text-xl font-semibold">Person anlegen</h2>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">E-Mail</span>
 				<input
-					class="input w-full"
+					class="input w-full max-w-full min-w-0"
 					name="email"
 					type="email"
 					autocomplete="off"
@@ -900,13 +903,13 @@
 			</label>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Name</span>
-				<input class="input w-full" name="name" autocomplete="off" />
+				<input class="input w-full max-w-full min-w-0" name="name" autocomplete="off" />
 			</label>
 			<div class="grid gap-3 sm:grid-cols-2">
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Passwort</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="password"
 						type="password"
 						autocomplete="new-password"
@@ -916,7 +919,7 @@
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Passwort wiederholen</span>
 					<input
-						class="input w-full"
+						class="input w-full max-w-full min-w-0"
 						name="passwordAgain"
 						type="password"
 						autocomplete="new-password"
@@ -926,7 +929,7 @@
 			</div>
 			<label class="grid gap-1">
 				<span class="text-sm font-medium">Rolle</span>
-				<select class="select w-full" name="role">
+				<select class="select w-full max-w-full min-w-0" name="role">
 					<option value="user">Mitglied</option>
 					<option value="admin">Admin</option>
 				</select>
