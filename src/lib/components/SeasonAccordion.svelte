@@ -262,7 +262,7 @@
 	{/if}
 	<ul class="grid gap-2">
 		{#each orderedSeasons as season (season.seasonNumber)}
-			{@const watched = seasonProgress(season)}
+			{const watched = $derived(seasonProgress(season))}
 			<li class="rounded-box bg-base-100 shadow-sm">
 				<div class="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
 					<button
@@ -333,8 +333,8 @@
 						{:else}
 							<ul class="grid gap-2">
 								{#each episodesBySeason[season.seasonNumber] ?? [] as episode (episode.episodeNumber)}
-									{@const count = watchedCount(season.seasonNumber, episode.episodeNumber)}
-									{@const still = tmdbImage(episode.stillPath, 'w300')}
+									{const count = $derived(watchedCount(season.seasonNumber, episode.episodeNumber))}
+									{const still = $derived(tmdbImage(episode.stillPath, 'w300'))}
 									<li
 										class="flex min-w-0 flex-col gap-2 overflow-x-hidden rounded-box bg-base-200 p-2 sm:flex-row sm:gap-3"
 									>

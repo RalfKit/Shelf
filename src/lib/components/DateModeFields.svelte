@@ -91,7 +91,7 @@
 {/snippet}
 
 {#snippet historyList(entries: Anchor[], prefix: string)}
-	{@const ordered = newestFirst(entries)}
+	{const ordered = $derived(newestFirst(entries))}
 	{#if ordered.length > 0}
 		<div class="grid max-h-56 max-w-full min-w-0 gap-1 overflow-x-hidden overflow-y-auto">
 			{@render insertSlot(
