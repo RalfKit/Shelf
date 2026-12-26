@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { jellyfinPlayedAt } from './server/jellyfin.js';
-import { historySourceLabel, normalizeHistoryWatchedAt, tmdbStatusLabel } from './media.js';
+import {
+	historySourceBadgeClass,
+	historySourceLabel,
+	normalizeHistoryWatchedAt,
+	tmdbStatusLabel
+} from './media.js';
 
 describe('normalizeHistoryWatchedAt', () => {
 	it('keeps a real ISO timestamp', () => {
@@ -33,6 +38,16 @@ describe('historySourceLabel', () => {
 		expect(historySourceLabel('trakt')).toBe('Trakt');
 		expect(historySourceLabel('jellyfin')).toBe('Jellyfin');
 		expect(historySourceLabel('manual')).toBe('Manuell');
+	});
+});
+
+describe('historySourceBadgeClass', () => {
+	it('uses branded tints for import sources and a neutral badge otherwise', () => {
+		expect(historySourceBadgeClass('netflix')).toContain('history-source-netflix');
+		expect(historySourceBadgeClass('jellyfin')).toContain('history-source-jellyfin');
+		expect(historySourceBadgeClass('sofa')).toContain('history-source-sofa');
+		expect(historySourceBadgeClass('trakt')).toContain('history-source-trakt');
+		expect(historySourceBadgeClass('manual')).toBe('badge badge-ghost badge-sm');
 	});
 });
 

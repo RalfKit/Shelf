@@ -20,6 +20,8 @@ export const fileImportSources = ['sofa', 'netflix'] as const;
 export type FileImportSource = (typeof fileImportSources)[number];
 export const fileImportStatuses = ['idle', 'ok', 'error'] as const;
 export const userRoles = ['admin', 'user'] as const;
+export const arrWatchlistSyncModes = ['none', 'once', 'always'] as const;
+export type ArrWatchlistSyncMode = (typeof arrWatchlistSyncModes)[number];
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 const timestamp = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
@@ -48,9 +50,25 @@ export const user = sqliteTable(
 		pauseAfterDays: integer('pause_after_days').notNull().default(14),
 		hideTrackedRecommendations: integer('hide_tracked_recommendations', { mode: 'boolean' })
 			.notNull()
-			.default(true)
+			.default(true),
+		sonarrWatchlistSync: text('sonarr_watchlist_sync', { enum: arrWatchlistSyncModes })
+			.notNull()
+			.default('none'),
+		radarrWatchlistSync: text('radarr_watchlist_sync', { enum: arrWatchlistSyncModes })
+			.notNull()
+			.default('none')
 	},
-	(table) => [check('user_role', sql`${table.role} IS NULL OR ${table.role} IN ('admin', 'user')`)]
+	(table) => [
+		check('user_role', sql`${table.role} IS NULL OR ${table.role} IN ('admin', 'user')`),
+		check(
+			'user_sonarr_watchlist_sync',
+			sql`${table.sonarrWatchlistSync} IN ('none', 'once', 'always')`
+		),
+		check(
+			'user_radarr_watchlist_sync',
+			sql`${table.radarrWatchlistSync} IN ('none', 'once', 'always')`
+		)
+	]
 );
 
 export const session = sqliteTable(
