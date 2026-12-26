@@ -8,6 +8,12 @@ type HistoryPageInput = {
 	query?: string;
 };
 
+function optionalHistoryNumber(value: unknown) {
+	if (value == null) return null;
+	if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return undefined;
+	return value;
+}
+
 const historyPageInput = {
 	'~standard': {
 		version: 1 as const,
@@ -29,9 +35,22 @@ const historyPageInput = {
 				(typeof value.cursor.watchedAt === 'string' || value.cursor.watchedAt === null)
 					? value.cursor.watchedAt
 					: undefined;
-			if (!id || watchedAt === undefined)
+			const seasonNumber = optionalHistoryNumber(
+				'seasonNumber' in value.cursor ? value.cursor.seasonNumber : null
+			);
+			const episodeNumber = optionalHistoryNumber(
+				'episodeNumber' in value.cursor ? value.cursor.episodeNumber : null
+			);
+			if (
+				!id ||
+				watchedAt === undefined ||
+				seasonNumber === undefined ||
+				episodeNumber === undefined
+			)
 				return { issues: [{ message: 'Der Verlauf ist ungültig.' }] };
-			return { value: { cursor: { id, watchedAt }, query: queryText } };
+			return {
+				value: { cursor: { id, watchedAt, seasonNumber, episodeNumber }, query: queryText }
+			};
 		}
 	}
 };

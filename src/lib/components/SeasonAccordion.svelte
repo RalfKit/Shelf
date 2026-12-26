@@ -342,7 +342,13 @@
 											class="aspect-video w-full overflow-hidden rounded-lg bg-base-300 sm:order-2 sm:w-36 sm:shrink-0 sm:rounded-md"
 										>
 											{#if still}
-												<img class="h-full w-full object-cover" src={still} alt="" loading="lazy" />
+												<img
+													class="h-full w-full object-cover"
+													src={still}
+													alt=""
+													loading="lazy"
+													draggable="false"
+												/>
 											{/if}
 										</div>
 										<div class="flex min-w-0 items-start gap-2 sm:contents">

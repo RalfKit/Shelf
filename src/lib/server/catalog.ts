@@ -10,25 +10,20 @@ import {
 	type TitleKind,
 	type WatchStatus
 } from '#lib/media.js';
-import {
-	and,
-	count,
-	desc,
-	eq,
-	gte,
-	inArray,
-	isNotNull,
-	isNull,
-	lt,
-	ne,
-	or,
-	sql
-} from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { ratings, titles, user, watchHistory, watchlist } from './db/schema.js';
+import {
+	historyQueryFilter,
+	historySelect,
+	listWatchHistoryPage as listHistoryPage,
+	type HistoryCursor
+} from './history-page.js';
 import { computeEffectiveStatus, countWatchProgress } from './status.js';
 import { timestampsForChoice } from './watch-dates.js';
 import { shouldSkipWatchInsert } from './watch-insert.js';
+
+export type { HistoryCursor };
 
 export { shouldSkipWatchInsert };
 
@@ -617,40 +612,6 @@ export async function recordMovieWatch(
 	return { ...summary, ...status };
 }
 
-export type HistoryCursor = {
-	watchedAt: string | null;
-	id: number;
-};
-
-const historyPageSize = 50;
-
-function historyQueryFilter(query?: string) {
-	const trimmed = query?.trim();
-	return trimmed ? sql`lower(${titles.title}) LIKE ${`%${trimmed.toLowerCase()}%`}` : null;
-}
-
-function historyAfter(cursor: HistoryCursor) {
-	if (!cursor.watchedAt) {
-		return and(isNotNull(watchHistory.watchedAt), lt(watchHistory.id, cursor.id))!;
-	}
-	return and(
-		isNotNull(watchHistory.watchedAt),
-		sql`(${watchHistory.watchedAt} < ${cursor.watchedAt} OR (${watchHistory.watchedAt} = ${cursor.watchedAt} AND ${watchHistory.id} < ${cursor.id}))`
-	)!;
-}
-
-const historySelect = {
-	id: watchHistory.id,
-	kind: titles.kind,
-	tmdbId: titles.tmdbId,
-	title: titles.title,
-	posterPath: titles.posterPath,
-	seasonNumber: watchHistory.seasonNumber,
-	episodeNumber: watchHistory.episodeNumber,
-	watchedAt: watchHistory.watchedAt,
-	source: watchHistory.source
-};
-
 export async function listUndatedWatchHistory(userId: string, query?: string) {
 	const filters = [eq(watchHistory.userId, userId), isNull(watchHistory.watchedAt)];
 	const search = historyQueryFilter(query);
@@ -667,34 +628,7 @@ export async function listWatchHistoryPage(
 	userId: string,
 	options?: { cursor?: HistoryCursor | null; limit?: number; query?: string }
 ) {
-	const limit = options?.limit ?? historyPageSize;
-	const filters = [eq(watchHistory.userId, userId), isNotNull(watchHistory.watchedAt)];
-	const search = historyQueryFilter(options?.query);
-	if (search) filters.push(search);
-	if (options?.cursor) filters.push(historyAfter(options.cursor));
-
-	const rows = await db
-		.select(historySelect)
-		.from(watchHistory)
-		.innerJoin(titles, eq(titles.id, watchHistory.titleId))
-		.where(and(...filters))
-		.orderBy(desc(watchHistory.watchedAt), desc(watchHistory.id))
-		.limit(limit + 1);
-
-	const countFilters = [eq(watchHistory.userId, userId)];
-	if (search) countFilters.push(search);
-	const [{ totalCount }] = await db
-		.select({ totalCount: count() })
-		.from(watchHistory)
-		.innerJoin(titles, eq(titles.id, watchHistory.titleId))
-		.where(and(...countFilters));
-
-	const hasMore = rows.length > limit;
-	return {
-		items: hasMore ? rows.slice(0, limit) : rows,
-		hasMore,
-		totalCount
-	};
+	return listHistoryPage(db, userId, options);
 }
 
 export async function listWatchHistory(userId: string) {

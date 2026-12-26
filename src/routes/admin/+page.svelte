@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { startSequentialPoll } from '#lib/poll-status.js';
 	import { fromAction } from 'svelte/attachments';
 	import type { PageProps } from './$types';
 
@@ -39,11 +40,7 @@
 	}
 
 	function pollSyncStatus() {
-		void refreshSyncStatus();
-		const timer = setInterval(() => {
-			void refreshSyncStatus();
-		}, 2000);
-		return () => clearInterval(timer);
+		return startSequentialPoll(refreshSyncStatus);
 	}
 
 	type ArrSyncView = {
@@ -81,11 +78,7 @@
 	}
 
 	function pollSonarrStatus() {
-		void refreshSonarrStatus();
-		const timer = setInterval(() => {
-			void refreshSonarrStatus();
-		}, 2000);
-		return () => clearInterval(timer);
+		return startSequentialPoll(refreshSonarrStatus);
 	}
 
 	async function copySonarrList() {
@@ -116,11 +109,7 @@
 	}
 
 	function pollRadarrStatus() {
-		void refreshRadarrStatus();
-		const timer = setInterval(() => {
-			void refreshRadarrStatus();
-		}, 2000);
-		return () => clearInterval(timer);
+		return startSequentialPoll(refreshRadarrStatus);
 	}
 
 	async function copyRadarrList() {

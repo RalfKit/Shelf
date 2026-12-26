@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { deleteHistoryEntry } from '#lib/history.remote.js';
-	import { historySourceLabel, mediaTypeFor, tmdbImage } from '#lib/media.js';
+	import {
+		historySourceBadgeClass,
+		historySourceLabel,
+		mediaTypeFor,
+		tmdbImage
+	} from '#lib/media.js';
 	import { untrack } from 'svelte';
 	import { loadMoreHistory } from './history.remote.js';
 	import type { PageProps } from './$types';
@@ -25,7 +30,14 @@
 	let visibleCount = $derived(dated.length + undated.length);
 	let cursor = $derived.by(() => {
 		const last = loaded.at(-1);
-		return last ? { id: last.id, watchedAt: last.watchedAt } : null;
+		return last
+			? {
+					id: last.id,
+					watchedAt: last.watchedAt,
+					seasonNumber: last.seasonNumber,
+					episodeNumber: last.episodeNumber
+				}
+			: null;
 	});
 	let sentinel = $state<HTMLElement | null>(null);
 
@@ -122,13 +134,20 @@
 			<li class="flex max-w-full min-w-0 items-center gap-3 rounded-box bg-base-100 p-2 shadow-sm">
 				<a
 					class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden"
+					draggable="false"
 					href={mediaType === 'tv'
 						? resolve('/tv/[id]', { id: String(entry.tmdbId) })
 						: resolve('/movie/[id]', { id: String(entry.tmdbId) })}
 				>
 					<div class="aspect-2/3 w-12 shrink-0 overflow-hidden rounded-md bg-base-300">
 						{#if posterUrl}
-							<img class="h-full w-full object-cover" src={posterUrl} alt="" loading="lazy" />
+							<img
+								class="h-full w-full object-cover"
+								src={posterUrl}
+								alt=""
+								loading="lazy"
+								draggable="false"
+							/>
 						{/if}
 					</div>
 					<div class="min-w-0 flex-1 overflow-hidden">
@@ -136,15 +155,7 @@
 						<p class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-sm opacity-70">
 							{#if badge}<span class="badge badge-outline badge-sm">{badge}</span>{/if}
 							<span class="min-w-0 wrap-break-word">{formatWatchedAt(entry.watchedAt)}</span>
-							<span
-								class={entry.source === 'jellyfin' ||
-								entry.source === 'trakt' ||
-								entry.source === 'import' ||
-								entry.source === 'sofa' ||
-								entry.source === 'netflix'
-									? 'badge badge-outline badge-xs'
-									: 'badge badge-ghost badge-sm'}
-							>
+							<span class={historySourceBadgeClass(entry.source)}>
 								{sourceLabel(entry.source)}
 							</span>
 						</p>
