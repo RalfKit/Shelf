@@ -4,6 +4,7 @@
 		idleFileImportProgress,
 		type FileImportProgress
 	} from '#lib/file-import.js';
+	import { startSequentialPoll } from '#lib/poll-status.js';
 	import { untrack } from 'svelte';
 
 	let { initial }: { initial: FileImportProgress } = $props();
@@ -20,11 +21,7 @@
 	}
 
 	function pollImportStatus() {
-		void refreshImportStatus();
-		const timer = setInterval(() => {
-			void refreshImportStatus();
-		}, 2000);
-		return () => clearInterval(timer);
+		return startSequentialPoll(refreshImportStatus);
 	}
 
 	async function startImport() {

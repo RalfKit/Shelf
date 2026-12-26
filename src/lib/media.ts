@@ -154,6 +154,14 @@ export function historySourceLabel(source: string) {
 	return trimmed || 'Manuell';
 }
 
+export function historySourceBadgeClass(source: string) {
+	if (source === 'netflix') return 'badge badge-sm history-source-badge history-source-netflix';
+	if (source === 'jellyfin') return 'badge badge-sm history-source-badge history-source-jellyfin';
+	if (source === 'sofa') return 'badge badge-sm history-source-badge history-source-sofa';
+	if (source === 'trakt') return 'badge badge-sm history-source-badge history-source-trakt';
+	return 'badge badge-ghost badge-sm';
+}
+
 export function yearFrom(date: string | null | undefined) {
 	if (!date || date.length < 4) return null;
 	const year = date.slice(0, 4);
