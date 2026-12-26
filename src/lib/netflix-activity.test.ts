@@ -6,8 +6,10 @@ import {
 	netflixEpisodeTitle,
 	netflixWatchedAt,
 	formatNetflixCsv,
+	unmatchedNetflixRow,
 	parseNetflixCsv,
 	parseNetflixDate,
+	applyRecognizedNetflixShow,
 	parseNetflixEpisodeList,
 	parseNetflixMediaType,
 	parseNetflixTitle,
@@ -251,6 +253,46 @@ describe('Netflix TMDB helper matching', () => {
 				{ episodeNumber: 2, names: ['Next'] }
 			])
 		).toMatchObject({ status: 'matched', episode: { episodeNumber: 1 } });
+	});
+
+	it('pre-fills recognized show fields on unmatched CSV rows', () => {
+		const row = applyRecognizedNetflixShow(
+			{
+				title: 'Blue Box: Staffel 4: Unbekannte Folge',
+				date: '2026-01-15',
+				line: 2,
+				tmdbId: null,
+				tmdbType: null,
+				type: null,
+				season: null,
+				episode: null,
+				episodes: [],
+				episodeRaw: '',
+				episodeInvalid: false
+			},
+			{ tmdbId: 220542, type: 'tv', season: 4 }
+		);
+		expect(formatNetflixCsv([unmatchedNetflixRow(row, 'dmy')])).toContain(
+			'"Blue Box: Staffel 4: Unbekannte Folge","2026-01-15","220542","tv","4",'
+		);
+		expect(
+			applyRecognizedNetflixShow(
+				{
+					title: 'Blue Box: Staffel 4: Unbekannte Folge',
+					date: '2026-01-15',
+					line: 2,
+					tmdbId: null,
+					tmdbType: null,
+					type: null,
+					season: null,
+					episode: null,
+					episodes: [],
+					episodeRaw: '',
+					episodeInvalid: false
+				},
+				null
+			)
+		).toMatchObject({ tmdbId: null, type: null, season: null });
 	});
 });
 

@@ -406,6 +406,22 @@ export function formatNetflixCsv(rows: NetflixUnmatchedRow[]) {
 	].join('\n');
 }
 
+export function applyRecognizedNetflixShow(
+	row: NetflixCsvRow,
+	recognized: { tmdbId: number; type: NetflixMediaType; season: number | null } | null
+): NetflixCsvRow {
+	if (!recognized && row.tmdbId === null) return row;
+	const tmdbId = row.tmdbId ?? recognized?.tmdbId ?? null;
+	const type = row.type ?? recognized?.type ?? row.tmdbType;
+	return {
+		...row,
+		tmdbId,
+		type,
+		tmdbType: row.tmdbType ?? type,
+		season: row.season ?? recognized?.season ?? null
+	};
+}
+
 export function unmatchedNetflixRow(
 	row: Pick<
 		NetflixCsvRow,
