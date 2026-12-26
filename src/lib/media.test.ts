@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { jellyfinPlayedAt } from './server/jellyfin.js';
-import { normalizeHistoryWatchedAt, tmdbStatusLabel } from './media.js';
+import { historySourceLabel, normalizeHistoryWatchedAt, tmdbStatusLabel } from './media.js';
 
 describe('normalizeHistoryWatchedAt', () => {
 	it('keeps a real ISO timestamp', () => {
@@ -22,6 +22,17 @@ describe('normalizeHistoryWatchedAt', () => {
 		expect(normalizeHistoryWatchedAt('86400')).toBeNull();
 		expect(normalizeHistoryWatchedAt('1717272900')).toBe('1717272900');
 		expect(normalizeHistoryWatchedAt('1717272900000')).toBe('1717272900000');
+	});
+});
+
+describe('historySourceLabel', () => {
+	it('zeigt Importquellen auf Deutsch an', () => {
+		expect(historySourceLabel('import')).toBe('Import');
+		expect(historySourceLabel('sofa')).toBe('Sofa');
+		expect(historySourceLabel('netflix')).toBe('Netflix');
+		expect(historySourceLabel('trakt')).toBe('Trakt');
+		expect(historySourceLabel('jellyfin')).toBe('Jellyfin');
+		expect(historySourceLabel('manual')).toBe('Manuell');
 	});
 });
 

@@ -60,6 +60,26 @@ export function alreadyImportedWatch(
 	return false;
 }
 
+export function watchedOnCalendarDay(watchedAt: string | null, day: string) {
+	if (!watchedAt) return false;
+	if (watchedAt.slice(0, 10) === day) return true;
+	const date = new Date(watchedAt);
+	if (Number.isNaN(date.getTime())) return false;
+	if (date.toISOString().slice(0, 10) === day) return true;
+	const local = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+	return local === day;
+}
+
+export function shouldSkipNetflixWatch(
+	existing: { watchedAt: string | null }[],
+	day: string,
+	watchedAt: string,
+	windowMinutes: number
+) {
+	if (existing.some((row) => watchedOnCalendarDay(row.watchedAt, day))) return true;
+	return hasNearbyWatch(existing, watchedAt, windowMinutes);
+}
+
 export function nearbyJellyfinWatch(
 	rows: WatchHistoryMatch[],
 	lastPlayedAt: string,

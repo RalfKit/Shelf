@@ -137,7 +137,11 @@
 							{#if badge}<span class="badge badge-outline badge-sm">{badge}</span>{/if}
 							<span class="min-w-0 wrap-break-word">{formatWatchedAt(entry.watchedAt)}</span>
 							<span
-								class={entry.source === 'jellyfin' || entry.source === 'trakt'
+								class={entry.source === 'jellyfin' ||
+								entry.source === 'trakt' ||
+								entry.source === 'import' ||
+								entry.source === 'sofa' ||
+								entry.source === 'netflix'
 									? 'badge badge-outline badge-xs'
 									: 'badge badge-ghost badge-sm'}
 							>

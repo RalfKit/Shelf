@@ -86,7 +86,7 @@ export function ensureWatchHistoryTable() {
 			watched_at TEXT,
 			source TEXT NOT NULL DEFAULT 'manual',
 			created_at TEXT NOT NULL,
-			CHECK (source IN ('manual', 'jellyfin', 'import', 'trakt'))
+			CHECK (source IN ('manual', 'jellyfin', 'import', 'trakt', 'sofa', 'netflix'))
 		)
 	`);
 	dbClient.exec(
@@ -96,6 +96,7 @@ export function ensureWatchHistoryTable() {
 		'CREATE INDEX IF NOT EXISTS watch_history_user_title_id ON watch_history (user_id, title_id)'
 	);
 	ensureTraktHistorySource();
+	ensureSofaNetflixHistorySource();
 	clearJellyfinEpochDates();
 	dedupeWatchHistory();
 }
@@ -117,7 +118,43 @@ export function ensureTraktHistorySource() {
 			watched_at TEXT,
 			source TEXT NOT NULL DEFAULT 'manual',
 			created_at TEXT NOT NULL,
-			CHECK (source IN ('manual', 'jellyfin', 'import', 'trakt'))
+			CHECK (source IN ('manual', 'jellyfin', 'import', 'trakt', 'sofa', 'netflix'))
+		)
+	`);
+	dbClient.exec(`
+		INSERT INTO watch_history_new (id, user_id, title_id, season_number, episode_number, watched_at, source, created_at)
+		SELECT id, user_id, title_id, season_number, episode_number, watched_at, source, created_at
+		FROM watch_history
+	`);
+	dbClient.exec('DROP TABLE watch_history');
+	dbClient.exec('ALTER TABLE watch_history_new RENAME TO watch_history');
+	dbClient.exec(
+		'CREATE INDEX IF NOT EXISTS watch_history_user_watched_at ON watch_history (user_id, watched_at)'
+	);
+	dbClient.exec(
+		'CREATE INDEX IF NOT EXISTS watch_history_user_title_id ON watch_history (user_id, title_id)'
+	);
+	dbClient.exec('PRAGMA foreign_keys = ON');
+}
+
+export function ensureSofaNetflixHistorySource() {
+	const dbClient = sqlite();
+	const sqlText = tableSql('watch_history');
+	if (!sqlText || (sqlText.includes("'sofa'") && sqlText.includes("'netflix'"))) return;
+	dbClient.exec('PRAGMA foreign_keys = OFF');
+	dbClient.exec('DROP INDEX IF EXISTS watch_history_undated_unique');
+	dbClient.exec('DROP INDEX IF EXISTS watch_history_dated_unique');
+	dbClient.exec(`
+		CREATE TABLE watch_history_new (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+			title_id INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
+			season_number INTEGER,
+			episode_number INTEGER,
+			watched_at TEXT,
+			source TEXT NOT NULL DEFAULT 'manual',
+			created_at TEXT NOT NULL,
+			CHECK (source IN ('manual', 'jellyfin', 'import', 'trakt', 'sofa', 'netflix'))
 		)
 	`);
 	dbClient.exec(`

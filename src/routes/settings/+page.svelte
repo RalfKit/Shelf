@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import NetflixImport from '#lib/components/NetflixImport.svelte';
 	import SettingsFooter from '#lib/components/SettingsFooter.svelte';
+	import SofaImport from '#lib/components/SofaImport.svelte';
 	import { applyTheme, themeLabels, themePreferences, themePreference } from '#lib/theme.js';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
@@ -283,6 +285,9 @@
 			{/if}
 		</div>
 	</section>
+
+	<SofaImport initial={data.sofaImport} />
+	<NetflixImport initial={data.netflixImport} />
 
 	<form method="POST" action="?/passwort" class="card bg-base-100 shadow-md">
 		<div class="card-body gap-4">

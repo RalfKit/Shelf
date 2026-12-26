@@ -14,7 +14,7 @@ export const watchStatuses = ['planned', 'watching', 'watched', 'paused', 'dropp
 export const manualStatuses = ['paused', 'dropped'] as const;
 export const watchedAtKinds = ['now', 'release', 'custom', 'unknown'] as const;
 export const viewSources = ['jellyfin', 'manual'] as const;
-export const historySources = ['manual', 'jellyfin', 'import', 'trakt'] as const;
+export const historySources = ['manual', 'jellyfin', 'import', 'trakt', 'sofa', 'netflix'] as const;
 export const traktImportStatuses = ['idle', 'ok', 'error'] as const;
 export const userRoles = ['admin', 'user'] as const;
 
@@ -254,7 +254,7 @@ export const watchHistory = sqliteTable(
 	(table) => [
 		check(
 			'watch_history_source',
-			sql`${table.source} IN ('manual', 'jellyfin', 'import', 'trakt')`
+			sql`${table.source} IN ('manual', 'jellyfin', 'import', 'trakt', 'sofa', 'netflix')`
 		),
 		index('watch_history_user_watched_at').on(table.userId, table.watchedAt),
 		index('watch_history_user_title_id').on(table.userId, table.titleId)
