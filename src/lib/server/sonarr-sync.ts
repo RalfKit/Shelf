@@ -175,8 +175,11 @@ async function resolveSonarrTmdbId(row: typeof sonarrSeries.$inferSelect) {
 	return tmdbId;
 }
 
-async function importSonarrWatchlist() {
-	const people = await db.select({ id: user.id }).from(user);
+export async function importSonarrWatchlist() {
+	const people = await db
+		.select({ id: user.id, mode: user.sonarrWatchlistSync })
+		.from(user)
+		.where(inArray(user.sonarrWatchlistSync, ['once', 'always']));
 	if (people.length === 0) return 0;
 	const language = (await metadataLanguageFor(people[0].id)) ?? 'de';
 	const rows = await db.select().from(sonarrSeries);
@@ -263,6 +266,12 @@ async function importSonarrWatchlist() {
 			await yieldLoop();
 		}
 		added += inserts.length;
+		if (person.mode === 'once') {
+			await db
+				.update(user)
+				.set({ sonarrWatchlistSync: 'none' })
+				.where(and(eq(user.id, person.id), eq(user.sonarrWatchlistSync, 'once')));
+		}
 		setProgress({ processed: people.indexOf(person) + 1 });
 	}
 	return added;

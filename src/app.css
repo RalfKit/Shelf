@@ -10,6 +10,41 @@ body {
 	overflow-x: clip;
 }
 
+img,
+a {
+	-webkit-user-drag: none;
+	user-drag: none;
+}
+
+.history-source-badge {
+	border-width: 1px;
+	border-style: solid;
+}
+
+.history-source-netflix {
+	background-color: color-mix(in oklab, #e50914 18%, transparent);
+	border-color: color-mix(in oklab, #e50914 40%, transparent);
+	color: color-mix(in oklab, #e50914 70%, var(--color-base-content));
+}
+
+.history-source-jellyfin {
+	background-color: color-mix(in oklab, #8b5cf6 18%, transparent);
+	border-color: color-mix(in oklab, #8b5cf6 40%, transparent);
+	color: color-mix(in oklab, #7c3aed 62%, var(--color-base-content));
+}
+
+.history-source-sofa {
+	background-color: color-mix(in oklab, #b45309 18%, transparent);
+	border-color: color-mix(in oklab, #b45309 40%, transparent);
+	color: color-mix(in oklab, #92400e 62%, var(--color-base-content));
+}
+
+.history-source-trakt {
+	background-color: color-mix(in oklab, #f97316 18%, transparent);
+	border-color: color-mix(in oklab, #f97316 40%, transparent);
+	color: color-mix(in oklab, #c2410c 62%, var(--color-base-content));
+}
+
 @plugin 'daisyui/theme' {
 	name: 'shelf-light';
 	default: true;

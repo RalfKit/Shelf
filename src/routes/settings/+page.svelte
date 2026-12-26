@@ -3,6 +3,7 @@
 	import NetflixImport from '#lib/components/NetflixImport.svelte';
 	import SettingsFooter from '#lib/components/SettingsFooter.svelte';
 	import SofaImport from '#lib/components/SofaImport.svelte';
+	import { startSequentialPoll } from '#lib/poll-status.js';
 	import { applyTheme, themeLabels, themePreferences, themePreference } from '#lib/theme.js';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
@@ -57,11 +58,7 @@
 	}
 
 	function pollImportStatus() {
-		void refreshImportStatus();
-		const timer = setInterval(() => {
-			void refreshImportStatus();
-		}, 2000);
-		return () => clearInterval(timer);
+		return startSequentialPoll(refreshImportStatus);
 	}
 
 	async function startImport() {

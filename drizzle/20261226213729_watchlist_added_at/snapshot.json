@@ -1,10 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "b1c3339b-9fb0-403c-a617-1744e75948f2",
+  "id": "0a60c52a-cea3-4359-beda-c04c749a29e0",
   "prevIds": [
-    "51794563-4b87-414e-9963-361c770fcf6c",
-    "bc00ff0f-afcd-4f69-a71b-4bcc747564cf"
+    "c166e308-ff3e-493b-9b5c-4750e9336854"
   ],
   "ddl": [
     {
@@ -1856,6 +1855,26 @@
       "entityType": "columns"
     },
     {
+      "table": "user",
+      "name": "sonarr_watchlist_sync",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'none'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "radarr_watchlist_sync",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'none'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "verification",
       "name": "id",
       "type": "text",
@@ -3005,6 +3024,18 @@
       "table": "user",
       "name": "user_role",
       "value": "\"role\" IS NULL OR \"role\" IN ('admin', 'user')",
+      "entityType": "checks"
+    },
+    {
+      "table": "user",
+      "name": "user_sonarr_watchlist_sync",
+      "value": "\"sonarr_watchlist_sync\" IN ('none', 'once', 'always')",
+      "entityType": "checks"
+    },
+    {
+      "table": "user",
+      "name": "user_radarr_watchlist_sync",
+      "value": "\"radarr_watchlist_sync\" IN ('none', 'once', 'always')",
       "entityType": "checks"
     },
     {

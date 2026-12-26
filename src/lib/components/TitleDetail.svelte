@@ -368,6 +368,7 @@
 					class="absolute inset-0 -z-10 h-full w-full object-cover object-center"
 					src={backdropUrl}
 					alt=""
+					draggable="false"
 				/>
 				<div class="absolute inset-0 -z-10 bg-base-200/40"></div>
 				<div
@@ -387,7 +388,12 @@
 						class="mx-auto w-36 shrink-0 overflow-hidden rounded-box bg-base-300 shadow-xl sm:mx-0 sm:w-48 md:w-56"
 					>
 						{#if posterUrl}
-							<img class="aspect-2/3 w-full object-cover" src={posterUrl} alt="" />
+							<img
+								class="aspect-2/3 w-full object-cover"
+								src={posterUrl}
+								alt=""
+								draggable="false"
+							/>
 						{:else}
 							<div class="grid aspect-2/3 place-items-center px-3 text-center text-sm opacity-60">
 								Kein Poster
@@ -855,6 +861,7 @@
 											src={portrait}
 											alt=""
 											loading="lazy"
+											draggable="false"
 											onerror={() => (brokenPortraits[person.id] = true)}
 										/>
 									{:else}
@@ -890,6 +897,7 @@
 									href={`https://www.youtube.com/watch?v=${video.key}`}
 									target="_blank"
 									rel="noopener noreferrer"
+									draggable="false"
 								>
 									<div class="relative aspect-video overflow-hidden rounded-box bg-base-300">
 										<img
@@ -897,6 +905,7 @@
 											src={`https://i.ytimg.com/vi/${video.key}/hqdefault.jpg`}
 											alt=""
 											loading="lazy"
+											draggable="false"
 										/>
 										<span class="absolute inset-0 grid place-items-center bg-black/25">
 											<span

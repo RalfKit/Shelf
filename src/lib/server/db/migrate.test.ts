@@ -71,6 +71,9 @@ describe('baseline migrations', () => {
 			name: string;
 		}[];
 		expect(watchlistColumns.some((column) => column.name === 'added_at')).toBe(true);
+		const userColumns = client.prepare('PRAGMA table_info(user)').all() as { name: string }[];
+		expect(userColumns.some((column) => column.name === 'sonarr_watchlist_sync')).toBe(true);
+		expect(userColumns.some((column) => column.name === 'radarr_watchlist_sync')).toBe(true);
 		client.close();
 	});
 
@@ -145,7 +148,7 @@ describe('baseline migrations', () => {
 		seeded.exec('ALTER TABLE watchlist_legacy RENAME TO watchlist');
 		seeded.exec(
 			`DELETE FROM __drizzle_migrations
-			 WHERE name = '20261226211942_watchlist_added_at'`
+			 WHERE name = '20261226213729_watchlist_added_at'`
 		);
 		seeded
 			.prepare(

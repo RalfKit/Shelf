@@ -34,10 +34,16 @@
 		current && 'ring-2 ring-primary'
 	]}
 >
-	<a class="block" {href}>
+	<a class="block" {href} draggable="false">
 		<div class="aspect-2/3 bg-base-300">
 			{#if posterUrl}
-				<img class="h-full w-full object-cover" src={posterUrl} alt="" loading="lazy" />
+				<img
+					class="h-full w-full object-cover"
+					src={posterUrl}
+					alt=""
+					loading="lazy"
+					draggable="false"
+				/>
 			{:else}
 				<div class="grid h-full place-items-center px-2 text-center text-xs opacity-60">
 					Kein Poster

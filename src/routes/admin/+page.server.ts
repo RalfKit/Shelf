@@ -1,6 +1,6 @@
 import { auth } from '#lib/server/auth.js';
 import { db } from '#lib/server/db/index.js';
-import { user } from '#lib/server/db/schema.js';
+import { arrWatchlistSyncModes, user, type ArrWatchlistSyncMode } from '#lib/server/db/schema.js';
 import {
 	parseWatchDuplicateWindowMinutes,
 	registrationOpen,
@@ -70,6 +70,10 @@ function requireAdmin(locals: App.Locals) {
 	return locals.user;
 }
 
+function isArrWatchlistSyncMode(value: string): value is ArrWatchlistSyncMode {
+	return (arrWatchlistSyncModes as readonly string[]).includes(value);
+}
+
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const current = requireAdmin(locals);
 	const people = await db
@@ -78,7 +82,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			name: user.name,
 			email: user.email,
 			role: user.role,
-			jellyfinUserId: user.jellyfinUserId
+			jellyfinUserId: user.jellyfinUserId,
+			sonarrWatchlistSync: user.sonarrWatchlistSync,
+			radarrWatchlistSync: user.radarrWatchlistSync
 		})
 		.from(user);
 	const jellyfin = await jellyfinAdminView();
@@ -392,6 +398,42 @@ export const actions: Actions = {
 			clearKey: form.get('clearKey') === 'on'
 		});
 		return { saved: 'Trakt gespeichert.' };
+	},
+	sonarrWatchlist: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const form = await request.formData();
+		const userId = String(form.get('userId') ?? '');
+		const mode = String(form.get('mode') ?? '');
+		if (!userId) return fail(400, { message: 'Die Person ist ungültig.' });
+		if (!isArrWatchlistSyncMode(mode)) {
+			return fail(400, { message: 'Der Sonarr-Watchlist-Modus ist ungültig.' });
+		}
+		const [existing] = await db
+			.select({ id: user.id })
+			.from(user)
+			.where(eq(user.id, userId))
+			.limit(1);
+		if (!existing) return fail(400, { message: 'Die Person ist ungültig.' });
+		await db.update(user).set({ sonarrWatchlistSync: mode }).where(eq(user.id, userId));
+		return { saved: 'Sonarr-Watchlist-Modus gespeichert.' };
+	},
+	radarrWatchlist: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const form = await request.formData();
+		const userId = String(form.get('userId') ?? '');
+		const mode = String(form.get('mode') ?? '');
+		if (!userId) return fail(400, { message: 'Die Person ist ungültig.' });
+		if (!isArrWatchlistSyncMode(mode)) {
+			return fail(400, { message: 'Der Radarr-Watchlist-Modus ist ungültig.' });
+		}
+		const [existing] = await db
+			.select({ id: user.id })
+			.from(user)
+			.where(eq(user.id, userId))
+			.limit(1);
+		if (!existing) return fail(400, { message: 'Die Person ist ungültig.' });
+		await db.update(user).set({ radarrWatchlistSync: mode }).where(eq(user.id, userId));
+		return { saved: 'Radarr-Watchlist-Modus gespeichert.' };
 	},
 	jellyfinUser: async ({ request, locals }) => {
 		requireAdmin(locals);
