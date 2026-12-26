@@ -85,6 +85,10 @@ export async function radarrTitleState(tmdbId: number) {
 	};
 }
 
+export async function deleteRadarrMovieCache(radarrId: number) {
+	await db.delete(radarrMovies).where(eq(radarrMovies.radarrId, radarrId));
+}
+
 export async function upsertRadarrMovie(movie: RadarrMovie) {
 	const updatedAt = stamp();
 	await db

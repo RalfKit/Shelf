@@ -53,7 +53,7 @@
 							onToggled={(listed, notice, noticeOk) => {
 								listedOverride[cardId(card)] = listed;
 								toggleError = null;
-								toggleNotice = listed ? (notice ?? null) : null;
+								toggleNotice = notice ?? null;
 								toggleNoticeOk = noticeOk ?? true;
 							}}
 							onError={(message) => (toggleError = message)}

@@ -235,7 +235,7 @@
 				manualOverride = null;
 			}
 			toggleError = null;
-			toggleNotice = result.listed ? (result.notice ?? null) : null;
+			toggleNotice = result.notice ?? null;
 			toggleNoticeOk = result.noticeOk ?? true;
 		} catch (cause) {
 			toggleError =
@@ -337,7 +337,7 @@
 		onToggled={(next, notice, noticeOk) => {
 			listedOverride[id] = next;
 			toggleError = null;
-			toggleNotice = next ? (notice ?? null) : null;
+			toggleNotice = notice ?? null;
 			toggleNoticeOk = noticeOk ?? true;
 		}}
 		onError={(message) => (toggleError = message)}

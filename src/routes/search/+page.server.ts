@@ -1,11 +1,7 @@
 import { isMediaType, kindFor, positiveId, type WatchStatus } from '#lib/media.js';
-import {
-	clearWatchStatus,
-	metadataLanguageFor,
-	saveWatchStatus,
-	watchStatusesFor
-} from '#lib/server/catalog.js';
+import { metadataLanguageFor, saveWatchStatus, watchStatusesFor } from '#lib/server/catalog.js';
 import { autoAddPlannedTitle } from '#lib/server/arr-add.js';
+import { removeWatchlistTitle } from '#lib/server/arr-remove.js';
 import {
 	getTitle,
 	mediaFilter,
@@ -94,7 +90,8 @@ export const actions: Actions = {
 		const tmdbId = positiveId(form.get('tmdbId'));
 		if (!isMediaType(mediaType) || !tmdbId)
 			return fail(400, { message: 'Der Titel ist ungültig.' });
-		await clearWatchStatus(locals.user.id, kindFor(mediaType), tmdbId);
+		const arr = await removeWatchlistTitle(locals.user.id, kindFor(mediaType), tmdbId);
+		if (arr) return { ok: true, noticeOk: arr.noticeOk, message: arr.notice };
 		redirect(303, searchLocation(url));
 	}
 };

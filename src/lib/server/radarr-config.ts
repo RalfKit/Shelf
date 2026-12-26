@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { RADARR_ALLOW_INSECURE_TLS, RADARR_API_KEY, RADARR_URL } from '$app/env/private';
 import { eq } from 'drizzle-orm';
 import { db } from './db/index.js';
-import { radarrAvailabilityModes, radarrConfig } from './db/schema.js';
+import { arrWatchlistRemoveActions, radarrAvailabilityModes, radarrConfig } from './db/schema.js';
 import type { RadarrAvailability, RadarrConnection } from './radarr.js';
 
 export const radarrSyncIntervals = [0, 15, 30, 60] as const;
@@ -27,6 +27,12 @@ function effectiveAllowInsecureTls(value: boolean | null | undefined) {
 
 export function isRadarrAvailability(value: string): value is RadarrAvailability {
 	return (radarrAvailabilityModes as readonly string[]).includes(value);
+}
+
+export type ArrWatchlistRemoveAction = (typeof arrWatchlistRemoveActions)[number];
+
+export function isArrWatchlistRemoveAction(value: string): value is ArrWatchlistRemoveAction {
+	return (arrWatchlistRemoveActions as readonly string[]).includes(value);
 }
 
 export async function radarrConfigRow() {
@@ -75,6 +81,7 @@ export async function radarrAdminView() {
 		rootFolderPath: row.rootFolderPath ?? '',
 		qualityProfileId: row.qualityProfileId,
 		minimumAvailability: row.minimumAvailability,
+		watchlistRemoveAction: row.watchlistRemoveAction,
 		searchOnAdd: row.searchOnAdd,
 		syncIntervalMinutes: row.syncIntervalMinutes,
 		listToken: row.listToken ?? '',
@@ -94,6 +101,7 @@ export async function saveRadarrSettings(input: {
 	rootFolderPath: string;
 	qualityProfileId: number | null;
 	minimumAvailability: RadarrAvailability;
+	watchlistRemoveAction: ArrWatchlistRemoveAction;
 	searchOnAdd: boolean;
 	syncIntervalMinutes: number;
 }) {
@@ -108,6 +116,7 @@ export async function saveRadarrSettings(input: {
 			rootFolderPath: input.rootFolderPath.trim() || null,
 			qualityProfileId: input.qualityProfileId,
 			minimumAvailability: input.minimumAvailability,
+			watchlistRemoveAction: input.watchlistRemoveAction,
 			searchOnAdd: input.searchOnAdd,
 			syncIntervalMinutes: input.syncIntervalMinutes
 		})

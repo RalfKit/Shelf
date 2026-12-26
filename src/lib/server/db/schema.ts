@@ -340,6 +340,7 @@ export const jellyfinLibrary = sqliteTable(
 
 export const sonarrMonitorModes = ['all', 'future', 'missing', 'firstSeason', 'none'] as const;
 export const sonarrSyncStatuses = ['idle', 'ok', 'error'] as const;
+export const arrWatchlistRemoveActions = ['none', 'unmonitor', 'delete'] as const;
 
 export const sonarrConfig = sqliteTable(
 	'sonarr_config',
@@ -351,6 +352,9 @@ export const sonarrConfig = sqliteTable(
 		rootFolderPath: text('root_folder_path'),
 		qualityProfileId: integer('quality_profile_id'),
 		defaultMonitor: text('default_monitor', { enum: sonarrMonitorModes }).notNull().default('all'),
+		watchlistRemoveAction: text('watchlist_remove_action', { enum: arrWatchlistRemoveActions })
+			.notNull()
+			.default('none'),
 		searchOnAdd: integer('search_on_add', { mode: 'boolean' }).notNull().default(true),
 		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(30),
 		listToken: text('list_token'),
@@ -366,6 +370,10 @@ export const sonarrConfig = sqliteTable(
 		check(
 			'sonarr_config_monitor',
 			sql`${table.defaultMonitor} IN ('all', 'future', 'missing', 'firstSeason', 'none')`
+		),
+		check(
+			'sonarr_config_watchlist_remove',
+			sql`${table.watchlistRemoveAction} IN ('none', 'unmonitor', 'delete')`
 		),
 		check('sonarr_config_status', sql`${table.lastSyncStatus} IN ('idle', 'ok', 'error')`)
 	]
@@ -407,6 +415,9 @@ export const radarrConfig = sqliteTable(
 		minimumAvailability: text('minimum_availability', { enum: radarrAvailabilityModes })
 			.notNull()
 			.default('released'),
+		watchlistRemoveAction: text('watchlist_remove_action', { enum: arrWatchlistRemoveActions })
+			.notNull()
+			.default('none'),
 		searchOnAdd: integer('search_on_add', { mode: 'boolean' }).notNull().default(true),
 		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(30),
 		listToken: text('list_token'),
@@ -422,6 +433,10 @@ export const radarrConfig = sqliteTable(
 		check(
 			'radarr_config_availability',
 			sql`${table.minimumAvailability} IN ('announced', 'inCinemas', 'released')`
+		),
+		check(
+			'radarr_config_watchlist_remove',
+			sql`${table.watchlistRemoveAction} IN ('none', 'unmonitor', 'delete')`
 		),
 		check('radarr_config_status', sql`${table.lastSyncStatus} IN ('idle', 'ok', 'error')`)
 	]

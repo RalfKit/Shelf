@@ -495,6 +495,24 @@
 							Beim Hinzufügen sofort nach fehlenden Episoden suchen
 						</span>
 					</label>
+					<label class="grid gap-1">
+						<span class="text-sm font-medium">Beim Entfernen von der Merkliste</span>
+						<select class="select w-full max-w-full min-w-0" name="watchlistRemoveAction">
+							<option value="none" selected={data.sonarr.watchlistRemoveAction === 'none'}>
+								Nichts tun
+							</option>
+							<option
+								value="unmonitor"
+								selected={data.sonarr.watchlistRemoveAction === 'unmonitor'}
+							>
+								Auf ‚Nicht überwacht‘ setzen
+							</option>
+							<option value="delete" selected={data.sonarr.watchlistRemoveAction === 'delete'}>
+								Aus Sonarr entfernen
+							</option>
+						</select>
+						<span class="text-xs opacity-70">Vorhandene Dateien auf dem NAS bleiben erhalten</span>
+					</label>
 				</div>
 				<button class="btn w-fit btn-primary" type="submit">Speichern</button>
 			</form>
@@ -689,6 +707,24 @@
 							checked={data.radarr.searchOnAdd}
 						/>
 						<span class="min-w-0 text-sm">Beim Hinzufügen sofort nach dem Film suchen</span>
+					</label>
+					<label class="grid gap-1">
+						<span class="text-sm font-medium">Beim Entfernen von der Merkliste</span>
+						<select class="select w-full max-w-full min-w-0" name="watchlistRemoveAction">
+							<option value="none" selected={data.radarr.watchlistRemoveAction === 'none'}>
+								Nichts tun
+							</option>
+							<option
+								value="unmonitor"
+								selected={data.radarr.watchlistRemoveAction === 'unmonitor'}
+							>
+								Auf ‚Nicht überwacht‘ setzen
+							</option>
+							<option value="delete" selected={data.radarr.watchlistRemoveAction === 'delete'}>
+								Aus Radarr entfernen
+							</option>
+						</select>
+						<span class="text-xs opacity-70">Vorhandene Dateien auf dem NAS bleiben erhalten</span>
 					</label>
 				</div>
 				<button class="btn w-fit btn-primary" type="submit">Speichern</button>

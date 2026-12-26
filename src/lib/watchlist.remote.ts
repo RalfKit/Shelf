@@ -1,12 +1,8 @@
 import { command, getRequestEvent } from '$app/server';
 import { isMediaType, kindFor, positiveId, type MediaType } from '#lib/media.js';
-import {
-	clearWatchStatus,
-	metadataLanguageFor,
-	saveWatchStatus,
-	titleState
-} from '#lib/server/catalog.js';
+import { metadataLanguageFor, saveWatchStatus, titleState } from '#lib/server/catalog.js';
 import { autoAddPlannedTitle } from '#lib/server/arr-add.js';
+import { removeWatchlistTitle } from '#lib/server/arr-remove.js';
 import { getTitle, tmdbLanguage } from '#lib/server/tmdb.js';
 import { error, redirect } from '@sveltejs/kit';
 
@@ -46,8 +42,8 @@ export const toggleWatchlist = command(toggleInput, async ({ mediaType, tmdbId }
 	const kind = kindFor(mediaType);
 	const current = await titleState(locals.user.id, kind, tmdbId);
 	if (current.listed) {
-		await clearWatchStatus(locals.user.id, kind, tmdbId);
-		return { listed: false, notice: null, noticeOk: true };
+		const arr = await removeWatchlistTitle(locals.user.id, kind, tmdbId);
+		return { listed: false, notice: arr?.notice ?? null, noticeOk: arr?.noticeOk ?? true };
 	}
 
 	const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));

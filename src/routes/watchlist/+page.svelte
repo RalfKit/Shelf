@@ -57,7 +57,19 @@
 			<span>{toggleNotice}</span>
 		</p>
 	{:else if form?.message}
-		<p class="alert alert-error" role="alert"><span>{form.message}</span></p>
+		<p
+			class={[
+				'alert',
+				form.ok !== true
+					? 'alert-error'
+					: form.noticeOk === false
+						? 'alert-warning'
+						: 'alert-success'
+			]}
+			role={form.ok === true && form.noticeOk !== false ? 'status' : 'alert'}
+		>
+			<span>{form.message}</span>
+		</p>
 	{/if}
 
 	{#if data.items.length === 0}
@@ -93,7 +105,7 @@
 							onToggled={(listed, notice, noticeOk) => {
 								listedOverride[itemId(item)] = listed;
 								toggleError = null;
-								toggleNotice = listed ? (notice ?? null) : null;
+								toggleNotice = notice ?? null;
 								toggleNoticeOk = noticeOk ?? true;
 							}}
 							onError={(message) => (toggleError = message)}

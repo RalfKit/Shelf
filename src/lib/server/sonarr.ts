@@ -106,7 +106,7 @@ function insecureRequest(
 	url: URL,
 	apiKey: string,
 	timeoutMs: number,
-	method: 'GET' | 'POST',
+	method: 'GET' | 'POST' | 'PUT' | 'DELETE',
 	body?: string,
 	redirects = 0
 ): Promise<{ status: number; body: string }> {
@@ -152,7 +152,11 @@ function insecureRequest(
 async function sonarrRequest<T>(
 	config: SonarrConnection,
 	path: string,
-	options?: { method?: 'GET' | 'POST'; params?: Record<string, string>; body?: unknown }
+	options?: {
+		method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+		params?: Record<string, string>;
+		body?: unknown;
+	}
 ) {
 	const url = new URL(`${normalizeUrl(config.url)}${path}`);
 	for (const [key, value] of Object.entries(options?.params ?? {}))
@@ -294,4 +298,53 @@ export async function addSonarrSeries(
 	const mapped = mapSeries(created);
 	if (!mapped) throw new Error('Sonarr hat die Serie nicht angelegt.');
 	return mapped;
+}
+
+export async function getSonarrSeriesById(config: SonarrConnection, seriesId: number) {
+	try {
+		const row = await sonarrRequest<Parameters<typeof mapSeries>[0]>(
+			config,
+			`/api/v3/series/${seriesId}`
+		);
+		return mapSeries(row);
+	} catch (error) {
+		if (error && typeof error === 'object' && 'status' in error && error.status === 404)
+			return null;
+		throw error;
+	}
+}
+
+export async function unmonitorSonarrSeries(config: SonarrConnection, seriesId: number) {
+	try {
+		const current = await sonarrRequest<Record<string, unknown> | null>(
+			config,
+			`/api/v3/series/${seriesId}`
+		);
+		if (!current) return null;
+		const updated = await sonarrRequest<Parameters<typeof mapSeries>[0]>(
+			config,
+			`/api/v3/series/${seriesId}`,
+			{
+				method: 'PUT',
+				body: { ...current, id: seriesId, monitored: false }
+			}
+		);
+		return mapSeries(updated);
+	} catch (error) {
+		if (error && typeof error === 'object' && 'status' in error && error.status === 404)
+			return null;
+		throw error;
+	}
+}
+
+export async function deleteSonarrSeries(config: SonarrConnection, seriesId: number) {
+	try {
+		await sonarrRequest(config, `/api/v3/series/${seriesId}`, {
+			method: 'DELETE',
+			params: { deleteFiles: 'false' }
+		});
+	} catch (error) {
+		if (error && typeof error === 'object' && 'status' in error && error.status === 404) return;
+		throw error;
+	}
 }
