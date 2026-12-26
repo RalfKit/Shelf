@@ -1,4 +1,5 @@
 import { isThemePreference, themePreference } from '#lib/theme.js';
+import { appVersion } from '#lib/server/app-version.js';
 import { auth } from '#lib/server/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
@@ -36,7 +37,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		trakt: await traktSettingsView(locals.user.id),
 		traktImport: traktImportProgress(locals.user.id),
 		traktResult: url.searchParams.get('trakt'),
-		traktReason: url.searchParams.get('reason')
+		traktReason: url.searchParams.get('reason'),
+		appVersion: appVersion()
 	};
 };
 

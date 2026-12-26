@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import SettingsFooter from '#lib/components/SettingsFooter.svelte';
 	import { applyTheme, themeLabels, themePreferences, themePreference } from '#lib/theme.js';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
@@ -326,4 +327,6 @@
 	<form method="POST" action="/logout">
 		<button class="btn w-full btn-error" type="submit">Abmelden</button>
 	</form>
+
+	<SettingsFooter version={data.appVersion} />
 </main>
