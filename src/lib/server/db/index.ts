@@ -59,6 +59,7 @@ function initialize() {
 	ensureSonarrSchema();
 	ensureRadarrSchema();
 	ensureTraktSchema();
+	ensureFileImportSchema();
 }
 
 function sqlite() {
@@ -355,6 +356,7 @@ export function ensureSonarrSchema() {
 			root_folder_path TEXT,
 			quality_profile_id INTEGER,
 			default_monitor TEXT NOT NULL DEFAULT 'all',
+			watchlist_remove_action TEXT NOT NULL DEFAULT 'none',
 			search_on_add INTEGER NOT NULL DEFAULT 1,
 			sync_interval_minutes INTEGER NOT NULL DEFAULT 30,
 			list_token TEXT,
@@ -364,6 +366,7 @@ export function ensureSonarrSchema() {
 			last_sync_error TEXT,
 			CHECK (id = 1),
 			CHECK (default_monitor IN ('all', 'future', 'missing', 'firstSeason', 'none')),
+			CHECK (watchlist_remove_action IN ('none', 'unmonitor', 'delete')),
 			CHECK (last_sync_status IN ('idle', 'ok', 'error'))
 		)
 	`);
@@ -384,6 +387,11 @@ export function ensureSonarrSchema() {
 	`);
 	dbClient.exec('CREATE INDEX IF NOT EXISTS sonarr_series_tvdb_id ON sonarr_series (tvdb_id)');
 	dbClient.exec('CREATE INDEX IF NOT EXISTS sonarr_series_tmdb_id ON sonarr_series (tmdb_id)');
+	if (!hasColumn('sonarr_config', 'watchlist_remove_action')) {
+		dbClient.exec(
+			"ALTER TABLE sonarr_config ADD COLUMN watchlist_remove_action TEXT NOT NULL DEFAULT 'none'"
+		);
+	}
 	dbClient
 		.prepare(
 			"INSERT OR IGNORE INTO sonarr_config (id, default_monitor, search_on_add, sync_interval_minutes, last_sync_status) VALUES (1, 'all', 1, 30, 'idle')"
@@ -406,6 +414,7 @@ export function ensureRadarrSchema() {
 			root_folder_path TEXT,
 			quality_profile_id INTEGER,
 			minimum_availability TEXT NOT NULL DEFAULT 'released',
+			watchlist_remove_action TEXT NOT NULL DEFAULT 'none',
 			search_on_add INTEGER NOT NULL DEFAULT 1,
 			sync_interval_minutes INTEGER NOT NULL DEFAULT 30,
 			list_token TEXT,
@@ -415,6 +424,7 @@ export function ensureRadarrSchema() {
 			last_sync_error TEXT,
 			CHECK (id = 1),
 			CHECK (minimum_availability IN ('announced', 'inCinemas', 'released')),
+			CHECK (watchlist_remove_action IN ('none', 'unmonitor', 'delete')),
 			CHECK (last_sync_status IN ('idle', 'ok', 'error'))
 		)
 	`);
@@ -432,6 +442,11 @@ export function ensureRadarrSchema() {
 		)
 	`);
 	dbClient.exec('CREATE INDEX IF NOT EXISTS radarr_movies_tmdb_id ON radarr_movies (tmdb_id)');
+	if (!hasColumn('radarr_config', 'watchlist_remove_action')) {
+		dbClient.exec(
+			"ALTER TABLE radarr_config ADD COLUMN watchlist_remove_action TEXT NOT NULL DEFAULT 'none'"
+		);
+	}
 	dbClient
 		.prepare(
 			"INSERT OR IGNORE INTO radarr_config (id, minimum_availability, search_on_add, sync_interval_minutes, last_sync_status) VALUES (1, 'released', 1, 30, 'idle')"
@@ -480,6 +495,27 @@ export function ensureTraktSchema() {
 		dbClient.exec('ALTER TABLE trakt_user_auth ADD COLUMN redirect_uri TEXT');
 	}
 	dbClient.prepare('INSERT OR IGNORE INTO trakt_config (id) VALUES (1)').run();
+}
+
+export function ensureFileImportSchema() {
+	const dbClient = sqlite();
+	const userTable = dbClient
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'")
+		.get();
+	if (!userTable) return;
+	dbClient.exec(`
+		CREATE TABLE IF NOT EXISTS file_import_status (
+			user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+			source TEXT NOT NULL,
+			last_import_at TEXT,
+			last_import_status TEXT NOT NULL DEFAULT 'idle',
+			last_import_summary TEXT,
+			last_import_error TEXT,
+			PRIMARY KEY (user_id, source),
+			CHECK (source IN ('sofa', 'netflix')),
+			CHECK (last_import_status IN ('idle', 'ok', 'error'))
+		)
+	`);
 }
 
 export function ensureTmdbStatusColumn() {

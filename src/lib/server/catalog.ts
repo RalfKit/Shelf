@@ -10,7 +10,20 @@ import {
 	type TitleKind,
 	type WatchStatus
 } from '#lib/media.js';
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+	and,
+	count,
+	desc,
+	eq,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	ne,
+	or,
+	sql
+} from 'drizzle-orm';
 import { db } from './db/index.js';
 import { ratings, titles, user, watchHistory, watchlist } from './db/schema.js';
 import { computeEffectiveStatus, countWatchProgress } from './status.js';
@@ -265,6 +278,50 @@ export async function saveWatchStatus(
 			target: [watchlist.userId, watchlist.titleId],
 			set: { status, updatedAt }
 		});
+}
+
+export async function listedWatchStatus(userId: string, kind: TitleKind, tmdbId: number) {
+	const stored = await findTitle(kind, tmdbId);
+	if (!stored) return null;
+	const [row] = await db
+		.select({ status: watchlist.status, titleId: watchlist.titleId })
+		.from(watchlist)
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, stored.id)))
+		.limit(1);
+	if (!row) return null;
+	return { titleId: stored.id, status: row.status, kind, tmdbId };
+}
+
+export async function listedWatchStatusByTitleId(userId: string, titleId: number) {
+	const [title] = await db.select().from(titles).where(eq(titles.id, titleId)).limit(1);
+	if (!title) return null;
+	const [row] = await db
+		.select({ status: watchlist.status })
+		.from(watchlist)
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
+		.limit(1);
+	if (!row) return null;
+	return {
+		titleId,
+		status: row.status,
+		kind: title.kind,
+		tmdbId: title.tmdbId
+	};
+}
+
+export async function otherUsersHavePlannedTitle(titleId: number, exceptUserId: string) {
+	const [row] = await db
+		.select({ userId: watchlist.userId })
+		.from(watchlist)
+		.where(
+			and(
+				eq(watchlist.titleId, titleId),
+				eq(watchlist.status, 'planned'),
+				ne(watchlist.userId, exceptUserId)
+			)
+		)
+		.limit(1);
+	return Boolean(row);
 }
 
 export async function clearWatchStatus(userId: string, kind: TitleKind, tmdbId: number) {

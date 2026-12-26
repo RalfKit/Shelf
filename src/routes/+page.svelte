@@ -8,6 +8,8 @@
 
 	let listedOverride = $state<Record<string, boolean>>({});
 	let toggleError = $state<string | null>(null);
+	let toggleNotice = $state<string | null>(null);
+	let toggleNoticeOk = $state(true);
 	let recommendationFilter = $state<'all' | 'movie' | 'tv'>('all');
 	let filteredRecommendations = $derived(
 		recommendationFilter === 'all'
@@ -48,9 +50,11 @@
 							title={card.title}
 							listed={isListed(card)}
 							fallbackAction={isListed(card) ? '?/remove' : '?/add'}
-							onToggled={(listed) => {
+							onToggled={(listed, notice, noticeOk) => {
 								listedOverride[cardId(card)] = listed;
 								toggleError = null;
+								toggleNotice = notice ?? null;
+								toggleNoticeOk = noticeOk ?? true;
 							}}
 							onError={(message) => (toggleError = message)}
 						/>
@@ -70,8 +74,26 @@
 {/snippet}
 
 <main class="mx-auto grid w-full gap-8 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-	{#if toggleError || form?.message}
-		<p class="alert alert-error" role="alert"><span>{toggleError ?? form?.message}</span></p>
+	{#if toggleError}
+		<p class="alert alert-error" role="alert"><span>{toggleError}</span></p>
+	{:else if toggleNotice}
+		<p class={['alert', toggleNoticeOk ? 'alert-success' : 'alert-warning']} role="status">
+			<span>{toggleNotice}</span>
+		</p>
+	{:else if form?.message}
+		<p
+			class={[
+				'alert',
+				form.ok !== true
+					? 'alert-error'
+					: form.noticeOk === false
+						? 'alert-warning'
+						: 'alert-success'
+			]}
+			role={form.ok === true && form.noticeOk !== false ? 'status' : 'alert'}
+		>
+			<span>{form.message}</span>
+		</p>
 	{/if}
 
 	<section class="grid gap-3">

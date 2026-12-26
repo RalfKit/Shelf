@@ -23,6 +23,7 @@
 	let importHistory = $state(true);
 	let importWatchlist = $state(true);
 	let importRatings = $state(true);
+	let replaceUndated = $state(false);
 	let importState = $state(
 		untrack(() => ({
 			running: data.traktImport.running,
@@ -70,7 +71,8 @@
 			body: JSON.stringify({
 				importHistory,
 				importWatchlist,
-				importRatings
+				importRatings,
+				replaceUndated
 			})
 		});
 		if (!response.ok) {
@@ -224,6 +226,10 @@
 					<label class="flex cursor-pointer items-center gap-2">
 						<input class="checkbox checkbox-sm" type="checkbox" bind:checked={importRatings} />
 						<span class="text-sm">Bewertungen importieren</span>
+					</label>
+					<label class="flex cursor-pointer items-center gap-2">
+						<input class="checkbox checkbox-sm" type="checkbox" bind:checked={replaceUndated} />
+						<span class="text-sm">Einträge ohne Datum mit Import-Datum aktualisieren</span>
 					</label>
 				</div>
 				<p class="text-sm opacity-70">

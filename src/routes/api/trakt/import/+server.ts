@@ -20,7 +20,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	const options: TraktImportOptions = {
 		importHistory: body.importHistory !== false,
 		importWatchlist: body.importWatchlist !== false,
-		importRatings: body.importRatings !== false
+		importRatings: body.importRatings !== false,
+		replaceUndated: body.replaceUndated === true
 	};
 	const started = triggerTraktImportInBackground(locals.user.id, options);
 	return json({

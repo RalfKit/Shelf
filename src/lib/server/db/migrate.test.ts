@@ -46,6 +46,7 @@ describe('baseline migrations', () => {
 				'sonarr_config',
 				'radarr_config',
 				'trakt_config',
+				'file_import_status',
 				'__drizzle_migrations'
 			])
 		);
@@ -58,6 +59,14 @@ describe('baseline migrations', () => {
 		expect(settingsColumns.some((column) => column.name === 'watch_duplicate_window_minutes')).toBe(
 			true
 		);
+		const radarrColumns = client.prepare('PRAGMA table_info(radarr_config)').all() as {
+			name: string;
+		}[];
+		const sonarrColumns = client.prepare('PRAGMA table_info(sonarr_config)').all() as {
+			name: string;
+		}[];
+		expect(radarrColumns.some((column) => column.name === 'watchlist_remove_action')).toBe(true);
+		expect(sonarrColumns.some((column) => column.name === 'watchlist_remove_action')).toBe(true);
 		client.close();
 	});
 

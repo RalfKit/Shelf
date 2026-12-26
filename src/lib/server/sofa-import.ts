@@ -10,10 +10,21 @@ import { isWatchStatus, type MediaType } from '#lib/media.js';
 import { effectiveStatusForTitle, metadataLanguageFor, trackAfterWatch } from './catalog.js';
 import { db, dedupeWatchHistory } from './db/index.js';
 import { ratings, watchHistory, watchlist } from './db/schema.js';
+import { fileImportStatusView, saveFileImportStatus } from './file-import-status.js';
 import { createImportJob, mapPool, stamp, yieldLoop } from './file-import.js';
+import {
+	historyKey,
+	persistImportedWatchInserts,
+	persistImportedWatchUpdates,
+	queueImportedWatch,
+	rememberImportedWatch,
+	type HistoryInsert,
+	type HistoryUpdate,
+	type ImportedWatchRow
+} from './imported-watches.js';
 import { ensureImportedTitle, titleKey } from './import-titles.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
-import { hasNearbyWatch } from './watch-insert.js';
+import { hasNearbyWatch, importSummaryWithUndatedUpdates } from './watch-insert.js';
 import { titles } from './db/schema.js';
 
 const sofaJob = createImportJob('sofa');
@@ -22,11 +33,18 @@ export function sofaImportProgress(userId: string) {
 	return sofaJob.progress(userId);
 }
 
-function historyKey(titleId: number, seasonNumber: number | null, episodeNumber: number | null) {
-	return `${titleId}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
+export async function sofaImportView(userId: string) {
+	const progress = sofaImportProgress(userId);
+	const saved = await fileImportStatusView(userId, 'sofa', db);
+	return {
+		...progress,
+		lastImportAt: saved.lastImportAt,
+		summary: progress.summary ?? saved.lastImportSummary,
+		error: progress.error ?? saved.lastImportError
+	};
 }
 
-async function runSofaImport(userId: string, data: SofaExport) {
+async function runSofaImport(userId: string, data: SofaExport, replaceUndated: boolean) {
 	dedupeWatchHistory();
 	const windowMinutes = await watchDuplicateWindowMinutes();
 	const language = (await metadataLanguageFor(userId)) ?? 'de';
@@ -63,6 +81,7 @@ async function runSofaImport(userId: string, data: SofaExport) {
 
 	const existingHistory = await db
 		.select({
+			id: watchHistory.id,
 			titleId: watchHistory.titleId,
 			seasonNumber: watchHistory.seasonNumber,
 			episodeNumber: watchHistory.episodeNumber,
@@ -70,26 +89,19 @@ async function runSofaImport(userId: string, data: SofaExport) {
 		})
 		.from(watchHistory)
 		.where(eq(watchHistory.userId, userId));
-	const historyByKey = new Map<string, { watchedAt: string | null }[]>();
+	const historyByKey = new Map<string, ImportedWatchRow[]>();
 	for (const row of existingHistory) {
 		const key = historyKey(row.titleId, row.seasonNumber, row.episodeNumber);
 		const list = historyByKey.get(key) ?? [];
-		list.push({ watchedAt: row.watchedAt });
+		list.push({ id: row.id, watchedAt: row.watchedAt });
 		historyByKey.set(key, list);
 	}
 
 	const counts = { movies: 0, episodes: 0, watchlist: 0, ratings: 0, skipped: 0 };
 	const errors: string[] = [];
 	const affected = new Set<number>();
-	const historyInserts: {
-		userId: string;
-		titleId: number;
-		seasonNumber: number | null;
-		episodeNumber: number | null;
-		watchedAt: string | null;
-		source: 'sofa';
-		createdAt: string;
-	}[] = [];
+	const historyInserts: HistoryInsert[] = [];
+	const historyUpdates: HistoryUpdate[] = [];
 
 	const queueHistory = (
 		titleId: number,
@@ -100,20 +112,30 @@ async function runSofaImport(userId: string, data: SofaExport) {
 	) => {
 		const key = historyKey(titleId, seasonNumber, episodeNumber);
 		const existing = historyByKey.get(key) ?? [];
-		if (hasNearbyWatch(existing, watchedAt, windowMinutes)) {
+		const decision = queueImportedWatch({
+			existing,
+			watchedAt,
+			replaceUndated,
+			duplicate: hasNearbyWatch(existing, watchedAt, windowMinutes)
+		});
+		if (decision.action === 'skip') {
 			counts.skipped += 1;
 			return;
 		}
-		historyInserts.push({
-			userId,
-			titleId,
-			seasonNumber,
-			episodeNumber,
-			watchedAt,
-			source: 'sofa',
-			createdAt: stamp()
-		});
-		existing.push({ watchedAt });
+		if (decision.action === 'update' && watchedAt) {
+			historyUpdates.push({ id: decision.id, watchedAt, source: 'sofa' });
+		} else {
+			historyInserts.push({
+				userId,
+				titleId,
+				seasonNumber,
+				episodeNumber,
+				watchedAt,
+				source: 'sofa',
+				createdAt: stamp()
+			});
+		}
+		rememberImportedWatch(existing, decision, watchedAt);
 		historyByKey.set(key, existing);
 		affected.add(titleId);
 		counts[kind] += 1;
@@ -157,13 +179,8 @@ async function runSofaImport(userId: string, data: SofaExport) {
 			await yieldLoop();
 		}
 	}
-	for (let index = 0; index < historyInserts.length; index += 50) {
-		await db
-			.insert(watchHistory)
-			.values(historyInserts.slice(index, index + 50))
-			.onConflictDoNothing();
-		await yieldLoop();
-	}
+	const updatedUndated = await persistImportedWatchUpdates(historyUpdates, db);
+	await persistImportedWatchInserts(historyInserts, db);
 
 	sofaJob.setProgress(userId, { phase: 'Watchlist', processed: 0, total: data.library.length });
 	const existingList = await db
@@ -253,10 +270,47 @@ async function runSofaImport(userId: string, data: SofaExport) {
 		await yieldLoop();
 	}
 
-	const summary = `${counts.movies} Filme, ${counts.episodes} Folgen, ${counts.watchlist} Watchlist, ${counts.ratings} Bewertungen, ${counts.skipped} übersprungen`;
+	const summary = importSummaryWithUndatedUpdates(
+		`${counts.movies} Filme, ${counts.episodes} Folgen, ${counts.watchlist} Watchlist, ${counts.ratings} Bewertungen, ${counts.skipped} übersprungen`,
+		updatedUndated
+	);
+	const lastImportAt = await saveFileImportStatus(
+		userId,
+		'sofa',
+		{
+			status: 'ok',
+			summary,
+			error: null
+		},
+		db
+	);
+	sofaJob.setProgress(userId, { lastImportAt, summary, error: null });
 	return { ok: true, summary, errors, unmatched: [] as string[] };
 }
 
-export function triggerSofaImportInBackground(userId: string, data: SofaExport) {
-	return sofaJob.trigger(userId, () => runSofaImport(userId, data));
+export function triggerSofaImportInBackground(
+	userId: string,
+	data: SofaExport,
+	replaceUndated = false
+) {
+	return sofaJob.trigger(userId, async () => {
+		try {
+			return await runSofaImport(userId, data, replaceUndated);
+		} catch (cause) {
+			const message =
+				cause instanceof Error ? cause.message : 'Der Sofa-Import ist fehlgeschlagen.';
+			const lastImportAt = await saveFileImportStatus(
+				userId,
+				'sofa',
+				{
+					status: 'error',
+					summary: null,
+					error: message
+				},
+				db
+			);
+			sofaJob.setProgress(userId, { lastImportAt, error: message, summary: null });
+			throw cause;
+		}
+	});
 }

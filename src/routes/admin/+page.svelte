@@ -440,7 +440,7 @@
 						? 'aus .env'
 						: 'nicht gesetzt'}.
 			</p>
-			{#key `${form?.saved ?? ''}|${data.sonarr.url}|${data.sonarr.keySource}|${data.sonarr.allowInsecureTls}|${data.sonarr.syncIntervalMinutes}`}
+			{#key `${form?.saved ?? ''}|${data.sonarr.url}|${data.sonarr.keySource}|${data.sonarr.allowInsecureTls}|${data.sonarr.syncIntervalMinutes}|${data.sonarr.watchlistRemoveAction}`}
 				<form method="POST" action="?/sonarr" class="grid gap-3" {@attach fromAction(enhance)}>
 					<input type="hidden" name="intent" value="save" />
 					<label class="grid gap-1">
@@ -535,6 +535,26 @@
 								</option>
 								<option value="none" selected={data.sonarr.defaultMonitor === 'none'}>Keine</option>
 							</select>
+						</label>
+						<label class="grid gap-1">
+							<span class="text-sm font-medium">Beim Entfernen von der Merkliste</span>
+							<select class="select w-full max-w-full min-w-0" name="watchlistRemoveAction">
+								<option value="none" selected={data.sonarr.watchlistRemoveAction === 'none'}>
+									Nichts tun
+								</option>
+								<option
+									value="unmonitor"
+									selected={data.sonarr.watchlistRemoveAction === 'unmonitor'}
+								>
+									Auf ‚Nicht überwacht‘ setzen
+								</option>
+								<option value="delete" selected={data.sonarr.watchlistRemoveAction === 'delete'}>
+									Aus Sonarr entfernen
+								</option>
+							</select>
+							<span class="text-xs opacity-70">
+								Vorhandene Dateien auf dem NAS bleiben erhalten
+							</span>
 						</label>
 						<label class="flex min-w-0 cursor-pointer items-center gap-2">
 							<input
@@ -653,7 +673,7 @@
 						? 'aus .env'
 						: 'nicht gesetzt'}.
 			</p>
-			{#key `${form?.saved ?? ''}|${data.radarr.url}|${data.radarr.keySource}|${data.radarr.allowInsecureTls}|${data.radarr.syncIntervalMinutes}`}
+			{#key `${form?.saved ?? ''}|${data.radarr.url}|${data.radarr.keySource}|${data.radarr.allowInsecureTls}|${data.radarr.syncIntervalMinutes}|${data.radarr.watchlistRemoveAction}`}
 				<form method="POST" action="?/radarr" class="grid gap-3" {@attach fromAction(enhance)}>
 					<input type="hidden" name="intent" value="save" />
 					<label class="grid gap-1">
@@ -750,6 +770,26 @@
 									Veröffentlicht
 								</option>
 							</select>
+						</label>
+						<label class="grid gap-1">
+							<span class="text-sm font-medium">Beim Entfernen von der Merkliste</span>
+							<select class="select w-full max-w-full min-w-0" name="watchlistRemoveAction">
+								<option value="none" selected={data.radarr.watchlistRemoveAction === 'none'}>
+									Nichts tun
+								</option>
+								<option
+									value="unmonitor"
+									selected={data.radarr.watchlistRemoveAction === 'unmonitor'}
+								>
+									Auf ‚Nicht überwacht‘ setzen
+								</option>
+								<option value="delete" selected={data.radarr.watchlistRemoveAction === 'delete'}>
+									Aus Radarr entfernen
+								</option>
+							</select>
+							<span class="text-xs opacity-70">
+								Vorhandene Dateien auf dem NAS bleiben erhalten
+							</span>
 						</label>
 						<label class="flex min-w-0 cursor-pointer items-center gap-2">
 							<input

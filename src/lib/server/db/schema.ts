@@ -16,6 +16,9 @@ export const watchedAtKinds = ['now', 'release', 'custom', 'unknown'] as const;
 export const viewSources = ['jellyfin', 'manual'] as const;
 export const historySources = ['manual', 'jellyfin', 'import', 'trakt', 'sofa', 'netflix'] as const;
 export const traktImportStatuses = ['idle', 'ok', 'error'] as const;
+export const fileImportSources = ['sofa', 'netflix'] as const;
+export type FileImportSource = (typeof fileImportSources)[number];
+export const fileImportStatuses = ['idle', 'ok', 'error'] as const;
 export const userRoles = ['admin', 'user'] as const;
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
@@ -340,6 +343,7 @@ export const jellyfinLibrary = sqliteTable(
 
 export const sonarrMonitorModes = ['all', 'future', 'missing', 'firstSeason', 'none'] as const;
 export const sonarrSyncStatuses = ['idle', 'ok', 'error'] as const;
+export const arrWatchlistRemoveActions = ['none', 'unmonitor', 'delete'] as const;
 
 export const sonarrConfig = sqliteTable(
 	'sonarr_config',
@@ -351,6 +355,9 @@ export const sonarrConfig = sqliteTable(
 		rootFolderPath: text('root_folder_path'),
 		qualityProfileId: integer('quality_profile_id'),
 		defaultMonitor: text('default_monitor', { enum: sonarrMonitorModes }).notNull().default('all'),
+		watchlistRemoveAction: text('watchlist_remove_action', { enum: arrWatchlistRemoveActions })
+			.notNull()
+			.default('none'),
 		searchOnAdd: integer('search_on_add', { mode: 'boolean' }).notNull().default(true),
 		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(30),
 		listToken: text('list_token'),
@@ -366,6 +373,10 @@ export const sonarrConfig = sqliteTable(
 		check(
 			'sonarr_config_monitor',
 			sql`${table.defaultMonitor} IN ('all', 'future', 'missing', 'firstSeason', 'none')`
+		),
+		check(
+			'sonarr_config_watchlist_remove',
+			sql`${table.watchlistRemoveAction} IN ('none', 'unmonitor', 'delete')`
 		),
 		check('sonarr_config_status', sql`${table.lastSyncStatus} IN ('idle', 'ok', 'error')`)
 	]
@@ -407,6 +418,9 @@ export const radarrConfig = sqliteTable(
 		minimumAvailability: text('minimum_availability', { enum: radarrAvailabilityModes })
 			.notNull()
 			.default('released'),
+		watchlistRemoveAction: text('watchlist_remove_action', { enum: arrWatchlistRemoveActions })
+			.notNull()
+			.default('none'),
 		searchOnAdd: integer('search_on_add', { mode: 'boolean' }).notNull().default(true),
 		syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(30),
 		listToken: text('list_token'),
@@ -422,6 +436,10 @@ export const radarrConfig = sqliteTable(
 		check(
 			'radarr_config_availability',
 			sql`${table.minimumAvailability} IN ('announced', 'inCinemas', 'released')`
+		),
+		check(
+			'radarr_config_watchlist_remove',
+			sql`${table.watchlistRemoveAction} IN ('none', 'unmonitor', 'delete')`
 		),
 		check('radarr_config_status', sql`${table.lastSyncStatus} IN ('idle', 'ok', 'error')`)
 	]
@@ -479,3 +497,24 @@ export const traktDevicePending = sqliteTable('trakt_device_pending', {
 	expiresAt: text('expires_at').notNull(),
 	intervalSeconds: integer('interval_seconds').notNull().default(5)
 });
+
+export const fileImportStatus = sqliteTable(
+	'file_import_status',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		source: text('source', { enum: fileImportSources }).notNull(),
+		lastImportAt: text('last_import_at'),
+		lastImportStatus: text('last_import_status', { enum: fileImportStatuses })
+			.notNull()
+			.default('idle'),
+		lastImportSummary: text('last_import_summary'),
+		lastImportError: text('last_import_error')
+	},
+	(table) => [
+		primaryKey({ columns: [table.userId, table.source] }),
+		check('file_import_status_source', sql`${table.source} IN ('sofa', 'netflix')`),
+		check('file_import_status_status', sql`${table.lastImportStatus} IN ('idle', 'ok', 'error')`)
+	]
+);

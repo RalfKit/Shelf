@@ -41,6 +41,7 @@ import {
 import { sonarrSyncProgress, triggerSonarrSyncInBackground } from '#lib/server/sonarr-sync.js';
 import {
 	effectiveRadarrConnection,
+	isArrWatchlistRemoveAction,
 	isRadarrAvailability,
 	radarrAdminView,
 	radarrSyncIntervals,
@@ -294,6 +295,10 @@ export const actions: Actions = {
 		const monitor = String(form.get('defaultMonitor') ?? 'all');
 		if (!isSonarrMonitor(monitor))
 			return fail(400, { message: 'Der Monitoring-Modus ist ungültig.' });
+		const sonarrRemoveAction = String(form.get('watchlistRemoveAction') ?? 'none');
+		if (!isArrWatchlistRemoveAction(sonarrRemoveAction)) {
+			return fail(400, { message: 'Die Aktion beim Entfernen von der Merkliste ist ungültig.' });
+		}
 		const qualityRaw = String(form.get('qualityProfileId') ?? '');
 		const qualityProfileId = qualityRaw ? Number(qualityRaw) : null;
 		if (
@@ -310,6 +315,7 @@ export const actions: Actions = {
 			rootFolderPath: String(form.get('rootFolderPath') ?? ''),
 			qualityProfileId,
 			defaultMonitor: monitor,
+			watchlistRemoveAction: sonarrRemoveAction,
 			searchOnAdd: form.get('searchOnAdd') === 'on',
 			syncIntervalMinutes: interval
 		});
@@ -352,6 +358,10 @@ export const actions: Actions = {
 		const availability = String(form.get('minimumAvailability') ?? 'released');
 		if (!isRadarrAvailability(availability))
 			return fail(400, { message: 'Die Mindestverfügbarkeit ist ungültig.' });
+		const radarrRemoveAction = String(form.get('watchlistRemoveAction') ?? 'none');
+		if (!isArrWatchlistRemoveAction(radarrRemoveAction)) {
+			return fail(400, { message: 'Die Aktion beim Entfernen von der Merkliste ist ungültig.' });
+		}
 		const qualityRaw = String(form.get('qualityProfileId') ?? '');
 		const qualityProfileId = qualityRaw ? Number(qualityRaw) : null;
 		if (
@@ -368,6 +378,7 @@ export const actions: Actions = {
 			rootFolderPath: String(form.get('rootFolderPath') ?? ''),
 			qualityProfileId,
 			minimumAvailability: availability,
+			watchlistRemoveAction: radarrRemoveAction,
 			searchOnAdd: form.get('searchOnAdd') === 'on',
 			syncIntervalMinutes: interval
 		});

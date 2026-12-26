@@ -105,7 +105,7 @@ function insecureRequest(
 	url: URL,
 	apiKey: string,
 	timeoutMs: number,
-	method: 'GET' | 'POST',
+	method: 'GET' | 'POST' | 'PUT' | 'DELETE',
 	body?: string,
 	redirects = 0
 ): Promise<{ status: number; body: string }> {
@@ -151,7 +151,11 @@ function insecureRequest(
 async function radarrRequest<T>(
 	config: RadarrConnection,
 	path: string,
-	options?: { method?: 'GET' | 'POST'; params?: Record<string, string>; body?: unknown }
+	options?: {
+		method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+		params?: Record<string, string>;
+		body?: unknown;
+	}
 ) {
 	const url = new URL(`${normalizeUrl(config.url)}${path}`);
 	for (const [key, value] of Object.entries(options?.params ?? {}))
@@ -176,7 +180,15 @@ async function radarrRequest<T>(
 			status = response.status;
 			body = await response.text();
 		}
-		if (status < 200 || status >= 300) throw new Error(`Radarr antwortete mit ${status}.`);
+		if (status < 200 || status >= 300) {
+			const error = new Error(`Radarr antwortete mit ${status}.`) as Error & {
+				status: number;
+				body: string;
+			};
+			error.status = status;
+			error.body = body;
+			throw error;
+		}
 		return (body ? JSON.parse(body) : null) as T;
 	} catch (error) {
 		if (error instanceof Error && error.message.startsWith('Radarr antwortete')) throw error;
@@ -285,4 +297,53 @@ export async function addRadarrMovie(
 	const mapped = mapMovie(created);
 	if (!mapped) throw new Error('Radarr hat den Film nicht angelegt.');
 	return mapped;
+}
+
+export async function getRadarrMovie(config: RadarrConnection, movieId: number) {
+	try {
+		const row = await radarrRequest<Parameters<typeof mapMovie>[0]>(
+			config,
+			`/api/v3/movie/${movieId}`
+		);
+		return mapMovie(row);
+	} catch (error) {
+		if (error && typeof error === 'object' && 'status' in error && error.status === 404)
+			return null;
+		throw error;
+	}
+}
+
+export async function unmonitorRadarrMovie(config: RadarrConnection, movieId: number) {
+	try {
+		const current = await radarrRequest<Record<string, unknown> | null>(
+			config,
+			`/api/v3/movie/${movieId}`
+		);
+		if (!current) return null;
+		const updated = await radarrRequest<Parameters<typeof mapMovie>[0]>(
+			config,
+			`/api/v3/movie/${movieId}`,
+			{
+				method: 'PUT',
+				body: { ...current, id: movieId, monitored: false }
+			}
+		);
+		return mapMovie(updated);
+	} catch (error) {
+		if (error && typeof error === 'object' && 'status' in error && error.status === 404)
+			return null;
+		throw error;
+	}
+}
+
+export async function deleteRadarrMovie(config: RadarrConnection, movieId: number) {
+	try {
+		await radarrRequest(config, `/api/v3/movie/${movieId}`, {
+			method: 'DELETE',
+			params: { deleteFiles: 'false' }
+		});
+	} catch (error) {
+		if (error && typeof error === 'object' && 'status' in error && error.status === 404) return;
+		throw error;
+	}
 }

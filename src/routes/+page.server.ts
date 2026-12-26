@@ -11,7 +11,6 @@ import {
 	type WatchStatus
 } from '#lib/media.js';
 import {
-	clearWatchStatus,
 	hideTrackedRecommendationsFor,
 	listHighRatings,
 	listWatchlist,
@@ -20,6 +19,8 @@ import {
 	trackedTitleKeys,
 	watchStatusesFor
 } from '#lib/server/catalog.js';
+import { autoAddPlannedTitle } from '#lib/server/arr-add.js';
+import { removeWatchlistTitle } from '#lib/server/arr-remove.js';
 import {
 	getTitle,
 	titleRecommendations,
@@ -221,6 +222,13 @@ export const actions: Actions = {
 		}
 
 		await saveWatchStatus(locals.user.id, remote.title, language, 'planned');
+		const arr = await autoAddPlannedTitle({
+			userId: locals.user.id,
+			mediaType,
+			tmdbId,
+			status: 'planned'
+		});
+		if (arr) return { ok: true, noticeOk: arr.noticeOk, message: arr.notice };
 		redirect(303, '/');
 	},
 	remove: async ({ locals, request }) => {
@@ -230,7 +238,8 @@ export const actions: Actions = {
 		const tmdbId = positiveId(form.get('tmdbId'));
 		if (!isMediaType(mediaType) || !tmdbId)
 			return fail(400, { message: 'Der Titel ist ungültig.' });
-		await clearWatchStatus(locals.user.id, kindFor(mediaType), tmdbId);
+		const arr = await removeWatchlistTitle(locals.user.id, kindFor(mediaType), tmdbId);
+		if (arr) return { ok: true, noticeOk: arr.noticeOk, message: arr.notice };
 		redirect(303, '/');
 	}
 };

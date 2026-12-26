@@ -1,0 +1,236 @@
+import type { MediaType, WatchStatus } from '#lib/media.js';
+import { findTitle, metadataLanguageFor, upsertTitle } from './catalog.js';
+import { effectiveRadarrConnection, radarrConfigRow } from './radarr-config.js';
+import {
+	addRadarrMovie,
+	getRadarrMovies,
+	lookupRadarrMovieByTmdb,
+	radarrErrorMessage
+} from './radarr.js';
+import { radarrMatchForTitle, upsertRadarrMovie } from './radarr-sync.js';
+import { effectiveSonarrConnection, sonarrConfigRow } from './sonarr-config.js';
+import {
+	addSonarrSeries,
+	getSonarrSeries,
+	lookupSonarrSeriesByTvdb,
+	sonarrErrorMessage
+} from './sonarr.js';
+import { resolveTvdbId, sonarrMatchForTitle, upsertSonarrSeries } from './sonarr-sync.js';
+import { getTitle, tmdbLanguage } from './tmdb.js';
+
+export type ArrAddResult =
+	| { status: 'skipped'; reason: 'unconfigured' | 'missing-defaults' }
+	| { status: 'added'; title: string }
+	| { status: 'exists'; title: string }
+	| { status: 'failed'; message: string; httpStatus?: number };
+
+export type WatchlistArrNotice = {
+	notice: string;
+	noticeOk: boolean;
+};
+
+function alreadyAdded(error: unknown) {
+	const message = error instanceof Error ? error.message : '';
+	const body =
+		error && typeof error === 'object' && 'body' in error && typeof error.body === 'string'
+			? error.body
+			: '';
+	return /already been added|already exists/i.test(`${message} ${body}`);
+}
+
+function lookupId(value: unknown) {
+	return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+async function refreshRadarrMovie(tmdbId: number) {
+	const connection = await effectiveRadarrConnection();
+	if (!connection) return null;
+	const movies = await getRadarrMovies(connection);
+	const match = movies.find((movie) => movie.tmdbId === tmdbId) ?? null;
+	if (match) await upsertRadarrMovie(match);
+	return match;
+}
+
+async function refreshSonarrSeries(tmdbId: number, tvdbId: number) {
+	const connection = await effectiveSonarrConnection();
+	if (!connection) return null;
+	const series = await getSonarrSeries(connection);
+	const match =
+		series.find((item) => item.tmdbId === tmdbId) ??
+		series.find((item) => item.tvdbId === tvdbId) ??
+		null;
+	if (match) await upsertSonarrSeries(match, tmdbId);
+	return match;
+}
+
+export async function addMovieToRadarrLibrary(
+	tmdbId: number,
+	userId: string
+): Promise<ArrAddResult> {
+	const connection = await effectiveRadarrConnection();
+	const row = await radarrConfigRow();
+	if (!connection) return { status: 'skipped', reason: 'unconfigured' };
+	if (!row.rootFolderPath || !row.qualityProfileId) {
+		return { status: 'skipped', reason: 'missing-defaults' };
+	}
+
+	const existing = await radarrMatchForTitle(tmdbId);
+	if (existing) return { status: 'exists', title: existing.title };
+
+	if (!(await findTitle('movie', tmdbId))) {
+		const language = (await metadataLanguageFor(userId)) ?? 'de';
+		const remote = await getTitle('movie', tmdbId, tmdbLanguage(language));
+		if (remote.ok) {
+			await upsertTitle(remote.title, language);
+		} else if (remote.reason !== 'missing-key') {
+			return {
+				status: 'failed',
+				message: 'Die Filmdaten sind gerade nicht erreichbar.',
+				httpStatus: 503
+			};
+		}
+	}
+
+	try {
+		const lookup = await lookupRadarrMovieByTmdb(connection, tmdbId);
+		if (!lookup) {
+			return { status: 'failed', message: 'Radarr hat den Film nicht gefunden.', httpStatus: 404 };
+		}
+		if (lookupId(lookup.id)) {
+			const match = await refreshRadarrMovie(tmdbId);
+			return { status: 'exists', title: match?.title ?? lookup.title ?? 'Der Film' };
+		}
+		const created = await addRadarrMovie(connection, lookup, {
+			rootFolderPath: row.rootFolderPath,
+			qualityProfileId: row.qualityProfileId,
+			minimumAvailability: row.minimumAvailability,
+			searchForMovie: row.searchOnAdd
+		});
+		await upsertRadarrMovie(created);
+		return { status: 'added', title: created.title };
+	} catch (cause) {
+		if (alreadyAdded(cause)) {
+			try {
+				const match = await refreshRadarrMovie(tmdbId);
+				return { status: 'exists', title: match?.title ?? 'Der Film' };
+			} catch {
+				return { status: 'exists', title: 'Der Film' };
+			}
+		}
+		return { status: 'failed', message: radarrErrorMessage(cause) };
+	}
+}
+
+export async function addSeriesToSonarrLibrary(
+	tmdbId: number,
+	userId: string
+): Promise<ArrAddResult> {
+	const connection = await effectiveSonarrConnection();
+	const row = await sonarrConfigRow();
+	if (!connection) return { status: 'skipped', reason: 'unconfigured' };
+	if (!row.rootFolderPath || !row.qualityProfileId) {
+		return { status: 'skipped', reason: 'missing-defaults' };
+	}
+
+	const existing = await sonarrMatchForTitle(tmdbId);
+	if (existing) return { status: 'exists', title: existing.title };
+
+	let stored = await findTitle('series', tmdbId);
+	if (!stored) {
+		const language = (await metadataLanguageFor(userId)) ?? 'de';
+		const remote = await getTitle('tv', tmdbId, tmdbLanguage(language));
+		if (remote.ok) {
+			await upsertTitle(remote.title, language);
+			stored = await findTitle('series', tmdbId);
+		} else if (remote.reason !== 'missing-key') {
+			return {
+				status: 'failed',
+				message: 'Die Seriendaten sind gerade nicht erreichbar.',
+				httpStatus: 503
+			};
+		}
+	}
+
+	const tvdbId = stored?.tvdbId ?? (await resolveTvdbId(tmdbId));
+	if (!tvdbId) {
+		return {
+			status: 'failed',
+			message: 'Für diese Serie wurde keine TVDB-ID gefunden.',
+			httpStatus: 400
+		};
+	}
+
+	try {
+		const lookup = await lookupSonarrSeriesByTvdb(connection, tvdbId);
+		if (!lookup) {
+			return { status: 'failed', message: 'Sonarr hat die Serie nicht gefunden.', httpStatus: 404 };
+		}
+		if (lookupId(lookup.id)) {
+			const match = await refreshSonarrSeries(tmdbId, tvdbId);
+			return { status: 'exists', title: match?.title ?? lookup.title ?? 'Die Serie' };
+		}
+		const created = await addSonarrSeries(connection, lookup, {
+			rootFolderPath: row.rootFolderPath,
+			qualityProfileId: row.qualityProfileId,
+			monitor: row.defaultMonitor,
+			searchForMissingEpisodes: row.searchOnAdd
+		});
+		await upsertSonarrSeries(created, tmdbId);
+		return { status: 'added', title: created.title };
+	} catch (cause) {
+		if (alreadyAdded(cause)) {
+			try {
+				const match = await refreshSonarrSeries(tmdbId, tvdbId);
+				return { status: 'exists', title: match?.title ?? 'Die Serie' };
+			} catch {
+				return { status: 'exists', title: 'Die Serie' };
+			}
+		}
+		return { status: 'failed', message: sonarrErrorMessage(cause) };
+	}
+}
+
+function noticeFor(mediaType: MediaType, result: ArrAddResult): WatchlistArrNotice | null {
+	if (result.status === 'skipped') return null;
+	const service = mediaType === 'movie' ? 'Radarr' : 'Sonarr';
+	if (result.status === 'added') {
+		return {
+			notice: `Zur Watchlist hinzugefügt. ${result.title} wurde zu ${service} hinzugefügt.`,
+			noticeOk: true
+		};
+	}
+	if (result.status === 'exists') {
+		return {
+			notice: `Zur Watchlist hinzugefügt. ${result.title} ist bereits in ${service}.`,
+			noticeOk: true
+		};
+	}
+	return {
+		notice: `Zur Watchlist hinzugefügt. ${service} konnte den Titel nicht übernehmen: ${result.message}`,
+		noticeOk: false
+	};
+}
+
+export async function autoAddPlannedTitle(input: {
+	userId: string;
+	mediaType: MediaType;
+	tmdbId: number;
+	status: WatchStatus;
+}): Promise<WatchlistArrNotice | null> {
+	if (input.status !== 'planned') return null;
+	try {
+		const result =
+			input.mediaType === 'movie'
+				? await addMovieToRadarrLibrary(input.tmdbId, input.userId)
+				: await addSeriesToSonarrLibrary(input.tmdbId, input.userId);
+		return noticeFor(input.mediaType, result);
+	} catch (cause) {
+		const service = input.mediaType === 'movie' ? 'Radarr' : 'Sonarr';
+		const message =
+			input.mediaType === 'movie' ? radarrErrorMessage(cause) : sonarrErrorMessage(cause);
+		return {
+			notice: `Zur Watchlist hinzugefügt. ${service} konnte den Titel nicht übernehmen: ${message}`,
+			noticeOk: false
+		};
+	}
+}

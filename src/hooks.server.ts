@@ -10,6 +10,7 @@ import {
 	ensureSettingsSchema,
 	ensureSonarrSchema,
 	ensureTraktSchema,
+	ensureFileImportSchema,
 	ensureStatusSchema,
 	ensureThemeColumn,
 	ensureTmdbStatusColumn,
@@ -111,6 +112,7 @@ export const init: ServerInit = () => {
 	ensureSonarrSchema();
 	ensureRadarrSchema();
 	ensureTraktSchema();
+	ensureFileImportSchema();
 	startJellyfinScheduler();
 	startSonarrScheduler();
 	startRadarrScheduler();

@@ -10,7 +10,17 @@ import {
 import { db, dedupeWatchHistory } from './db/index.js';
 import { ratings, traktUserAuth, watchHistory, watchlist } from './db/schema.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
-import { hasNearbyWatch } from './watch-insert.js';
+import {
+	historyKey,
+	persistImportedWatchInserts,
+	persistImportedWatchUpdates,
+	queueImportedWatch,
+	rememberImportedWatch,
+	type HistoryInsert,
+	type HistoryUpdate,
+	type ImportedWatchRow
+} from './imported-watches.js';
+import { hasNearbyWatch, importSummaryWithUndatedUpdates } from './watch-insert.js';
 import { effectiveTraktApp, traktUserAuthRow } from './trakt-config.js';
 import {
 	fetchTraktPages,
@@ -30,6 +40,7 @@ export type TraktImportOptions = {
 	importHistory: boolean;
 	importWatchlist: boolean;
 	importRatings: boolean;
+	replaceUndated: boolean;
 };
 
 export type TraktImportProgress = {
@@ -104,10 +115,6 @@ async function mapPool<T>(items: T[], limit: number, worker: (item: T) => Promis
 
 function positiveTmdb(value: unknown) {
 	return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
-}
-
-function historyKey(titleId: number, seasonNumber: number | null, episodeNumber: number | null) {
-	return `${titleId}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
 }
 
 function tokenExpiry(expiresIn: number, createdAt?: number) {
@@ -266,6 +273,7 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 
 		const existingHistory = await db
 			.select({
+				id: watchHistory.id,
 				titleId: watchHistory.titleId,
 				seasonNumber: watchHistory.seasonNumber,
 				episodeNumber: watchHistory.episodeNumber,
@@ -273,24 +281,18 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 			})
 			.from(watchHistory)
 			.where(eq(watchHistory.userId, userId));
-		const historyByKey = new Map<string, { watchedAt: string | null }[]>();
+		const historyByKey = new Map<string, ImportedWatchRow[]>();
 		for (const row of existingHistory) {
 			const key = historyKey(row.titleId, row.seasonNumber, row.episodeNumber);
 			const list = historyByKey.get(key) ?? [];
-			list.push({ watchedAt: row.watchedAt });
+			list.push({ id: row.id, watchedAt: row.watchedAt });
 			historyByKey.set(key, list);
 		}
 
 		const affected = new Set<number>();
-		const historyInserts: {
-			userId: string;
-			titleId: number;
-			seasonNumber: number | null;
-			episodeNumber: number | null;
-			watchedAt: string | null;
-			source: 'trakt';
-			createdAt: string;
-		}[] = [];
+		const historyInserts: HistoryInsert[] = [];
+		const historyUpdates: HistoryUpdate[] = [];
+		let updatedUndated = 0;
 
 		if (options.importHistory) {
 			setProgress(userId, {
@@ -307,20 +309,30 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 			) => {
 				const key = historyKey(titleId, seasonNumber, episodeNumber);
 				const existing = historyByKey.get(key) ?? [];
-				if (shouldSkipHistory(existing, watchedAt, windowMinutes)) {
+				const decision = queueImportedWatch({
+					existing,
+					watchedAt,
+					replaceUndated: options.replaceUndated,
+					duplicate: shouldSkipHistory(existing, watchedAt, windowMinutes)
+				});
+				if (decision.action === 'skip') {
 					counts.skipped += 1;
 					return;
 				}
-				historyInserts.push({
-					userId,
-					titleId,
-					seasonNumber,
-					episodeNumber,
-					watchedAt,
-					source: 'trakt',
-					createdAt: stamp()
-				});
-				existing.push({ watchedAt });
+				if (decision.action === 'update' && watchedAt) {
+					historyUpdates.push({ id: decision.id, watchedAt, source: 'trakt' });
+				} else {
+					historyInserts.push({
+						userId,
+						titleId,
+						seasonNumber,
+						episodeNumber,
+						watchedAt,
+						source: 'trakt',
+						createdAt: stamp()
+					});
+				}
+				rememberImportedWatch(existing, decision, watchedAt);
 				historyByKey.set(key, existing);
 				affected.add(titleId);
 				counts.history += 1;
@@ -350,13 +362,8 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 					await yieldLoop();
 				}
 			}
-			for (let index = 0; index < historyInserts.length; index += 50) {
-				await db
-					.insert(watchHistory)
-					.values(historyInserts.slice(index, index + 50))
-					.onConflictDoNothing();
-				await yieldLoop();
-			}
+			updatedUndated = await persistImportedWatchUpdates(historyUpdates, db);
+			await persistImportedWatchInserts(historyInserts, db);
 		}
 
 		if (options.importWatchlist) {
@@ -451,7 +458,10 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 			await yieldLoop();
 		}
 
-		const summary = `${counts.history} Verlauf, ${counts.watchlist} Watchlist, ${counts.ratings} Bewertungen, ${counts.skipped} übersprungen`;
+		const summary = importSummaryWithUndatedUpdates(
+			`${counts.history} Verlauf, ${counts.watchlist} Watchlist, ${counts.ratings} Bewertungen, ${counts.skipped} übersprungen`,
+			updatedUndated
+		);
 		await db
 			.update(traktUserAuth)
 			.set({
