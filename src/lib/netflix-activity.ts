@@ -1,11 +1,33 @@
 export type DateOrder = 'dmy' | 'mdy';
 export type DateOrderChoice = DateOrder | 'auto';
+export type NetflixMediaType = 'movie' | 'tv';
 
 export type NetflixCsvRow = {
 	title: string;
 	date: string;
 	line: number;
+	tmdbId: number | null;
+	tmdbType: NetflixMediaType | null;
+	type: NetflixMediaType | null;
+	season: number | null;
+	episode: number | null;
 };
+
+export type NetflixUnmatchedRow = {
+	title: string;
+	date: string;
+	tmdbId?: string;
+	type?: string;
+	season?: string;
+	episode?: string;
+};
+
+export type NetflixDirectMatchPlan =
+	| { mode: 'search' }
+	| { mode: 'movie'; tmdbId: number }
+	| { mode: 'tv-episode'; tmdbId: number; season: number; episode: number }
+	| { mode: 'tv-season'; tmdbId: number; season: number; episodeTitle: string }
+	| { mode: 'tv-series'; tmdbId: number };
 
 export type NetflixTitleParse =
 	| { kind: 'movie'; title: string }
@@ -108,7 +130,7 @@ export function stripBom(value: string) {
 	return value.charCodeAt(0) === 0xfeff ? value.slice(1) : value;
 }
 
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, delimiter = ','): string[][] {
 	const input = stripBom(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 	const rows: string[][] = [];
 	let row: string[] = [];
@@ -134,7 +156,7 @@ export function parseCsv(text: string): string[][] {
 			quoted = true;
 			continue;
 		}
-		if (char === ',') {
+		if (char === delimiter) {
 			row.push(field);
 			field = '';
 			continue;
@@ -153,10 +175,107 @@ export function parseCsv(text: string): string[][] {
 	return rows;
 }
 
+function headerHasTitleAndDate(header: string[]) {
+	const cells = header.map((cell) => cell.trim().toLowerCase());
+	return cells.includes('title') && cells.includes('date');
+}
+
+function parseNetflixTable(text: string) {
+	const commaTable = parseCsv(text, ',');
+	if (commaTable.length > 0 && headerHasTitleAndDate(commaTable[0])) return commaTable;
+	const semicolonTable = parseCsv(text, ';');
+	if (semicolonTable.length > 0 && headerHasTitleAndDate(semicolonTable[0])) return semicolonTable;
+	return commaTable;
+}
+
+function headerIndex(header: string[], names: string[]) {
+	return header.findIndex((cell) => names.includes(cell));
+}
+
+function optionalCell(line: string[], index: number) {
+	return index < 0 ? '' : (line[index] ?? '').trim();
+}
+
+export function parseTmdbReference(
+	value: string
+): { id: number; type: NetflixMediaType | null } | null {
+	const trimmed = value.trim();
+	if (!trimmed) return null;
+	if (/^\d+$/.test(trimmed)) {
+		const id = Number(trimmed);
+		return Number.isInteger(id) && id > 0 ? { id, type: null } : null;
+	}
+	const match =
+		trimmed.match(/(?:https?:\/\/)?(?:www\.)?themoviedb\.org\/(movie|tv)\/(\d+)/i) ??
+		trimmed.match(/^(movie|tv)\/(\d+)(?:\b|$)/i);
+	if (!match) return null;
+	const id = Number(match[2]);
+	if (!Number.isInteger(id) || id <= 0) return null;
+	return { id, type: match[1].toLowerCase() as NetflixMediaType };
+}
+
+export function parseNetflixMediaType(value: string): NetflixMediaType | null {
+	const normalized = value.trim().toLowerCase();
+	if (!normalized) return null;
+	if (normalized === 'movie' || normalized === 'film') return 'movie';
+	if (normalized === 'tv' || normalized === 'series' || normalized === 'serie') return 'tv';
+	return null;
+}
+
+export function parseOptionalIndex(value: string, options?: { allowZero?: boolean }) {
+	const trimmed = value.trim();
+	if (!trimmed) return null;
+	if (!/^\d+$/.test(trimmed)) return null;
+	const parsed = Number(trimmed);
+	if (!Number.isInteger(parsed)) return null;
+	if (parsed === 0) return options?.allowZero ? 0 : null;
+	return parsed > 0 ? parsed : null;
+}
+
+export function resolvedNetflixMediaType(
+	row: Pick<NetflixCsvRow, 'type' | 'tmdbType' | 'season' | 'episode'>
+): NetflixMediaType | null {
+	if (row.season !== null || row.episode !== null) return 'tv';
+	if (row.type) return row.type;
+	if (row.tmdbType) return row.tmdbType;
+	return null;
+}
+
+export function netflixEpisodeTitle(title: string) {
+	const parts = title
+		.split(': ')
+		.map((part) => part.trim())
+		.filter(Boolean);
+	return parts.at(-1) ?? title.trim();
+}
+
+export function netflixDirectMatchPlan(row: NetflixCsvRow): NetflixDirectMatchPlan {
+	if (row.tmdbId === null) return { mode: 'search' };
+	const mediaType = resolvedNetflixMediaType(row);
+	if (mediaType === 'movie') return { mode: 'movie', tmdbId: row.tmdbId };
+	if (row.season !== null && row.episode !== null) {
+		return { mode: 'tv-episode', tmdbId: row.tmdbId, season: row.season, episode: row.episode };
+	}
+	if (row.season !== null) {
+		return {
+			mode: 'tv-season',
+			tmdbId: row.tmdbId,
+			season: row.season,
+			episodeTitle: netflixEpisodeTitle(row.title)
+		};
+	}
+	if (mediaType === 'tv') return { mode: 'tv-series', tmdbId: row.tmdbId };
+	const parsed = parseNetflixTitle(row.title);
+	if (parsed.kind === 'episode' || parsed.kind === 'maybe') {
+		return { mode: 'tv-series', tmdbId: row.tmdbId };
+	}
+	return { mode: 'movie', tmdbId: row.tmdbId };
+}
+
 export function parseNetflixCsv(
 	text: string
 ): { ok: true; rows: NetflixCsvRow[] } | { ok: false; error: string } {
-	const table = parseCsv(text);
+	const table = parseNetflixTable(text);
 	if (table.length === 0) {
 		return { ok: false, error: 'Die Netflix-Datei ist leer.' };
 	}
@@ -169,6 +288,10 @@ export function parseNetflixCsv(
 			error: 'Die Netflix-Datei braucht die Spalten Title und Date.'
 		};
 	}
+	const tmdbIndex = headerIndex(header, ['tmdb_id', 'tmdbid']);
+	const typeIndex = headerIndex(header, ['type']);
+	const seasonIndex = headerIndex(header, ['season']);
+	const episodeIndex = headerIndex(header, ['episode']);
 
 	const rows: NetflixCsvRow[] = [];
 	for (let index = 1; index < table.length; index += 1) {
@@ -176,7 +299,18 @@ export function parseNetflixCsv(
 		const title = (line[titleIndex] ?? '').trim();
 		const date = (line[dateIndex] ?? '').trim();
 		if (!title && !date) continue;
-		rows.push({ title, date, line: index + 1 });
+		const tmdb = parseTmdbReference(optionalCell(line, tmdbIndex));
+		const type = parseNetflixMediaType(optionalCell(line, typeIndex));
+		rows.push({
+			title,
+			date,
+			line: index + 1,
+			tmdbId: tmdb?.id ?? null,
+			tmdbType: tmdb?.type ?? null,
+			type,
+			season: parseOptionalIndex(optionalCell(line, seasonIndex), { allowZero: true }),
+			episode: parseOptionalIndex(optionalCell(line, episodeIndex), { allowZero: true })
+		});
 	}
 	if (rows.length === 0) {
 		return { ok: false, error: 'Die Netflix-Datei enthält keine Einträge.' };
@@ -188,10 +322,52 @@ function csvField(value: string) {
 	return `"${value.replace(/"/g, '""')}"`;
 }
 
-export function formatNetflixCsv(rows: { title: string; date: string }[]) {
-	return ['Title,Date', ...rows.map((row) => `${csvField(row.title)},${csvField(row.date)}`)].join(
-		'\n'
+export function netflixCsvExportDate(value: string, order: DateOrder = 'dmy') {
+	const trimmed = value.trim();
+	if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+	return (
+		parseNetflixDate(trimmed, order) ??
+		parseNetflixDate(trimmed, order === 'dmy' ? 'mdy' : 'dmy') ??
+		trimmed
 	);
+}
+
+function csvOptionalField(value: string | undefined) {
+	const trimmed = value?.trim() ?? '';
+	return trimmed ? csvField(trimmed) : '';
+}
+
+export function formatNetflixCsv(rows: NetflixUnmatchedRow[]) {
+	return [
+		'Title,Date,TMDB_ID,Type,Season,Episode',
+		...rows.map((row) =>
+			[
+				csvField(row.title),
+				csvField(netflixCsvExportDate(row.date)),
+				csvOptionalField(row.tmdbId),
+				csvOptionalField(row.type),
+				csvOptionalField(row.season),
+				csvOptionalField(row.episode)
+			].join(',')
+		)
+	].join('\n');
+}
+
+export function unmatchedNetflixRow(
+	row: Pick<
+		NetflixCsvRow,
+		'title' | 'date' | 'tmdbId' | 'type' | 'tmdbType' | 'season' | 'episode'
+	>,
+	order: DateOrder
+): NetflixUnmatchedRow {
+	return {
+		title: row.title,
+		date: netflixCsvExportDate(row.date, order),
+		tmdbId: row.tmdbId !== null ? String(row.tmdbId) : '',
+		type: row.type ?? row.tmdbType ?? '',
+		season: row.season !== null ? String(row.season) : '',
+		episode: row.episode !== null ? String(row.episode) : ''
+	};
 }
 
 function expandYear(year: number) {

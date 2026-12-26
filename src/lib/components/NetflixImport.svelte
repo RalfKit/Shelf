@@ -106,6 +106,10 @@
 			Titel werden über TMDB zugeordnet. Derselbe Film oder dieselbe Folge am selben Tag wird
 			übersprungen, ebenso zeitnahe Dubletten aus dem Admin-Fenster.
 		</p>
+		<p class="text-sm opacity-70">
+			In der CSV für nicht zugeordnete Einträge kannst du optional TMDB_ID (oder eine TMDB-URL),
+			Type, Season und Episode ergänzen und die Datei danach direkt wieder importieren.
+		</p>
 		<button
 			class="btn w-fit btn-primary btn-sm"
 			type="button"
@@ -170,6 +174,11 @@
 					>
 						Nicht zugeordnete als CSV herunterladen
 					</button>
+					<p class="text-sm opacity-70">
+						Die Datei enthält die Spalten TMDB_ID, Type, Season und Episode. Trag dort die TMDB-ID
+						oder TMDB-URL ein, bei Bedarf Type sowie Staffel und Folge, und importiere die CSV
+						erneut.
+					</p>
 				{/if}
 			</div>
 		{/if}

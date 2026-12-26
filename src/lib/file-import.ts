@@ -7,7 +7,14 @@ export type FileImportProgress = {
 	summary: string | null;
 	error: string | null;
 	unmatched: string[];
-	unmatchedRows: { title: string; date: string }[];
+	unmatchedRows: {
+		title: string;
+		date: string;
+		tmdbId?: string;
+		type?: string;
+		season?: string;
+		episode?: string;
+	}[];
 	errors: string[];
 	lastImportAt: string | null;
 };
