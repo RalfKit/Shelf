@@ -139,7 +139,9 @@
 							<span
 								class={entry.source === 'jellyfin' ||
 								entry.source === 'trakt' ||
-								entry.source === 'import'
+								entry.source === 'import' ||
+								entry.source === 'sofa' ||
+								entry.source === 'netflix'
 									? 'badge badge-outline badge-xs'
 									: 'badge badge-ghost badge-sm'}
 							>

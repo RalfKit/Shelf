@@ -12,30 +12,97 @@ export type NetflixTitleParse =
 	| {
 			kind: 'episode';
 			showTitle: string;
+			showTitles: string[];
 			seasonNumber: number | null;
 			episodeTitle: string;
 			episodeNumber: number | null;
+			special: boolean;
+	  }
+	| {
+			kind: 'maybe';
+			title: string;
+			showTitle: string;
+			showTitles: string[];
+			episodeTitle: string;
+			episodeNumber: number | null;
+			special: boolean;
 	  };
 
 export type TitleCandidate = {
 	id: number;
 	title: string;
+	originalTitle?: string | null;
 	year?: string | null;
+	popularity?: number;
+	voteCount?: number;
 };
 
 export type EpisodeCandidate = {
 	episodeNumber: number;
-	name: string;
+	name?: string;
+	names?: string[];
 };
 
-const seasonSegment =
-	/^(?:staffel|season|temporada|saison|stagione|seizoen|säsong|kausi)\s*(\d+)$/i;
-const partSegment = /^(?:teil|part|parte|partie|capítulo|capitulo)\s*(\d+)$/i;
-const volumeSegment = /^(?:volume|band|volumen|vol\.?)\s*(\d+)$/i;
+const romanValues: Record<string, number> = {
+	i: 1,
+	ii: 2,
+	iii: 3,
+	iv: 4,
+	v: 5,
+	vi: 6,
+	vii: 7,
+	viii: 8,
+	ix: 9,
+	x: 10,
+	xi: 11,
+	xii: 12,
+	xiii: 13,
+	xiv: 14,
+	xv: 15,
+	xvi: 16,
+	xvii: 17,
+	xviii: 18,
+	xix: 19,
+	xx: 20
+};
+
+const germanNumbers: Record<string, number> = {
+	eins: 1,
+	ein: 1,
+	eine: 1,
+	zwei: 2,
+	drei: 3,
+	vier: 4,
+	fünf: 5,
+	funf: 5,
+	sechs: 6,
+	sieben: 7,
+	acht: 8,
+	neun: 9,
+	zehn: 10,
+	elf: 11,
+	zwölf: 12,
+	zwolf: 12,
+	dreizehn: 13,
+	vierzehn: 14,
+	fünfzehn: 15,
+	funfzehn: 15,
+	sechzehn: 16,
+	siebzehn: 17,
+	achtzehn: 18,
+	neunzehn: 19,
+	zwanzig: 20
+};
+
+const seasonWord =
+	'(?:staffel|season|temporada|saison|stagione|seizoen|säsong|kausi|ausgabe|buch|book|collection|teil|part|parte|partie|capítulo|capitulo|volume|band|volumen|vol\\.?)';
 const limitedSegment =
 	/^(?:miniserie|mini-serie|mini serie|miniseries|limited series|serie limitada|mini-série|mini série)$/i;
-const episodeNumberPrefix =
-	/^(?:folge|episode|episodio|épisode|capitulo|capítulo|aflevering|odcinek)\s*(\d+)(?:\s*[:.\-–]\s*(.+))?$/i;
+const episodeWord =
+	'(?:folge|episode|episodio|épisode|capitulo|capítulo|kapitel|chapter|aflevering|odcinek|teil|part)';
+const specialHint = /\b(?:special|specials|sonderfolge|ova|special episode)\b/i;
+const clearlyEpisode =
+	/^(?:folge|episode|episodio|épisode|capítulo|capitulo|kapitel|chapter|pilotfolge|pilot)\b/i;
 
 export function stripBom(value: string) {
 	return value.charCodeAt(0) === 0xfeff ? value.slice(1) : value;
@@ -207,47 +274,159 @@ export function resolveDateOrder(
 }
 
 export function netflixWatchedAt(day: string) {
-	return `${day}T12:00:00.000Z`;
+	return `${day}T00:00:00`;
 }
 
-function parseSeasonSegment(value: string): { seasonNumber: number | null } | null {
+export function parseNumberToken(value: string) {
+	const trimmed = value.trim().toLowerCase();
+	if (/^\d+$/.test(trimmed)) return Number(trimmed);
+	if (romanValues[trimmed]) return romanValues[trimmed];
+	if (germanNumbers[trimmed]) return germanNumbers[trimmed];
+	return null;
+}
+
+function ordinalSeason(value: string) {
+	const match = value.trim().match(new RegExp(`^(\\d+)(?:st|nd|rd|th)\\s+${seasonWord}$`, 'i'));
+	return match ? Number(match[1]) : null;
+}
+
+function numberedSeason(value: string) {
+	const match = value
+		.trim()
+		.match(new RegExp(`^${seasonWord}\\s+([\\divxlcdm]+|[\\p{L}]+)$`, 'iu'));
+	if (!match) return null;
+	return parseNumberToken(match[1]);
+}
+
+function trailingSeasonNumber(segment: string) {
+	const match = segment.trim().match(/^(.*?)(?:\s+|:\s*)(\d+|[ivxlcdm]+)$/i);
+	if (!match || !match[1].trim()) return null;
+	return { base: match[1].trim(), seasonNumber: parseNumberToken(match[2]) };
+}
+
+function repeatedShowSeason(showTitle: string, segment: string) {
+	const show = normalizeMediaTitle(showTitle);
+	const value = segment.trim();
+	if (!show) return null;
+	if (normalizeMediaTitle(value).startsWith(show)) {
+		const rest = value
+			.slice(showTitle.length)
+			.replace(/^[\s:–-]+/, '')
+			.trim();
+		if (!rest) return null;
+		const numbered = numberedSeason(rest) ?? ordinalSeason(rest);
+		if (numbered) return numbered;
+		return parseNumberToken(rest);
+	}
+	const trailing = trailingSeasonNumber(value);
+	if (!trailing?.seasonNumber) return null;
+	const base = normalizeMediaTitle(trailing.base);
+	if (show.includes(base) || base.includes(show)) return trailing.seasonNumber;
+	return null;
+}
+
+function parseSeasonSegment(
+	value: string,
+	showTitle: string
+): { seasonNumber: number | null } | null {
 	const numbered =
-		value.match(seasonSegment) ?? value.match(partSegment) ?? value.match(volumeSegment);
-	if (numbered) return { seasonNumber: Number(numbered[1]) };
+		numberedSeason(value) ?? ordinalSeason(value) ?? repeatedShowSeason(showTitle, value);
+	if (numbered) return { seasonNumber: numbered };
 	if (limitedSegment.test(value.trim())) return { seasonNumber: 1 };
 	return null;
 }
 
-function parseEpisodeNumber(value: string) {
-	const match = value.trim().match(episodeNumberPrefix);
-	if (!match) return { episodeNumber: null as number | null, episodeTitle: value.trim() };
+export function parseEpisodeNumber(value: string) {
+	const trimmed = value.trim();
+	const match = trimmed.match(
+		new RegExp(`^${episodeWord}\\s+([\\divxlcdm]+|[\\p{L}]+)(?:\\s*[:.\\-–]\\s*(.+))?$`, 'iu')
+	);
+	if (!match) return { episodeNumber: null as number | null, episodeTitle: trimmed };
+	const episodeNumber = parseNumberToken(match[1]);
+	if (episodeNumber === null) return { episodeNumber: null, episodeTitle: trimmed };
 	return {
-		episodeNumber: Number(match[1]),
-		episodeTitle: (match[2] ?? value).trim()
+		episodeNumber,
+		episodeTitle: (match[2] ?? trimmed).trim()
 	};
+}
+
+export function looksLikeEpisodeTitle(value: string) {
+	const trimmed = value.trim();
+	return clearlyEpisode.test(trimmed) || parseEpisodeNumber(trimmed).episodeNumber !== null;
+}
+
+function colonParts(title: string) {
+	return title
+		.split(': ')
+		.map((part) => part.trim())
+		.filter(Boolean);
+}
+
+function showTitleCandidates(parts: string[]) {
+	const titles = [parts.join(': ')];
+	if (parts.length > 1) titles.push(parts[parts.length - 1], parts[0]);
+	return [...new Set(titles.filter(Boolean))];
 }
 
 export function parseNetflixTitle(raw: string): NetflixTitleParse {
 	const title = raw.trim();
-	const parts = title
-		.split(': ')
-		.map((part) => part.trim())
-		.filter(Boolean);
+	const parts = colonParts(title);
 	if (parts.length >= 3) {
 		for (let index = 1; index < parts.length - 1; index += 1) {
-			const season = parseSeasonSegment(parts[index]);
+			const showTitle = parts.slice(0, index).join(': ');
+			const season =
+				parseSeasonSegment(parts[index], showTitle) ?? parseSeasonSegment(parts[index], parts[0]);
 			if (!season) continue;
 			const episode = parseEpisodeNumber(parts.slice(index + 1).join(': '));
 			return {
 				kind: 'episode',
-				showTitle: parts.slice(0, index).join(': '),
+				showTitle,
+				showTitles: showTitleCandidates(parts.slice(0, index)),
 				seasonNumber: season.seasonNumber,
 				episodeTitle: episode.episodeTitle,
-				episodeNumber: episode.episodeNumber
+				episodeNumber: episode.episodeNumber,
+				special: specialHint.test(title)
 			};
 		}
+		const episode = parseEpisodeNumber(parts[parts.length - 1]);
+		return {
+			kind: 'maybe',
+			title,
+			showTitle: parts[0],
+			showTitles: showTitleCandidates(parts.slice(0, -1)),
+			episodeTitle: episode.episodeNumber !== null ? episode.episodeTitle : parts[parts.length - 1],
+			episodeNumber: episode.episodeNumber,
+			special: specialHint.test(title)
+		};
+	}
+	if (parts.length >= 2) {
+		const episodeTitle = parts.slice(1).join(': ');
+		const episode = parseEpisodeNumber(parts[parts.length - 1]);
+		const showTitle = parts.slice(0, -1).join(': ');
+		const parsedEpisode = {
+			showTitle,
+			showTitles: showTitleCandidates(parts.slice(0, -1)),
+			episodeTitle: episode.episodeNumber !== null ? episode.episodeTitle : episodeTitle,
+			episodeNumber: episode.episodeNumber,
+			special: specialHint.test(title)
+		};
+		if (looksLikeEpisodeTitle(parts[parts.length - 1])) {
+			return { kind: 'episode', seasonNumber: 1, ...parsedEpisode };
+		}
+		return { kind: 'maybe', title, ...parsedEpisode };
 	}
 	return { kind: 'movie', title };
+}
+
+export function repeatedShowPrefixes(titles: string[]) {
+	const counts = new Map<string, number>();
+	for (const title of titles) {
+		const parts = colonParts(title);
+		if (parts.length < 2) continue;
+		const prefix = parts.slice(0, -1).join(': ').toLowerCase();
+		counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
+	}
+	return new Set([...counts.entries()].filter(([, count]) => count > 1).map(([prefix]) => prefix));
 }
 
 export function normalizeMediaTitle(value: string) {
@@ -256,20 +435,77 @@ export function normalizeMediaTitle(value: string) {
 		.replace(/[\u0300-\u036f]/g, '')
 		.toLowerCase()
 		.replace(/&/g, ' and ')
-		.replace(/[^a-z0-9]+/g, ' ')
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
 		.trim();
 }
 
-export function pickTitleMatch(query: string, hits: TitleCandidate[]) {
-	const needle = normalizeMediaTitle(query);
-	if (!needle) return { status: 'unmatched' as const };
+function titleNeedles(query: string) {
+	const needles = [normalizeMediaTitle(query)];
+	const stripped = query.split(/\s+[–-]\s+/)[0] ?? query;
+	if (stripped !== query) needles.push(normalizeMediaTitle(stripped));
+	return [...new Set(needles.filter(Boolean))];
+}
+
+function candidateNames(hit: TitleCandidate) {
+	return [hit.title, hit.originalTitle ?? ''].flatMap((name) => titleNeedles(name)).filter(Boolean);
+}
+
+function rankCandidates(hits: TitleCandidate[]) {
+	return [...hits].sort(
+		(left, right) =>
+			(right.popularity ?? 0) - (left.popularity ?? 0) ||
+			(right.voteCount ?? 0) - (left.voteCount ?? 0)
+	);
+}
+
+function clearlyDominant(hits: TitleCandidate[]) {
+	const ranked = rankCandidates(hits);
+	if (ranked.length < 2) return ranked[0] ?? null;
+	const [best, next] = ranked;
+	const bestScore = (best.popularity ?? 0) + (best.voteCount ?? 0);
+	const nextScore = (next.popularity ?? 0) + (next.voteCount ?? 0);
+	return bestScore >= Math.max(1, nextScore * 2) ? best : null;
+}
+
+export function pickTitleMatch(
+	query: string,
+	hits: TitleCandidate[],
+	options?: { mediaType?: 'movie' | 'tv' }
+) {
+	const needles = titleNeedles(query);
+	if (needles.length === 0) return { status: 'unmatched' as const };
 	const unique = new Map<number, TitleCandidate>();
 	for (const hit of hits) unique.set(hit.id, hit);
 	const candidates = [...unique.values()];
-	const exact = candidates.filter((hit) => normalizeMediaTitle(hit.title) === needle);
+	const exact = candidates.filter((hit) =>
+		candidateNames(hit).some((name) => needles.includes(name))
+	);
 	if (exact.length === 1) return { status: 'matched' as const, hit: exact[0] };
-	if (exact.length > 1) return { status: 'ambiguous' as const, hits: exact };
+	if (exact.length > 1) {
+		if (options?.mediaType === 'movie') {
+			const dominant = clearlyDominant(exact);
+			if (dominant) return { status: 'matched' as const, hit: dominant };
+		}
+		return { status: 'ambiguous' as const, hits: rankCandidates(exact) };
+	}
 	return { status: 'unmatched' as const };
+}
+
+function episodeNames(episode: EpisodeCandidate) {
+	const names = [...(episode.names ?? []), episode.name ?? ''].filter(Boolean);
+	return names.length > 0 ? names : [`Folge ${episode.episodeNumber}`];
+}
+
+function stripEpisodeSuffix(value: string) {
+	return value.replace(/\s*[([]\s*(?:nr\.?\s*)?\d+\s*[)\]]\s*$/i, '').trim();
+}
+
+function partialEpisodeMatch(needle: string, name: string) {
+	if (needle.length < 5 || name.length < 5) return false;
+	const shorter = Math.min(needle.length, name.length);
+	const longer = Math.max(needle.length, name.length);
+	if (shorter / longer < 0.5) return false;
+	return name.includes(needle) || needle.includes(name);
 }
 
 export function matchEpisode(
@@ -281,16 +517,18 @@ export function matchEpisode(
 		const numbered = episodes.find((episode) => episode.episodeNumber === episodeNumber);
 		if (numbered) return { status: 'matched' as const, episode: numbered };
 	}
-	const needle = normalizeMediaTitle(episodeTitle);
+	const needle = normalizeMediaTitle(stripEpisodeSuffix(episodeTitle));
 	if (!needle) return { status: 'unmatched' as const };
-	const exact = episodes.filter((episode) => normalizeMediaTitle(episode.name) === needle);
+	const exact = episodes.filter((episode) =>
+		episodeNames(episode).some((name) => normalizeMediaTitle(stripEpisodeSuffix(name)) === needle)
+	);
 	if (exact.length === 1) return { status: 'matched' as const, episode: exact[0] };
 	if (exact.length > 1) return { status: 'ambiguous' as const };
-	if (needle.length < 3) return { status: 'unmatched' as const };
-	const partial = episodes.filter((episode) => {
-		const name = normalizeMediaTitle(episode.name);
-		return name.includes(needle) || needle.includes(name);
-	});
+	const partial = episodes.filter((episode) =>
+		episodeNames(episode).some((name) =>
+			partialEpisodeMatch(needle, normalizeMediaTitle(stripEpisodeSuffix(name)))
+		)
+	);
 	if (partial.length === 1) return { status: 'matched' as const, episode: partial[0] };
 	if (partial.length > 1) return { status: 'ambiguous' as const };
 	return { status: 'unmatched' as const };

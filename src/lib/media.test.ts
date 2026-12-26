@@ -28,6 +28,8 @@ describe('normalizeHistoryWatchedAt', () => {
 describe('historySourceLabel', () => {
 	it('zeigt Importquellen auf Deutsch an', () => {
 		expect(historySourceLabel('import')).toBe('Import');
+		expect(historySourceLabel('sofa')).toBe('Sofa');
+		expect(historySourceLabel('netflix')).toBe('Netflix');
 		expect(historySourceLabel('trakt')).toBe('Trakt');
 		expect(historySourceLabel('jellyfin')).toBe('Jellyfin');
 		expect(historySourceLabel('manual')).toBe('Manuell');

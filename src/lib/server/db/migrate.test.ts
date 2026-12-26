@@ -87,7 +87,10 @@ describe('baseline migrations', () => {
 		migrate(drizzle({ client: seeded }), { migrationsFolder });
 		seeded.exec('ALTER TABLE titles DROP COLUMN tmdb_status');
 		seeded.exec(
-			'DELETE FROM __drizzle_migrations WHERE id = (SELECT MAX(id) FROM __drizzle_migrations)'
+			`DELETE FROM __drizzle_migrations
+			 WHERE id >= (
+				SELECT id FROM __drizzle_migrations WHERE name = '20261225130403_tough_polaris'
+			 )`
 		);
 		seeded
 			.prepare(

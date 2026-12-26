@@ -16,9 +16,12 @@ export type SearchHit = {
 	id: number;
 	mediaType: 'movie' | 'tv';
 	title: string;
+	originalTitle: string | null;
 	year: string | null;
 	overview: string;
 	posterUrl: string | null;
+	popularity: number;
+	voteCount: number;
 };
 
 type TmdbFailure = 'missing-key' | 'not-found' | 'unavailable';
@@ -28,10 +31,14 @@ type TmdbItem = {
 	media_type?: string;
 	title?: string;
 	name?: string;
+	original_title?: string;
+	original_name?: string;
 	overview?: string;
 	poster_path?: string | null;
 	release_date?: string;
 	first_air_date?: string;
+	popularity?: number;
+	vote_count?: number;
 };
 
 type TmdbGenre = { name?: string };
@@ -121,13 +128,17 @@ function toHit(item: TmdbItem, fallback: 'movie' | 'tv' | null): SearchHit | nul
 	const title = (kind === 'movie' ? item.title : item.name)?.trim();
 	if (!title || typeof item.id !== 'number') return null;
 	const date = kind === 'movie' ? item.release_date : item.first_air_date;
+	const original = (kind === 'movie' ? item.original_title : item.original_name)?.trim() || null;
 	return {
 		id: item.id,
 		mediaType: kind,
 		title,
+		originalTitle: original,
 		year: yearFrom(date),
 		overview: item.overview?.trim() ?? '',
-		posterUrl: item.poster_path ? `${posterBase}${item.poster_path}` : null
+		posterUrl: item.poster_path ? `${posterBase}${item.poster_path}` : null,
+		popularity: typeof item.popularity === 'number' ? item.popularity : 0,
+		voteCount: typeof item.vote_count === 'number' ? item.vote_count : 0
 	};
 }
 

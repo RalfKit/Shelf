@@ -87,7 +87,7 @@ async function runSofaImport(userId: string, data: SofaExport) {
 		seasonNumber: number | null;
 		episodeNumber: number | null;
 		watchedAt: string | null;
-		source: 'import';
+		source: 'sofa';
 		createdAt: string;
 	}[] = [];
 
@@ -110,7 +110,7 @@ async function runSofaImport(userId: string, data: SofaExport) {
 			seasonNumber,
 			episodeNumber,
 			watchedAt,
-			source: 'import',
+			source: 'sofa',
 			createdAt: stamp()
 		});
 		existing.push({ watchedAt });
