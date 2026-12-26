@@ -2,6 +2,12 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatNetflixCsv, parseNetflixCsv } from '#lib/netflix-activity.js';
 
+const env = vi.hoisted(() => ({
+	DATABASE_URL: '/tmp/shelf-netflix-import-test.sqlite',
+	BETTER_AUTH_SECRET: 'vitest-placeholder-secret-not-used-in-unit-tests',
+	BETTER_AUTH_URL: 'http://localhost:5173',
+	TMDB_API_KEY: ''
+}));
 const tmdb = vi.hoisted(() => ({
 	getSeasonEpisodes: vi.fn(),
 	getTitle: vi.fn(),
@@ -9,6 +15,7 @@ const tmdb = vi.hoisted(() => ({
 	tmdbLanguage: vi.fn((value: string) => (value === 'en' ? 'en-US' : 'de-DE'))
 }));
 
+vi.mock('$app/env/private', () => env);
 vi.mock('./tmdb.js', () => tmdb);
 
 const { db } = await import('./db/index.js');
