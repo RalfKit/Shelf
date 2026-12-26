@@ -336,12 +336,12 @@
 					<form
 						method="POST"
 						action="?/jellyfinUser"
-						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center"
 						{@attach fromAction(enhance)}
 					>
 						<input type="hidden" name="userId" value={person.id} />
 						<p class="text-sm">{person.name}</p>
-						<select class="select w-full max-w-full min-w-0" name="jellyfinUserId">
+						<select class="select w-full max-w-full min-w-0 select-sm" name="jellyfinUserId">
 							<option value="">Nicht verknüpft</option>
 							{#each data.jellyfinUsers as jellyfinUser (jellyfinUser.id)}
 								<option
@@ -614,6 +614,43 @@
 						· {sonarrSync.lastSyncError}{/if}
 				</p>
 			{/if}
+			<div class="grid gap-2">
+				<h3 class="font-medium">Watchlist-Übernahme</h3>
+				<p class="text-sm opacity-70">
+					Der Bibliotheksabgleich läuft immer. Titel landen nur bei Personen mit „Einmalig
+					übernehmen“ oder „Immer synchronisieren“ als „Möchte ich sehen“ auf der Watchlist.
+					„Einmalig übernehmen“ gilt für den nächsten oder manuellen Sync und stellt danach wieder
+					auf „Nicht synchronisieren“.
+				</p>
+				{#each data.people as person (person.id)}
+					<form
+						method="POST"
+						action="?/sonarrWatchlist"
+						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center"
+						{@attach fromAction(enhance)}
+					>
+						<input type="hidden" name="userId" value={person.id} />
+						<p class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+							<span class="min-w-0 break-all">{person.name}</span>
+							{#if person.role === 'admin'}
+								<span class="badge badge-sm badge-neutral">Admin</span>
+							{/if}
+						</p>
+						<select class="select w-full max-w-full min-w-0 select-sm" name="mode">
+							<option value="none" selected={person.sonarrWatchlistSync === 'none'}>
+								Nicht synchronisieren
+							</option>
+							<option value="once" selected={person.sonarrWatchlistSync === 'once'}>
+								Einmalig übernehmen
+							</option>
+							<option value="always" selected={person.sonarrWatchlistSync === 'always'}>
+								Immer synchronisieren
+							</option>
+						</select>
+						<button class="btn btn-sm" type="submit">Speichern</button>
+					</form>
+				{/each}
+			</div>
 			<details class="rounded-box bg-base-200 p-3">
 				<summary class="cursor-pointer text-sm font-medium">
 					Optional: Custom Import-Liste für Sonarr
@@ -847,6 +884,43 @@
 						· {radarrSync.lastSyncError}{/if}
 				</p>
 			{/if}
+			<div class="grid gap-2">
+				<h3 class="font-medium">Watchlist-Übernahme</h3>
+				<p class="text-sm opacity-70">
+					Der Bibliotheksabgleich läuft immer. Titel landen nur bei Personen mit „Einmalig
+					übernehmen“ oder „Immer synchronisieren“ als „Möchte ich sehen“ auf der Watchlist.
+					„Einmalig übernehmen“ gilt für den nächsten oder manuellen Sync und stellt danach wieder
+					auf „Nicht synchronisieren“.
+				</p>
+				{#each data.people as person (person.id)}
+					<form
+						method="POST"
+						action="?/radarrWatchlist"
+						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center"
+						{@attach fromAction(enhance)}
+					>
+						<input type="hidden" name="userId" value={person.id} />
+						<p class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+							<span class="min-w-0 break-all">{person.name}</span>
+							{#if person.role === 'admin'}
+								<span class="badge badge-sm badge-neutral">Admin</span>
+							{/if}
+						</p>
+						<select class="select w-full max-w-full min-w-0 select-sm" name="mode">
+							<option value="none" selected={person.radarrWatchlistSync === 'none'}>
+								Nicht synchronisieren
+							</option>
+							<option value="once" selected={person.radarrWatchlistSync === 'once'}>
+								Einmalig übernehmen
+							</option>
+							<option value="always" selected={person.radarrWatchlistSync === 'always'}>
+								Immer synchronisieren
+							</option>
+						</select>
+						<button class="btn btn-sm" type="submit">Speichern</button>
+					</form>
+				{/each}
+			</div>
 			<details class="rounded-box bg-base-200 p-3">
 				<summary class="cursor-pointer text-sm font-medium">
 					Optional: Custom Import-Liste für Radarr

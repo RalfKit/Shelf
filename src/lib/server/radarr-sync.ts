@@ -131,8 +131,11 @@ async function mapPool<T>(items: T[], limit: number, worker: (item: T) => Promis
 	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => run()));
 }
 
-async function importRadarrWatchlist() {
-	const people = await db.select({ id: user.id }).from(user);
+export async function importRadarrWatchlist() {
+	const people = await db
+		.select({ id: user.id, mode: user.radarrWatchlistSync })
+		.from(user)
+		.where(inArray(user.radarrWatchlistSync, ['once', 'always']));
 	if (people.length === 0) return 0;
 	const language = (await metadataLanguageFor(people[0].id)) ?? 'de';
 	const rows = await db.select().from(radarrMovies);
@@ -189,6 +192,12 @@ async function importRadarrWatchlist() {
 			await yieldLoop();
 		}
 		added += inserts.length;
+		if (person.mode === 'once') {
+			await db
+				.update(user)
+				.set({ radarrWatchlistSync: 'none' })
+				.where(and(eq(user.id, person.id), eq(user.radarrWatchlistSync, 'once')));
+		}
 		setProgress({ processed: people.indexOf(person) + 1 });
 	}
 	return added;

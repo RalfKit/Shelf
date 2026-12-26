@@ -67,6 +67,9 @@ describe('baseline migrations', () => {
 		}[];
 		expect(radarrColumns.some((column) => column.name === 'watchlist_remove_action')).toBe(true);
 		expect(sonarrColumns.some((column) => column.name === 'watchlist_remove_action')).toBe(true);
+		const userColumns = client.prepare('PRAGMA table_info(user)').all() as { name: string }[];
+		expect(userColumns.some((column) => column.name === 'sonarr_watchlist_sync')).toBe(true);
+		expect(userColumns.some((column) => column.name === 'radarr_watchlist_sync')).toBe(true);
 		client.close();
 	});
 

@@ -54,6 +54,7 @@ function initialize() {
 	ensureSettingsSchema();
 	ensureWatchHistoryTable();
 	ensureStatusSchema();
+	ensureArrWatchlistSyncSchema();
 	ensureTmdbStatusColumn();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
@@ -291,6 +292,24 @@ export function ensureStatusSchema() {
 		WHERE status IN ('paused', 'dropped') AND (manual_status IS NULL OR manual_status = '')
 	`);
 	dbClient.exec("UPDATE watchlist SET status = 'planned' WHERE status = 'wanted'");
+}
+
+export function ensureArrWatchlistSyncSchema() {
+	const dbClient = sqlite();
+	const userTable = dbClient
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'")
+		.get();
+	if (!userTable) return;
+	if (!hasColumn('user', 'sonarr_watchlist_sync')) {
+		dbClient.exec(
+			"ALTER TABLE user ADD COLUMN sonarr_watchlist_sync TEXT NOT NULL DEFAULT 'none' CHECK (sonarr_watchlist_sync IN ('none', 'once', 'always'))"
+		);
+	}
+	if (!hasColumn('user', 'radarr_watchlist_sync')) {
+		dbClient.exec(
+			"ALTER TABLE user ADD COLUMN radarr_watchlist_sync TEXT NOT NULL DEFAULT 'none' CHECK (radarr_watchlist_sync IN ('none', 'once', 'always'))"
+		);
+	}
 }
 
 export function ensureJellyfinSchema() {
