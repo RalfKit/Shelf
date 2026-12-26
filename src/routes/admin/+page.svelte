@@ -347,12 +347,12 @@
 					<form
 						method="POST"
 						action="?/jellyfinUser"
-						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center"
 						{@attach fromAction(enhance)}
 					>
 						<input type="hidden" name="userId" value={person.id} />
 						<p class="text-sm">{person.name}</p>
-						<select class="select w-full max-w-full min-w-0" name="jellyfinUserId">
+						<select class="select w-full max-w-full min-w-0 select-sm" name="jellyfinUserId">
 							<option value="">Nicht verknüpft</option>
 							{#each data.jellyfinUsers as jellyfinUser (jellyfinUser.id)}
 								<option
@@ -637,7 +637,7 @@
 					<form
 						method="POST"
 						action="?/sonarrWatchlist"
-						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center"
 						{@attach fromAction(enhance)}
 					>
 						<input type="hidden" name="userId" value={person.id} />
@@ -647,7 +647,7 @@
 								<span class="badge badge-sm badge-neutral">Admin</span>
 							{/if}
 						</p>
-						<select class="select w-full max-w-full min-w-0" name="mode">
+						<select class="select w-full max-w-full min-w-0 select-sm" name="mode">
 							<option value="none" selected={person.sonarrWatchlistSync === 'none'}>
 								Nicht synchronisieren
 							</option>
@@ -907,7 +907,7 @@
 					<form
 						method="POST"
 						action="?/radarrWatchlist"
-						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center"
 						{@attach fromAction(enhance)}
 					>
 						<input type="hidden" name="userId" value={person.id} />
@@ -917,7 +917,7 @@
 								<span class="badge badge-sm badge-neutral">Admin</span>
 							{/if}
 						</p>
-						<select class="select w-full max-w-full min-w-0" name="mode">
+						<select class="select w-full max-w-full min-w-0 select-sm" name="mode">
 							<option value="none" selected={person.radarrWatchlistSync === 'none'}>
 								Nicht synchronisieren
 							</option>
