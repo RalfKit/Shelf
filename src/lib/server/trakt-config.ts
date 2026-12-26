@@ -1,9 +1,16 @@
 import { TRAKT_CLIENT_ID } from '$app/env/private';
 import { eq } from 'drizzle-orm';
+import {
+	envBadgeActive,
+	envConnectionConfigured,
+	fieldSource,
+	resetClientId,
+	type ConfigSource
+} from './connection-env.js';
 import { db } from './db/index.js';
 import { traktConfig, traktUserAuth } from './db/schema.js';
 
-export type KeySource = 'env' | 'db' | 'none';
+export type KeySource = ConfigSource;
 
 function envClientId() {
 	return TRAKT_CLIENT_ID.trim();
@@ -26,21 +33,24 @@ export async function effectiveTraktApp() {
 export async function traktAdminView() {
 	const row = await traktConfigRow();
 	const dbId = row.clientId?.trim() ?? '';
-	const idSource: KeySource = dbId ? 'db' : envClientId() ? 'env' : 'none';
+	const idSource = fieldSource(dbId, envClientId());
+	const envConfigured = envConnectionConfigured({ clientId: envClientId() });
 	return {
-		clientId: dbId || envClientId(),
+		clientId: dbId,
+		envClientId: envClientId(),
 		idSource,
-		envConfigured: Boolean(envClientId()),
+		envConfigured,
+		envActive: envBadgeActive({ envConfigured, idSource }),
 		configured: Boolean(dbId || envClientId())
 	};
 }
 
-export async function saveTraktSettings(input: { clientId: string }) {
-	await traktConfigRow();
-	await db
-		.update(traktConfig)
-		.set({ clientId: input.clientId.trim() || null })
-		.where(eq(traktConfig.id, 1));
+export async function saveTraktSettings(input: { clientId: string; clearKey?: boolean }) {
+	const row = await traktConfigRow();
+	const clientId = input.clearKey
+		? resetClientId(row.clientId, envClientId())
+		: input.clientId.trim() || null;
+	await db.update(traktConfig).set({ clientId }).where(eq(traktConfig.id, 1));
 }
 
 export async function traktUserAuthRow(userId: string) {

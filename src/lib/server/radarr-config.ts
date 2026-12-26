@@ -1,28 +1,41 @@
 import { randomBytes } from 'node:crypto';
 import { RADARR_ALLOW_INSECURE_TLS, RADARR_API_KEY, RADARR_URL } from '$app/env/private';
 import { eq } from 'drizzle-orm';
+import {
+	effectiveAllowInsecureTls,
+	effectiveConnection,
+	envBadgeActive,
+	envConnectionConfigured,
+	envValueSet,
+	fieldSource,
+	nextAllowInsecureTls,
+	normalizeUrl,
+	parseEnvFlag,
+	resetConnectionOverrides,
+	tlsSource,
+	type ConfigSource
+} from './connection-env.js';
 import { db } from './db/index.js';
 import { radarrAvailabilityModes, radarrConfig } from './db/schema.js';
 import type { RadarrAvailability, RadarrConnection } from './radarr.js';
 
 export const radarrSyncIntervals = [0, 15, 30, 60] as const;
-export type KeySource = 'env' | 'db' | 'none';
+export type KeySource = ConfigSource;
 
 function envUrl() {
-	return RADARR_URL.trim().replace(/\/+$/, '');
+	return normalizeUrl(RADARR_URL);
 }
 
 function envKey() {
 	return RADARR_API_KEY.trim();
 }
 
-function envAllowsInsecureTls() {
-	return /^(1|true|yes)$/i.test(RADARR_ALLOW_INSECURE_TLS.trim());
+function envTlsConfigured() {
+	return envValueSet(RADARR_ALLOW_INSECURE_TLS);
 }
 
-function effectiveAllowInsecureTls(value: boolean | null | undefined) {
-	if (value === true || value === false) return value;
-	return envAllowsInsecureTls();
+function envAllowsInsecureTls() {
+	return parseEnvFlag(RADARR_ALLOW_INSECURE_TLS);
 }
 
 export function isRadarrAvailability(value: string): value is RadarrAvailability {
@@ -53,25 +66,38 @@ export async function radarrConfigRow() {
 
 export async function effectiveRadarrConnection(): Promise<RadarrConnection | null> {
 	const row = await radarrConfigRow();
-	const url = (row.url?.trim() || envUrl()).replace(/\/+$/, '');
-	const apiKey = row.apiKey?.trim() || envKey();
-	if (!url || !apiKey) return null;
-	return { url, apiKey, allowInsecureTls: effectiveAllowInsecureTls(row.allowInsecureTls) };
+	return effectiveConnection({
+		dbUrl: row.url,
+		dbApiKey: row.apiKey,
+		dbAllowInsecureTls: row.allowInsecureTls,
+		envUrl: envUrl(),
+		envApiKey: envKey(),
+		envAllowInsecureTls: envAllowsInsecureTls()
+	});
 }
 
 export async function radarrAdminView() {
 	const row = await radarrConfigRow();
-	const dbUrl = row.url?.trim() ?? '';
+	const dbUrl = normalizeUrl(row.url);
 	const dbKey = row.apiKey?.trim() ?? '';
-	const keySource: KeySource = dbKey ? 'db' : envKey() ? 'env' : 'none';
-	const urlSource: KeySource = dbUrl ? 'db' : envUrl() ? 'env' : 'none';
+	const keySource = fieldSource(dbKey, envKey());
+	const urlSource = fieldSource(dbUrl, envUrl());
+	const tls = tlsSource(row.allowInsecureTls, envTlsConfigured());
+	const envConfigured = envConnectionConfigured({
+		url: envUrl(),
+		apiKey: envKey(),
+		tls: RADARR_ALLOW_INSECURE_TLS
+	});
 	return {
-		url: dbUrl || envUrl(),
+		url: dbUrl,
+		envUrl: envUrl(),
 		urlSource,
 		keySet: keySource !== 'none',
 		keySource,
-		envConfigured: Boolean(envUrl() && envKey()),
-		allowInsecureTls: effectiveAllowInsecureTls(row.allowInsecureTls),
+		tlsSource: tls,
+		envConfigured,
+		envActive: envBadgeActive({ envConfigured, urlSource, keySource }),
+		allowInsecureTls: effectiveAllowInsecureTls(row.allowInsecureTls, envAllowsInsecureTls()),
 		rootFolderPath: row.rootFolderPath ?? '',
 		qualityProfileId: row.qualityProfileId,
 		minimumAvailability: row.minimumAvailability,
@@ -98,18 +124,40 @@ export async function saveRadarrSettings(input: {
 	syncIntervalMinutes: number;
 }) {
 	const row = await radarrConfigRow();
-	const url = input.url.trim().replace(/\/+$/, '');
+	const preserved = {
+		rootFolderPath: input.rootFolderPath.trim() || null,
+		qualityProfileId: input.qualityProfileId,
+		minimumAvailability: input.minimumAvailability,
+		searchOnAdd: input.searchOnAdd,
+		syncIntervalMinutes: input.syncIntervalMinutes
+	};
+	if (input.clearKey) {
+		const reset = resetConnectionOverrides({
+			dbUrl: row.url,
+			dbApiKey: row.apiKey,
+			dbAllowInsecureTls: row.allowInsecureTls,
+			envUrl: envUrl(),
+			envApiKey: envKey(),
+			envTlsConfigured: envTlsConfigured()
+		});
+		await db
+			.update(radarrConfig)
+			.set({ ...reset, ...preserved })
+			.where(eq(radarrConfig.id, 1));
+		return;
+	}
 	await db
 		.update(radarrConfig)
 		.set({
-			url: url || null,
-			apiKey: input.clearKey ? null : input.apiKey.trim() || row.apiKey,
-			allowInsecureTls: input.allowInsecureTls,
-			rootFolderPath: input.rootFolderPath.trim() || null,
-			qualityProfileId: input.qualityProfileId,
-			minimumAvailability: input.minimumAvailability,
-			searchOnAdd: input.searchOnAdd,
-			syncIntervalMinutes: input.syncIntervalMinutes
+			url: normalizeUrl(input.url) || null,
+			apiKey: input.apiKey.trim() || row.apiKey,
+			allowInsecureTls: nextAllowInsecureTls({
+				submitted: input.allowInsecureTls,
+				current: row.allowInsecureTls,
+				envValue: envAllowsInsecureTls(),
+				envConfigured: envTlsConfigured()
+			}),
+			...preserved
 		})
 		.where(eq(radarrConfig.id, 1));
 }

@@ -1,6 +1,6 @@
 import { building } from '$app/env';
 import { redirect } from '@sveltejs/kit';
-import type { Handle } from '@sveltejs/kit/hooks';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { auth } from '#lib/server/auth.js';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import {
@@ -99,6 +99,26 @@ function isAsset(pathname: string) {
 	);
 }
 
+export const init: ServerInit = () => {
+	if (building) return;
+
+	ensureThemeColumn();
+	ensureSettingsSchema();
+	ensureWatchHistoryTable();
+	ensureStatusSchema();
+	ensureTmdbStatusColumn();
+	ensureJellyfinSchema();
+	ensureSonarrSchema();
+	ensureRadarrSchema();
+	ensureTraktSchema();
+	startJellyfinScheduler();
+	startSonarrScheduler();
+	startRadarrScheduler();
+	checkJellyfinOnStartup();
+	checkSonarrOnStartup();
+	checkRadarrOnStartup();
+};
+
 export const handle: Handle = async ({ event, resolve }) => {
 	if (building) return svelteKitHandler({ event, resolve, auth, building });
 
@@ -117,21 +137,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return new Response('Registrierung ist geschlossen.', { status: 403 });
 	}
 
-	ensureThemeColumn();
-	ensureSettingsSchema();
-	ensureWatchHistoryTable();
-	ensureStatusSchema();
-	ensureTmdbStatusColumn();
-	ensureJellyfinSchema();
-	ensureSonarrSchema();
-	ensureRadarrSchema();
-	ensureTraktSchema();
-	startJellyfinScheduler();
-	startSonarrScheduler();
-	startRadarrScheduler();
-	checkJellyfinOnStartup();
-	checkSonarrOnStartup();
-	checkRadarrOnStartup();
 	const session = await auth.api.getSession({ headers: event.request.headers });
 	event.locals.user = session?.user ?? null;
 	event.locals.session = session?.session ?? null;
