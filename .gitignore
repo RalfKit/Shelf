@@ -22,6 +22,9 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+# Release stamp written by semantic-release / Docker builds
+release-version.txt
+shelf-version
 # SQLite
 *.db
 *.db-*

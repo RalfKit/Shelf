@@ -113,6 +113,7 @@ jobs:
             tags+=(-t "$DOCKERHUB_USERNAME/shelf:latest")
           fi
           docker buildx build --push \
+            --build-arg "SHELF_VERSION=$version" \
             --label "org.opencontainers.image.version=$version" \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             "${tags[@]}" \

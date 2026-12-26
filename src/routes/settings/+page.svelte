@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import NetflixImport from '#lib/components/NetflixImport.svelte';
+	import SettingsFooter from '#lib/components/SettingsFooter.svelte';
 	import SofaImport from '#lib/components/SofaImport.svelte';
 	import { applyTheme, themeLabels, themePreferences, themePreference } from '#lib/theme.js';
 	import { untrack } from 'svelte';
@@ -331,4 +332,6 @@
 	<form method="POST" action="/logout">
 		<button class="btn w-full btn-error" type="submit">Abmelden</button>
 	</form>
+
+	<SettingsFooter version={data.appVersion} />
 </main>
