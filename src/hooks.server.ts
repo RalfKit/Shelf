@@ -10,6 +10,7 @@ import {
 	ensureSettingsSchema,
 	ensureSonarrSchema,
 	ensureTraktSchema,
+	ensureFileImportSchema,
 	ensureStatusSchema,
 	ensureThemeColumn,
 	ensureTmdbStatusColumn,
@@ -126,6 +127,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	ensureSonarrSchema();
 	ensureRadarrSchema();
 	ensureTraktSchema();
+	ensureFileImportSchema();
 	startJellyfinScheduler();
 	startSonarrScheduler();
 	startRadarrScheduler();

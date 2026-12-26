@@ -19,7 +19,14 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		dateOrderChoice(upload.form.get('dateOrder'))
 	);
 	if (!order.ok) return json({ message: order.error }, { status: 400 });
-	const started = triggerNetflixImportInBackground(locals.user.id, parsed.rows, order.order);
+	const replaceUndated =
+		upload.form.get('replaceUndated') === 'true' || upload.form.get('replaceUndated') === 'on';
+	const started = triggerNetflixImportInBackground(
+		locals.user.id,
+		parsed.rows,
+		order.order,
+		replaceUndated
+	);
 	return json({
 		started,
 		message: started ? 'Netflix-Import im Hintergrund gestartet.' : 'Netflix-Import läuft bereits.'

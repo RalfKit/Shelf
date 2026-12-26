@@ -1,11 +1,17 @@
 <script lang="ts">
-	import { idleFileImportProgress, type FileImportProgress } from '#lib/file-import.js';
+	import {
+		formatImportTimestamp,
+		idleFileImportProgress,
+		type FileImportProgress
+	} from '#lib/file-import.js';
 	import { untrack } from 'svelte';
 
 	let { initial }: { initial: FileImportProgress } = $props();
 
 	let file = $state<File | null>(null);
+	let replaceUndated = $state(false);
 	let importState = $state(untrack(() => ({ ...idleFileImportProgress, ...initial })));
+	let lastImportLabel = $derived(formatImportTimestamp(importState.lastImportAt));
 
 	async function refreshImportStatus() {
 		const response = await fetch('/api/sofa/import-status');
@@ -28,16 +34,24 @@
 		}
 		const body = new FormData();
 		body.set('file', file);
+		body.set('replaceUndated', replaceUndated ? 'true' : 'false');
 		const response = await fetch('/api/sofa/import', { method: 'POST', body });
 		const payload = await response.json().catch(() => ({}));
 		if (!response.ok) {
 			importState = {
 				...idleFileImportProgress,
+				lastImportAt: importState.lastImportAt,
+				summary: importState.summary,
 				error: payload.message ?? 'Der Sofa-Import konnte nicht gestartet werden.'
 			};
 			return;
 		}
-		importState = { ...idleFileImportProgress, running: true };
+		importState = {
+			...idleFileImportProgress,
+			running: true,
+			lastImportAt: importState.lastImportAt,
+			summary: importState.summary
+		};
 		void refreshImportStatus();
 	}
 </script>
@@ -60,6 +74,10 @@
 					file = event.currentTarget.files?.[0] ?? null;
 				}}
 			/>
+		</label>
+		<label class="flex cursor-pointer items-center gap-2">
+			<input class="checkbox checkbox-sm" type="checkbox" bind:checked={replaceUndated} />
+			<span class="text-sm">Einträge ohne Datum mit Import-Datum aktualisieren</span>
 		</label>
 		<p class="text-sm opacity-70">
 			Watchlist, Filme, Folgen und Bewertungen werden übernommen. Vorhandene bessere Status und
@@ -98,8 +116,19 @@
 			{#if importState.error}
 				<p class="alert alert-error" role="alert">{importState.error}</p>
 			{/if}
-			{#if importState.summary}
-				<p class="text-sm opacity-70">Letzter Import: {importState.summary}</p>
+			{#if lastImportLabel || importState.summary}
+				<p class="text-sm opacity-70">
+					Letzter Import:
+					{#if lastImportLabel}
+						{lastImportLabel}
+					{/if}
+					{#if importState.summary}
+						{#if lastImportLabel}
+							·
+						{/if}
+						{importState.summary}
+					{/if}
+				</p>
 			{/if}
 		{/if}
 		{#if importState.errors.length > 0}

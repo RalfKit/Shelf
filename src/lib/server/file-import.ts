@@ -68,7 +68,8 @@ export function createImportJob(key: string) {
 			error: null,
 			unmatched: [],
 			unmatchedRows: [],
-			errors: []
+			errors: [],
+			lastImportAt: progress(userId).lastImportAt
 		});
 		const pending = run()
 			.then((result) => {
@@ -95,7 +96,8 @@ export function createImportJob(key: string) {
 					error: current.error,
 					unmatched: current.unmatched,
 					unmatchedRows: current.unmatchedRows,
-					errors: current.errors
+					errors: current.errors,
+					lastImportAt: current.lastImportAt
 				});
 			});
 		importMap().set(mapKey, pending);

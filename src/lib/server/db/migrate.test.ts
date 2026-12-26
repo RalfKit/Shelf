@@ -46,6 +46,7 @@ describe('baseline migrations', () => {
 				'sonarr_config',
 				'radarr_config',
 				'trakt_config',
+				'file_import_status',
 				'__drizzle_migrations'
 			])
 		);

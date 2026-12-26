@@ -17,7 +17,18 @@ import {
 import { metadataLanguageFor, trackAfterWatch, type MetadataLanguage } from './catalog.js';
 import { db, dedupeWatchHistory } from './db/index.js';
 import { titles, watchHistory } from './db/schema.js';
+import { fileImportStatusView, saveFileImportStatus } from './file-import-status.js';
 import { createImportJob, stamp, yieldLoop } from './file-import.js';
+import {
+	historyKey,
+	persistImportedWatchInserts,
+	persistImportedWatchUpdates,
+	queueImportedWatch,
+	rememberImportedWatch,
+	type HistoryInsert,
+	type HistoryUpdate,
+	type ImportedWatchRow
+} from './imported-watches.js';
 import { ensureImportedTitle } from './import-titles.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
 import {
@@ -27,7 +38,7 @@ import {
 	tmdbLanguage,
 	type SeasonEpisode
 } from './tmdb.js';
-import { shouldSkipNetflixWatch } from './watch-insert.js';
+import { importSummaryWithUndatedUpdates, shouldSkipNetflixWatch } from './watch-insert.js';
 
 const netflixJob = createImportJob('netflix');
 
@@ -35,8 +46,15 @@ export function netflixImportProgress(userId: string) {
 	return netflixJob.progress(userId);
 }
 
-function historyKey(titleId: number, seasonNumber: number | null, episodeNumber: number | null) {
-	return `${titleId}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
+export async function netflixImportView(userId: string) {
+	const progress = netflixImportProgress(userId);
+	const saved = await fileImportStatusView(userId, 'netflix', db);
+	return {
+		...progress,
+		lastImportAt: saved.lastImportAt,
+		summary: progress.summary ?? saved.lastImportSummary,
+		error: progress.error ?? saved.lastImportError
+	};
 }
 
 function fallbackLanguage(language: MetadataLanguage) {
@@ -219,7 +237,12 @@ async function resolveTvShow(
 	return { status: 'unmatched' as const };
 }
 
-async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: DateOrder) {
+async function runNetflixImport(
+	userId: string,
+	rows: NetflixCsvRow[],
+	order: DateOrder,
+	replaceUndated: boolean
+) {
 	dedupeWatchHistory();
 	const windowMinutes = await watchDuplicateWindowMinutes();
 	const language = (await metadataLanguageFor(userId)) ?? 'de';
@@ -231,6 +254,7 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 
 	const existingHistory = await db
 		.select({
+			id: watchHistory.id,
 			titleId: watchHistory.titleId,
 			seasonNumber: watchHistory.seasonNumber,
 			episodeNumber: watchHistory.episodeNumber,
@@ -238,11 +262,11 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 		})
 		.from(watchHistory)
 		.where(eq(watchHistory.userId, userId));
-	const historyByKey = new Map<string, { watchedAt: string | null }[]>();
+	const historyByKey = new Map<string, ImportedWatchRow[]>();
 	for (const row of existingHistory) {
 		const key = historyKey(row.titleId, row.seasonNumber, row.episodeNumber);
 		const list = historyByKey.get(key) ?? [];
-		list.push({ watchedAt: row.watchedAt });
+		list.push({ id: row.id, watchedAt: row.watchedAt });
 		historyByKey.set(key, list);
 	}
 
@@ -251,15 +275,8 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 	const unmatchedRows: { title: string; date: string }[] = [];
 	const errors: string[] = [];
 	const affected = new Set<number>();
-	const historyInserts: {
-		userId: string;
-		titleId: number;
-		seasonNumber: number | null;
-		episodeNumber: number | null;
-		watchedAt: string;
-		source: 'netflix';
-		createdAt: string;
-	}[] = [];
+	const historyInserts: HistoryInsert[] = [];
+	const historyUpdates: HistoryUpdate[] = [];
 
 	netflixJob.setProgress(userId, { phase: 'Einträge zuordnen', processed: 0, total: rows.length });
 
@@ -273,20 +290,30 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 		const key = historyKey(titleId, seasonNumber, episodeNumber);
 		const existing = historyByKey.get(key) ?? [];
 		const watchedAt = netflixWatchedAt(day);
-		if (shouldSkipNetflixWatch(existing, day, watchedAt, windowMinutes)) {
+		const decision = queueImportedWatch({
+			existing,
+			watchedAt,
+			replaceUndated,
+			duplicate: shouldSkipNetflixWatch(existing, day, watchedAt, windowMinutes)
+		});
+		if (decision.action === 'skip') {
 			counts.skipped += 1;
 			return;
 		}
-		historyInserts.push({
-			userId,
-			titleId,
-			seasonNumber,
-			episodeNumber,
-			watchedAt,
-			source: 'netflix',
-			createdAt: stamp()
-		});
-		existing.push({ watchedAt });
+		if (decision.action === 'update') {
+			historyUpdates.push({ id: decision.id, watchedAt, source: 'netflix' });
+		} else {
+			historyInserts.push({
+				userId,
+				titleId,
+				seasonNumber,
+				episodeNumber,
+				watchedAt,
+				source: 'netflix',
+				createdAt: stamp()
+			});
+		}
+		rememberImportedWatch(existing, decision, watchedAt);
 		historyByKey.set(key, existing);
 		affected.add(titleId);
 		counts[kind] += 1;
@@ -361,30 +388,61 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 	netflixJob.setProgress(userId, {
 		phase: 'Verlauf speichern',
 		processed: 0,
-		total: historyInserts.length
+		total: historyUpdates.length + historyInserts.length
 	});
-	for (let index = 0; index < historyInserts.length; index += 50) {
-		await db
-			.insert(watchHistory)
-			.values(historyInserts.slice(index, index + 50))
-			.onConflictDoNothing();
-		netflixJob.setProgress(userId, { processed: Math.min(index + 50, historyInserts.length) });
-		await yieldLoop();
-	}
+	const updatedUndated = await persistImportedWatchUpdates(historyUpdates, db);
+	await persistImportedWatchInserts(historyInserts, db);
+	netflixJob.setProgress(userId, {
+		processed: historyUpdates.length + historyInserts.length
+	});
 
 	for (const titleId of affected) {
 		await trackAfterWatch(userId, titleId);
 		await yieldLoop();
 	}
 
-	const summary = `${counts.movies} Filme, ${counts.episodes} Folgen, ${counts.skipped} übersprungen, ${unmatched.length} nicht zugeordnet`;
+	const summary = importSummaryWithUndatedUpdates(
+		`${counts.movies} Filme, ${counts.episodes} Folgen, ${counts.skipped} übersprungen, ${unmatched.length} nicht zugeordnet`,
+		updatedUndated
+	);
+	const lastImportAt = await saveFileImportStatus(
+		userId,
+		'netflix',
+		{
+			status: 'ok',
+			summary,
+			error: null
+		},
+		db
+	);
+	netflixJob.setProgress(userId, { lastImportAt, summary, error: null });
 	return { ok: true, summary, unmatched, unmatchedRows, errors };
 }
 
 export function triggerNetflixImportInBackground(
 	userId: string,
 	rows: NetflixCsvRow[],
-	order: DateOrder
+	order: DateOrder,
+	replaceUndated = false
 ) {
-	return netflixJob.trigger(userId, () => runNetflixImport(userId, rows, order));
+	return netflixJob.trigger(userId, async () => {
+		try {
+			return await runNetflixImport(userId, rows, order, replaceUndated);
+		} catch (cause) {
+			const message =
+				cause instanceof Error ? cause.message : 'Der Netflix-Import ist fehlgeschlagen.';
+			const lastImportAt = await saveFileImportStatus(
+				userId,
+				'netflix',
+				{
+					status: 'error',
+					summary: null,
+					error: message
+				},
+				db
+			);
+			netflixJob.setProgress(userId, { lastImportAt, error: message, summary: null });
+			throw cause;
+		}
+	});
 }
