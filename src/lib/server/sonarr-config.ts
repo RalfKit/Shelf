@@ -1,6 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import { SONARR_ALLOW_INSECURE_TLS, SONARR_API_KEY, SONARR_URL } from '$app/env/private';
 import { eq } from 'drizzle-orm';
+import {
+	effectiveAllowInsecureTls,
+	effectiveConnection,
+	envBadgeActive,
+	envConnectionConfigured,
+	envValueSet,
+	fieldSource,
+	nextAllowInsecureTls,
+	normalizeUrl,
+	parseEnvFlag,
+	resetConnectionOverrides,
+	tlsSource,
+	type ConfigSource
+} from './connection-env.js';
 import { db } from './db/index.js';
 import { arrWatchlistRemoveActions, sonarrConfig, sonarrMonitorModes } from './db/schema.js';
 import type { ArrWatchlistRemoveAction } from './radarr-config.js';
@@ -8,23 +22,22 @@ import type { SonarrConnection } from './sonarr.js';
 
 export const sonarrSyncIntervals = [0, 15, 30, 60] as const;
 export type SonarrMonitor = (typeof sonarrMonitorModes)[number];
-export type KeySource = 'env' | 'db' | 'none';
+export type KeySource = ConfigSource;
 
 function envUrl() {
-	return SONARR_URL.trim().replace(/\/+$/, '');
+	return normalizeUrl(SONARR_URL);
 }
 
 function envKey() {
 	return SONARR_API_KEY.trim();
 }
 
-function envAllowsInsecureTls() {
-	return /^(1|true|yes)$/i.test(SONARR_ALLOW_INSECURE_TLS.trim());
+function envTlsConfigured() {
+	return envValueSet(SONARR_ALLOW_INSECURE_TLS);
 }
 
-function effectiveAllowInsecureTls(value: boolean | null | undefined) {
-	if (value === true || value === false) return value;
-	return envAllowsInsecureTls();
+function envAllowsInsecureTls() {
+	return parseEnvFlag(SONARR_ALLOW_INSECURE_TLS);
 }
 
 export function isSonarrMonitor(value: string): value is SonarrMonitor {
@@ -59,25 +72,38 @@ export async function sonarrConfigRow() {
 
 export async function effectiveSonarrConnection(): Promise<SonarrConnection | null> {
 	const row = await sonarrConfigRow();
-	const url = (row.url?.trim() || envUrl()).replace(/\/+$/, '');
-	const apiKey = row.apiKey?.trim() || envKey();
-	if (!url || !apiKey) return null;
-	return { url, apiKey, allowInsecureTls: effectiveAllowInsecureTls(row.allowInsecureTls) };
+	return effectiveConnection({
+		dbUrl: row.url,
+		dbApiKey: row.apiKey,
+		dbAllowInsecureTls: row.allowInsecureTls,
+		envUrl: envUrl(),
+		envApiKey: envKey(),
+		envAllowInsecureTls: envAllowsInsecureTls()
+	});
 }
 
 export async function sonarrAdminView() {
 	const row = await sonarrConfigRow();
-	const dbUrl = row.url?.trim() ?? '';
+	const dbUrl = normalizeUrl(row.url);
 	const dbKey = row.apiKey?.trim() ?? '';
-	const keySource: KeySource = dbKey ? 'db' : envKey() ? 'env' : 'none';
-	const urlSource: KeySource = dbUrl ? 'db' : envUrl() ? 'env' : 'none';
+	const keySource = fieldSource(dbKey, envKey());
+	const urlSource = fieldSource(dbUrl, envUrl());
+	const tls = tlsSource(row.allowInsecureTls, envTlsConfigured());
+	const envConfigured = envConnectionConfigured({
+		url: envUrl(),
+		apiKey: envKey(),
+		tls: SONARR_ALLOW_INSECURE_TLS
+	});
 	return {
-		url: dbUrl || envUrl(),
+		url: dbUrl,
+		envUrl: envUrl(),
 		urlSource,
 		keySet: keySource !== 'none',
 		keySource,
-		envConfigured: Boolean(envUrl() && envKey()),
-		allowInsecureTls: effectiveAllowInsecureTls(row.allowInsecureTls),
+		tlsSource: tls,
+		envConfigured,
+		envActive: envBadgeActive({ envConfigured, urlSource, keySource }),
+		allowInsecureTls: effectiveAllowInsecureTls(row.allowInsecureTls, envAllowsInsecureTls()),
 		rootFolderPath: row.rootFolderPath ?? '',
 		qualityProfileId: row.qualityProfileId,
 		defaultMonitor: row.defaultMonitor,
@@ -106,19 +132,41 @@ export async function saveSonarrSettings(input: {
 	syncIntervalMinutes: number;
 }) {
 	const row = await sonarrConfigRow();
-	const url = input.url.trim().replace(/\/+$/, '');
+	const preserved = {
+		rootFolderPath: input.rootFolderPath.trim() || null,
+		qualityProfileId: input.qualityProfileId,
+		defaultMonitor: input.defaultMonitor,
+		watchlistRemoveAction: input.watchlistRemoveAction,
+		searchOnAdd: input.searchOnAdd,
+		syncIntervalMinutes: input.syncIntervalMinutes
+	};
+	if (input.clearKey) {
+		const reset = resetConnectionOverrides({
+			dbUrl: row.url,
+			dbApiKey: row.apiKey,
+			dbAllowInsecureTls: row.allowInsecureTls,
+			envUrl: envUrl(),
+			envApiKey: envKey(),
+			envTlsConfigured: envTlsConfigured()
+		});
+		await db
+			.update(sonarrConfig)
+			.set({ ...reset, ...preserved })
+			.where(eq(sonarrConfig.id, 1));
+		return;
+	}
 	await db
 		.update(sonarrConfig)
 		.set({
-			url: url || null,
-			apiKey: input.clearKey ? null : input.apiKey.trim() || row.apiKey,
-			allowInsecureTls: input.allowInsecureTls,
-			rootFolderPath: input.rootFolderPath.trim() || null,
-			qualityProfileId: input.qualityProfileId,
-			defaultMonitor: input.defaultMonitor,
-			watchlistRemoveAction: input.watchlistRemoveAction,
-			searchOnAdd: input.searchOnAdd,
-			syncIntervalMinutes: input.syncIntervalMinutes
+			url: normalizeUrl(input.url) || null,
+			apiKey: input.apiKey.trim() || row.apiKey,
+			allowInsecureTls: nextAllowInsecureTls({
+				submitted: input.allowInsecureTls,
+				current: row.allowInsecureTls,
+				envValue: envAllowsInsecureTls(),
+				envConfigured: envTlsConfigured()
+			}),
+			...preserved
 		})
 		.where(eq(sonarrConfig.id, 1));
 }

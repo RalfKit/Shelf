@@ -388,7 +388,8 @@ export const actions: Actions = {
 		requireAdmin(locals);
 		const form = await request.formData();
 		await saveTraktSettings({
-			clientId: String(form.get('clientId') ?? '')
+			clientId: String(form.get('clientId') ?? ''),
+			clearKey: form.get('clearKey') === 'on'
 		});
 		return { saved: 'Trakt gespeichert.' };
 	},
