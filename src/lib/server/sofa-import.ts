@@ -201,11 +201,13 @@ async function runSofaImport(userId: string, data: SofaExport, replaceUndated: b
 		const incoming = sofaLibraryWatchStatus(item.status);
 		const current = listed.get(titleId);
 		if (!current) {
+			const addedAt = stamp();
 			await db.insert(watchlist).values({
 				userId,
 				titleId,
 				status: incoming,
-				updatedAt: stamp()
+				addedAt,
+				updatedAt: addedAt
 			});
 			listed.set(titleId, { titleId, status: incoming, manualStatus: null });
 			counts.watchlist += 1;

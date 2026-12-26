@@ -166,7 +166,7 @@
 							Titel aus meiner Liste in Vorschlägen ausblenden
 						</span>
 						<span class="text-xs opacity-70">
-							Blendet Titel auf deiner Liste oder im Verlauf bei „Für dich empfohlen“ und „Ähnliche
+							Blendet Titel auf deiner Liste oder im Verlauf bei den Empfehlungen und „Ähnliche
 							Filme/Serien“ aus. „Aktuell angesagt“ bleibt unverändert.
 						</span>
 					</span>

@@ -212,12 +212,19 @@ async function importLibraryWatchlist(userId: string, jellyfinUserId: string) {
 		.from(watchlist)
 		.where(eq(watchlist.userId, userId));
 	const listed = new Set(existing.map((row) => row.titleId));
-	const inserts: { userId: string; titleId: number; status: 'planned'; updatedAt: string }[] = [];
+	const inserts: {
+		userId: string;
+		titleId: number;
+		status: 'planned';
+		addedAt: string;
+		updatedAt: string;
+	}[] = [];
 	for (const item of library) {
 		const titleId = stored.get(titleKey(item.mediaType, item.tmdbId))?.id;
 		if (!titleId || listed.has(titleId)) continue;
 		listed.add(titleId);
-		inserts.push({ userId, titleId, status: 'planned', updatedAt: stamp() });
+		const addedAt = stamp();
+		inserts.push({ userId, titleId, status: 'planned', addedAt, updatedAt: addedAt });
 	}
 	setProgress({ phase: 'Watchlist', processed: 0, total: inserts.length });
 	for (let index = 0; index < inserts.length; index += 50) {

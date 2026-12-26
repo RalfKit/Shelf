@@ -236,11 +236,24 @@ async function importSonarrWatchlist() {
 			.from(watchlist)
 			.where(eq(watchlist.userId, person.id));
 		const listed = new Set(existing.map((row) => row.titleId));
-		const inserts: { userId: string; titleId: number; status: 'planned'; updatedAt: string }[] = [];
+		const inserts: {
+			userId: string;
+			titleId: number;
+			status: 'planned';
+			addedAt: string;
+			updatedAt: string;
+		}[] = [];
 		for (const titleId of titleIds) {
 			if (listed.has(titleId)) continue;
 			listed.add(titleId);
-			inserts.push({ userId: person.id, titleId, status: 'planned', updatedAt: stamp() });
+			const addedAt = stamp();
+			inserts.push({
+				userId: person.id,
+				titleId,
+				status: 'planned',
+				addedAt,
+				updatedAt: addedAt
+			});
 		}
 		for (let index = 0; index < inserts.length; index += 50) {
 			await db

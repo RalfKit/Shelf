@@ -19,6 +19,12 @@ import {
 	trackedTitleKeys,
 	watchStatusesFor
 } from '#lib/server/catalog.js';
+import {
+	cardKey,
+	pickRecommendationSeeds,
+	recentlyAddedPlanned,
+	type HomeSeedTitle
+} from '#lib/server/home.js';
 import { autoAddPlannedTitle } from '#lib/server/arr-add.js';
 import { removeWatchlistTitle } from '#lib/server/arr-remove.js';
 import {
@@ -41,20 +47,10 @@ type HomeCard = {
 	watchStatus: WatchStatus | null;
 };
 
-type SeedTitle = {
-	mediaType: MediaType;
-	tmdbId: number;
-	title: string;
-};
-
 async function languageOf(userId: string) {
 	const language = await metadataLanguageFor(userId);
 	if (!language) error(401, 'Nicht angemeldet');
 	return language;
-}
-
-function cardKey(mediaType: MediaType, tmdbId: number) {
-	return `${mediaType}-${tmdbId}`;
 }
 
 function localCard(row: {
@@ -73,32 +69,6 @@ function localCard(row: {
 		posterUrl: tmdbImage(row.posterPath, 'w342'),
 		watchStatus: isWatchStatus(row.status) ? row.status : null
 	};
-}
-
-function pickSeeds(
-	rated: { kind: TitleKind; tmdbId: number; title: string }[],
-	watchlist: { kind: TitleKind; tmdbId: number; title: string }[]
-) {
-	const movies: SeedTitle[] = [];
-	const shows: SeedTitle[] = [];
-	const seen = new Set<string>();
-
-	for (const row of [...rated, ...watchlist]) {
-		const mediaType = mediaTypeFor(row.kind);
-		const bucket = mediaType === 'movie' ? movies : shows;
-		if (bucket.length === 2) continue;
-		const key = cardKey(mediaType, row.tmdbId);
-		if (seen.has(key)) continue;
-		seen.add(key);
-		bucket.push({ mediaType, tmdbId: row.tmdbId, title: row.title });
-	}
-
-	const seeds: SeedTitle[] = [];
-	for (let index = 0; index < 2; index += 1) {
-		if (movies[index]) seeds.push(movies[index]);
-		if (shows[index]) seeds.push(shows[index]);
-	}
-	return seeds;
 }
 
 function interleave(lists: SearchHit[][], listed: Set<string>, limit: number) {
@@ -125,6 +95,19 @@ function interleave(lists: SearchHit[][], listed: Set<string>, limit: number) {
 	return picked;
 }
 
+async function recommendationsFor(
+	userId: string,
+	seeds: HomeSeedTitle[],
+	language: string,
+	hidden: Set<string>
+) {
+	if (seeds.length === 0) return [] as HomeCard[];
+	const lists = await Promise.all(
+		seeds.map((seed) => titleRecommendations(seed.mediaType, seed.tmdbId, language))
+	);
+	return withStatus(userId, interleave(lists, hidden, 16));
+}
+
 async function withStatus(userId: string, hits: SearchHit[]): Promise<HomeCard[]> {
 	const statuses = await watchStatusesFor(
 		userId,
@@ -149,14 +132,18 @@ export const load: PageServerLoad = async ({ locals }) => {
 		listHighRatings(locals.user.id)
 	]);
 
-	const watching = watchRows.filter((row) => row.status === 'watching').map(localCard);
-	const watchlist = watchRows.slice(0, 8).map(localCard);
+	const watchingRows = watchRows.filter((row) => row.status === 'watching');
+	const watching = watchingRows.map(localCard);
+	const plannedRows = watchRows.filter((row) => row.status === 'planned');
+	const watchlist = recentlyAddedPlanned(watchRows).map(localCard);
 	const hideTracked = await hideTrackedRecommendationsFor(locals.user.id);
 	const hidden = hideTracked ? await trackedTitleKeys(locals.user.id) : new Set<string>();
 
-	const seeds = pickSeeds(rated, watchRows);
+	const ratedSeeds = pickRecommendationSeeds(rated);
+	const watchingSeeds = pickRecommendationSeeds(watchingRows, { exclude: ratedSeeds });
 	const configured = tmdbConfigured();
-	let recommendations: HomeCard[] = [];
+	let ratedRecommendations: HomeCard[] = [];
+	let watchingRecommendations: HomeCard[] = [];
 	let trending: HomeCard[] = [];
 	let trendingNotice: string | null = null;
 
@@ -164,21 +151,20 @@ export const load: PageServerLoad = async ({ locals }) => {
 		trendingNotice = 'Die Filmdaten sind noch nicht eingerichtet.';
 	} else {
 		const tmdbLang = tmdbLanguage(language);
-		const [recommendationLists, trend] = await Promise.all([
-			seeds.length > 0
-				? Promise.all(
-						seeds.map((seed) => titleRecommendations(seed.mediaType, seed.tmdbId, tmdbLang))
-					)
-				: Promise.resolve([] as SearchHit[][]),
+		const [ratedCards, trend] = await Promise.all([
+			recommendationsFor(locals.user.id, ratedSeeds, tmdbLang, hidden),
 			weeklyTrending(tmdbLang)
 		]);
 
-		if (seeds.length > 0) {
-			recommendations = await withStatus(
-				locals.user.id,
-				interleave(recommendationLists, hidden, 16)
-			);
-		}
+		ratedRecommendations = ratedCards;
+		const watchingHidden = new Set(hidden);
+		for (const card of ratedCards) watchingHidden.add(cardKey(card.mediaType, card.tmdbId));
+		watchingRecommendations = await recommendationsFor(
+			locals.user.id,
+			watchingSeeds,
+			tmdbLang,
+			watchingHidden
+		);
 
 		if ('error' in trend) {
 			trendingNotice =
@@ -194,8 +180,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 		watching,
 		watchlist,
 		watchlistCount: watchRows.length,
-		recommendations,
-		seedTitles: recommendations.length > 0 ? seeds.map((seed) => seed.title) : [],
+		plannedCount: plannedRows.length,
+		ratedRecommendations,
+		ratedSeedTitles: ratedRecommendations.length > 0 ? ratedSeeds.map((seed) => seed.title) : [],
+		watchingRecommendations,
+		watchingSeedTitles:
+			watchingRecommendations.length > 0 ? watchingSeeds.map((seed) => seed.title) : [],
 		trending,
 		trendingNotice
 	};

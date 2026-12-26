@@ -187,6 +187,7 @@ export const watchlist = sqliteTable(
 			.references(() => titles.id, { onDelete: 'restrict' }),
 		status: text('status', { enum: watchStatuses }).notNull(),
 		manualStatus: text('manual_status', { enum: manualStatuses }),
+		addedAt: text('added_at').notNull().default(now),
 		updatedAt: text('updated_at').notNull().default(now)
 	},
 	(table) => [

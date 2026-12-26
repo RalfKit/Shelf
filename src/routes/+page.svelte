@@ -11,10 +11,18 @@
 	let toggleNotice = $state<string | null>(null);
 	let toggleNoticeOk = $state(true);
 	let recommendationFilter = $state<'all' | 'movie' | 'tv'>('all');
-	let filteredRecommendations = $derived(
+	let filteredRatedRecommendations = $derived(
 		recommendationFilter === 'all'
-			? data.recommendations
-			: data.recommendations.filter((card) => card.mediaType === recommendationFilter)
+			? data.ratedRecommendations
+			: data.ratedRecommendations.filter((card) => card.mediaType === recommendationFilter)
+	);
+	let filteredWatchingRecommendations = $derived(
+		recommendationFilter === 'all'
+			? data.watchingRecommendations
+			: data.watchingRecommendations.filter((card) => card.mediaType === recommendationFilter)
+	);
+	let hasRecommendations = $derived(
+		data.ratedRecommendations.length > 0 || data.watchingRecommendations.length > 0
 	);
 
 	function cardId(card: { mediaType: string; tmdbId: number }) {
@@ -73,6 +81,24 @@
 	</ul>
 {/snippet}
 
+{#snippet recommendationFilters()}
+	<nav class="flex gap-1 overflow-x-auto overflow-y-hidden py-1" aria-label="Empfehlungen filtern">
+		{#each [{ id: 'all', label: 'Alle' }, { id: 'movie', label: 'Filme' }, { id: 'tv', label: 'Serien' }] as filter (filter.id)}
+			<button
+				class={[
+					'btn shrink-0 btn-sm',
+					recommendationFilter === filter.id ? 'btn-active' : 'btn-ghost'
+				]}
+				type="button"
+				aria-pressed={recommendationFilter === filter.id}
+				onclick={() => (recommendationFilter = filter.id as 'all' | 'movie' | 'tv')}
+			>
+				{filter.label}
+			</button>
+		{/each}
+	</nav>
+{/snippet}
+
 <main class="mx-auto grid w-full gap-8 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
 	{#if toggleError}
 		<p class="alert alert-error" role="alert"><span>{toggleError}</span></p>
@@ -120,46 +146,55 @@
 		</div>
 		{#if data.watchlist.length === 0}
 			<p class="text-sm opacity-70">
-				Deine Watchlist ist noch leer.
-				<a class="link link-hover" href={resolve('/search')}>Zur Suche</a>
+				{#if data.plannedCount === 0 && data.watchlistCount > 0}
+					Keine geplanten Titel auf deiner Watchlist.
+					<a class="link link-hover" href={resolve('/watchlist')}>Zur Watchlist</a>
+				{:else}
+					Deine Watchlist ist noch leer.
+					<a class="link link-hover" href={resolve('/search')}>Zur Suche</a>
+				{/if}
 			</p>
 		{:else}
 			{@render posterGrid(data.watchlist)}
 		{/if}
 	</section>
 
-	{#if data.recommendations.length > 0}
-		<section class="grid gap-3">
-			<div class="divider divider-start text-lg font-semibold">
-				<h2>Für dich empfohlen</h2>
-			</div>
-			{#if data.seedTitles.length > 0}
-				<p class="text-sm opacity-70">Basierend auf {data.seedTitles.join(', ')}</p>
-			{/if}
-			<nav
-				class="flex gap-1 overflow-x-auto overflow-y-hidden py-1"
-				aria-label="Empfehlungen filtern"
-			>
-				{#each [{ id: 'all', label: 'Alle' }, { id: 'movie', label: 'Filme' }, { id: 'tv', label: 'Serien' }] as filter (filter.id)}
-					<button
-						class={[
-							'btn shrink-0 btn-sm',
-							recommendationFilter === filter.id ? 'btn-active' : 'btn-ghost'
-						]}
-						type="button"
-						aria-pressed={recommendationFilter === filter.id}
-						onclick={() => (recommendationFilter = filter.id as 'all' | 'movie' | 'tv')}
-					>
-						{filter.label}
-					</button>
-				{/each}
-			</nav>
-			{#if filteredRecommendations.length === 0}
-				<p class="text-sm opacity-70">Keine Empfehlungen in dieser Auswahl.</p>
-			{:else}
-				{@render posterGrid(filteredRecommendations)}
-			{/if}
-		</section>
+	{#if hasRecommendations}
+		{#if data.ratedRecommendations.length > 0}
+			<section class="grid gap-3">
+				<div class="divider divider-start text-lg font-semibold">
+					<h2>Empfohlen nach deinen Bewertungen</h2>
+				</div>
+				{#if data.ratedSeedTitles.length > 0}
+					<p class="text-sm opacity-70">Basierend auf {data.ratedSeedTitles.join(', ')}</p>
+				{/if}
+				{@render recommendationFilters()}
+				{#if filteredRatedRecommendations.length === 0}
+					<p class="text-sm opacity-70">Keine Empfehlungen in dieser Auswahl.</p>
+				{:else}
+					{@render posterGrid(filteredRatedRecommendations)}
+				{/if}
+			</section>
+		{/if}
+
+		{#if data.watchingRecommendations.length > 0}
+			<section class="grid gap-3">
+				<div class="divider divider-start text-lg font-semibold">
+					<h2>Passend zu dem, was du gerade schaust</h2>
+				</div>
+				{#if data.watchingSeedTitles.length > 0}
+					<p class="text-sm opacity-70">Basierend auf {data.watchingSeedTitles.join(', ')}</p>
+				{/if}
+				{#if data.ratedRecommendations.length === 0}
+					{@render recommendationFilters()}
+				{/if}
+				{#if filteredWatchingRecommendations.length === 0}
+					<p class="text-sm opacity-70">Keine Empfehlungen in dieser Auswahl.</p>
+				{:else}
+					{@render posterGrid(filteredWatchingRecommendations)}
+				{/if}
+			</section>
+		{/if}
 	{/if}
 
 	<section class="grid gap-3">
