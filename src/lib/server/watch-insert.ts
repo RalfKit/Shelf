@@ -80,6 +80,35 @@ export function shouldSkipNetflixWatch(
 	return hasNearbyWatch(existing, watchedAt, windowMinutes);
 }
 
+export type ExistingImportedWatch = {
+	id: number;
+	watchedAt: string | null;
+};
+
+export type ImportedWatchDecision =
+	{ action: 'skip' } | { action: 'insert' } | { action: 'update'; id: number };
+
+export function decideImportedWatch(input: {
+	existing: ExistingImportedWatch[];
+	watchedAt: string | null;
+	replaceUndated: boolean;
+	duplicate: boolean;
+}): ImportedWatchDecision {
+	if (input.duplicate) return { action: 'skip' };
+	if (input.watchedAt && input.existing.some((row) => row.watchedAt === input.watchedAt)) {
+		return { action: 'skip' };
+	}
+	if (!input.replaceUndated || !input.watchedAt) return { action: 'insert' };
+	const undated = input.existing.find((row) => row.watchedAt == null);
+	if (!undated) return { action: 'insert' };
+	return { action: 'update', id: undated.id };
+}
+
+export function importSummaryWithUndatedUpdates(summary: string, updated: number) {
+	if (updated <= 0) return summary;
+	return `${summary}, ${updated} ohne Datum aktualisiert`;
+}
+
 export function nearbyJellyfinWatch(
 	rows: WatchHistoryMatch[],
 	lastPlayedAt: string,

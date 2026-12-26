@@ -59,6 +59,7 @@ function initialize() {
 	ensureSonarrSchema();
 	ensureRadarrSchema();
 	ensureTraktSchema();
+	ensureFileImportSchema();
 }
 
 function sqlite() {
@@ -480,6 +481,27 @@ export function ensureTraktSchema() {
 		dbClient.exec('ALTER TABLE trakt_user_auth ADD COLUMN redirect_uri TEXT');
 	}
 	dbClient.prepare('INSERT OR IGNORE INTO trakt_config (id) VALUES (1)').run();
+}
+
+export function ensureFileImportSchema() {
+	const dbClient = sqlite();
+	const userTable = dbClient
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'")
+		.get();
+	if (!userTable) return;
+	dbClient.exec(`
+		CREATE TABLE IF NOT EXISTS file_import_status (
+			user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+			source TEXT NOT NULL,
+			last_import_at TEXT,
+			last_import_status TEXT NOT NULL DEFAULT 'idle',
+			last_import_summary TEXT,
+			last_import_error TEXT,
+			PRIMARY KEY (user_id, source),
+			CHECK (source IN ('sofa', 'netflix')),
+			CHECK (last_import_status IN ('idle', 'ok', 'error'))
+		)
+	`);
 }
 
 export function ensureTmdbStatusColumn() {

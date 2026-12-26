@@ -10,7 +10,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	if (!upload.ok) return json({ message: upload.error }, { status: 400 });
 	const parsed = parseSofaExport(upload.text);
 	if (!parsed.ok) return json({ message: parsed.error }, { status: 400 });
-	const started = triggerSofaImportInBackground(locals.user.id, parsed.data);
+	const replaceUndated =
+		upload.form.get('replaceUndated') === 'true' || upload.form.get('replaceUndated') === 'on';
+	const started = triggerSofaImportInBackground(locals.user.id, parsed.data, replaceUndated);
 	return json({
 		started,
 		message: started ? 'Sofa-Import im Hintergrund gestartet.' : 'Sofa-Import läuft bereits.'

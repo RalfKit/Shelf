@@ -9,6 +9,7 @@ export type FileImportProgress = {
 	unmatched: string[];
 	unmatchedRows: { title: string; date: string }[];
 	errors: string[];
+	lastImportAt: string | null;
 };
 
 export const idleFileImportProgress: FileImportProgress = {
@@ -21,7 +22,15 @@ export const idleFileImportProgress: FileImportProgress = {
 	error: null,
 	unmatched: [],
 	unmatchedRows: [],
-	errors: []
+	errors: [],
+	lastImportAt: null
 };
+
+export function formatImportTimestamp(value: string | null) {
+	if (!value) return null;
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) return null;
+	return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
 
 export const maxImportUploadBytes = 8 * 1024 * 1024;

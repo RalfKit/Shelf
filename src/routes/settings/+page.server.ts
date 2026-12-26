@@ -6,8 +6,8 @@ import { user } from '#lib/server/db/schema.js';
 import { isInputError, readPassword } from '#lib/server/users.js';
 import { disconnectTraktUser, traktSettingsView } from '#lib/server/trakt-config.js';
 import { traktImportProgress } from '#lib/server/trakt-import.js';
-import { sofaImportProgress } from '#lib/server/sofa-import.js';
-import { netflixImportProgress } from '#lib/server/netflix-import.js';
+import { sofaImportView } from '#lib/server/sofa-import.js';
+import { netflixImportView } from '#lib/server/netflix-import.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth';
@@ -38,8 +38,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		isAdmin: locals.user.role === 'admin',
 		trakt: await traktSettingsView(locals.user.id),
 		traktImport: traktImportProgress(locals.user.id),
-		sofaImport: sofaImportProgress(locals.user.id),
-		netflixImport: netflixImportProgress(locals.user.id),
+		sofaImport: await sofaImportView(locals.user.id),
+		netflixImport: await netflixImportView(locals.user.id),
 		traktResult: url.searchParams.get('trakt'),
 		traktReason: url.searchParams.get('reason'),
 		appVersion: appVersion()

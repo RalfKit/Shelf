@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	clampWatchDuplicateWindowMinutes,
+	decideImportedWatch,
 	hasNearbyWatch,
+	importSummaryWithUndatedUpdates,
 	shouldSkipWatchInsert,
 	watchTimestampsWithinWindow
 } from './watch-insert.js';
@@ -39,5 +41,85 @@ describe('watch duplicate window', () => {
 		expect(clampWatchDuplicateWindowMinutes(30)).toBe(30);
 		expect(clampWatchDuplicateWindowMinutes(-1)).toBe(30);
 		expect(clampWatchDuplicateWindowMinutes(12.5)).toBe(30);
+	});
+});
+
+describe('decideImportedWatch', () => {
+	const undated = [{ id: 1, watchedAt: null }];
+
+	it('updates a single undated watch when the flag is on', () => {
+		expect(
+			decideImportedWatch({
+				existing: undated,
+				watchedAt: '2024-06-01T20:00:00.000Z',
+				replaceUndated: true,
+				duplicate: false
+			})
+		).toEqual({ action: 'update', id: 1 });
+	});
+
+	it('inserts a dated watch beside an undated row when the flag is off', () => {
+		expect(
+			decideImportedWatch({
+				existing: undated,
+				watchedAt: '2024-06-01T20:00:00.000Z',
+				replaceUndated: false,
+				duplicate: false
+			})
+		).toEqual({ action: 'insert' });
+	});
+
+	it('replaces only the first undated row and inserts later rewatches', () => {
+		const existing = [{ id: 1, watchedAt: null as string | null }];
+		const first = decideImportedWatch({
+			existing,
+			watchedAt: '2024-06-01T20:00:00.000Z',
+			replaceUndated: true,
+			duplicate: false
+		});
+		expect(first).toEqual({ action: 'update', id: 1 });
+		existing[0].watchedAt = '2024-06-01T20:00:00.000Z';
+		expect(
+			decideImportedWatch({
+				existing,
+				watchedAt: '2024-06-08T20:00:00.000Z',
+				replaceUndated: true,
+				duplicate: false
+			})
+		).toEqual({ action: 'insert' });
+	});
+
+	it('skips when the target date already exists, even if an undated row is present', () => {
+		expect(
+			decideImportedWatch({
+				existing: [
+					{ id: 1, watchedAt: null },
+					{ id: 2, watchedAt: '2024-06-01T20:00:00.000Z' }
+				],
+				watchedAt: '2024-06-01T20:00:00.000Z',
+				replaceUndated: true,
+				duplicate: true
+			})
+		).toEqual({ action: 'skip' });
+		expect(
+			decideImportedWatch({
+				existing: [
+					{ id: 1, watchedAt: null },
+					{ id: 2, watchedAt: '2024-06-01T20:00:00.000Z' }
+				],
+				watchedAt: '2024-06-01T20:00:00.000Z',
+				replaceUndated: true,
+				duplicate: false
+			})
+		).toEqual({ action: 'skip' });
+	});
+
+	it('appends the undated update count to the import summary', () => {
+		expect(importSummaryWithUndatedUpdates('2 Filme, 0 übersprungen', 0)).toBe(
+			'2 Filme, 0 übersprungen'
+		);
+		expect(importSummaryWithUndatedUpdates('2 Filme, 0 übersprungen', 3)).toBe(
+			'2 Filme, 0 übersprungen, 3 ohne Datum aktualisiert'
+		);
 	});
 });
