@@ -20,4 +20,5 @@
 	sonarr={data.sonarr}
 	message={form?.message}
 	messageOk={form?.ok === true}
+	noticeOk={form?.noticeOk !== false}
 />

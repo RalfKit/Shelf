@@ -20,4 +20,5 @@
 	unavailable={data.unavailable}
 	message={form?.message}
 	messageOk={form?.ok === true}
+	noticeOk={form?.noticeOk !== false}
 />

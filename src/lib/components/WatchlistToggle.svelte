@@ -16,7 +16,7 @@
 		title: string;
 		listed: boolean;
 		fallbackAction: string;
-		onToggled: (listed: boolean) => void;
+		onToggled: (listed: boolean, notice?: string | null, noticeOk?: boolean) => void;
 		onError: (message: string) => void;
 	} = $props();
 
@@ -44,7 +44,7 @@
 		pending = true;
 		try {
 			const result = await toggleWatchlist({ mediaType, tmdbId });
-			onToggled(result.listed);
+			onToggled(result.listed, result.notice, result.noticeOk);
 		} catch (cause) {
 			onError(errorMessage(cause));
 		} finally {

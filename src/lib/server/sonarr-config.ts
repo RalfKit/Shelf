@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { SONARR_ALLOW_INSECURE_TLS, SONARR_API_KEY, SONARR_URL } from '$app/env/private';
 import { eq } from 'drizzle-orm';
 import { db } from './db/index.js';
-import { sonarrConfig, sonarrMonitorModes } from './db/schema.js';
+import { arrWatchlistRemoveActions, sonarrConfig, sonarrMonitorModes } from './db/schema.js';
+import type { ArrWatchlistRemoveAction } from './radarr-config.js';
 import type { SonarrConnection } from './sonarr.js';
 
 export const sonarrSyncIntervals = [0, 15, 30, 60] as const;
@@ -28,6 +29,10 @@ function effectiveAllowInsecureTls(value: boolean | null | undefined) {
 
 export function isSonarrMonitor(value: string): value is SonarrMonitor {
 	return (sonarrMonitorModes as readonly string[]).includes(value);
+}
+
+export function isArrWatchlistRemoveAction(value: string): value is ArrWatchlistRemoveAction {
+	return (arrWatchlistRemoveActions as readonly string[]).includes(value);
 }
 
 export async function sonarrConfigRow() {
@@ -76,6 +81,7 @@ export async function sonarrAdminView() {
 		rootFolderPath: row.rootFolderPath ?? '',
 		qualityProfileId: row.qualityProfileId,
 		defaultMonitor: row.defaultMonitor,
+		watchlistRemoveAction: row.watchlistRemoveAction,
 		searchOnAdd: row.searchOnAdd,
 		syncIntervalMinutes: row.syncIntervalMinutes,
 		listToken: row.listToken ?? '',
@@ -95,6 +101,7 @@ export async function saveSonarrSettings(input: {
 	rootFolderPath: string;
 	qualityProfileId: number | null;
 	defaultMonitor: SonarrMonitor;
+	watchlistRemoveAction: ArrWatchlistRemoveAction;
 	searchOnAdd: boolean;
 	syncIntervalMinutes: number;
 }) {
@@ -109,6 +116,7 @@ export async function saveSonarrSettings(input: {
 			rootFolderPath: input.rootFolderPath.trim() || null,
 			qualityProfileId: input.qualityProfileId,
 			defaultMonitor: input.defaultMonitor,
+			watchlistRemoveAction: input.watchlistRemoveAction,
 			searchOnAdd: input.searchOnAdd,
 			syncIntervalMinutes: input.syncIntervalMinutes
 		})

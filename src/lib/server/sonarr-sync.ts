@@ -109,6 +109,10 @@ export async function sonarrTitleState(tmdbId: number) {
 	};
 }
 
+export async function deleteSonarrSeriesCache(sonarrId: number) {
+	await db.delete(sonarrSeries).where(eq(sonarrSeries.sonarrId, sonarrId));
+}
+
 export async function upsertSonarrSeries(series: SonarrSeries, tmdbId?: number | null) {
 	const updatedAt = stamp();
 	await db
