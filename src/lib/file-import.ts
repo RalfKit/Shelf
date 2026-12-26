@@ -7,6 +7,7 @@ export type FileImportProgress = {
 	summary: string | null;
 	error: string | null;
 	unmatched: string[];
+	unmatchedRows: { title: string; date: string }[];
 	errors: string[];
 };
 
@@ -19,6 +20,7 @@ export const idleFileImportProgress: FileImportProgress = {
 	summary: null,
 	error: null,
 	unmatched: [],
+	unmatchedRows: [],
 	errors: []
 };
 

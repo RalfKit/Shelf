@@ -184,6 +184,16 @@ export function parseNetflixCsv(
 	return { ok: true, rows };
 }
 
+function csvField(value: string) {
+	return `"${value.replace(/"/g, '""')}"`;
+}
+
+export function formatNetflixCsv(rows: { title: string; date: string }[]) {
+	return ['Title,Date', ...rows.map((row) => `${csvField(row.title)},${csvField(row.date)}`)].join(
+		'\n'
+	);
+}
+
 function expandYear(year: number) {
 	if (year >= 100) return year;
 	return 2000 + year;

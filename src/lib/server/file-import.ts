@@ -7,6 +7,7 @@ type ImportResult = {
 	summary: string;
 	error?: string;
 	unmatched?: string[];
+	unmatchedRows?: { title: string; date: string }[];
 	errors?: string[];
 };
 
@@ -66,6 +67,7 @@ export function createImportJob(key: string) {
 			summary: null,
 			error: null,
 			unmatched: [],
+			unmatchedRows: [],
 			errors: []
 		});
 		const pending = run()
@@ -74,6 +76,7 @@ export function createImportJob(key: string) {
 					summary: result.summary || null,
 					error: result.error ?? null,
 					unmatched: result.unmatched ?? [],
+					unmatchedRows: result.unmatchedRows ?? [],
 					errors: result.errors ?? []
 				});
 				return result;
@@ -91,6 +94,7 @@ export function createImportJob(key: string) {
 					summary: current.summary,
 					error: current.error,
 					unmatched: current.unmatched,
+					unmatchedRows: current.unmatchedRows,
 					errors: current.errors
 				});
 			});

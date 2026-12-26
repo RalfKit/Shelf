@@ -3,6 +3,7 @@ import {
 	detectDateOrder,
 	matchEpisode,
 	netflixWatchedAt,
+	formatNetflixCsv,
 	parseNetflixCsv,
 	parseNetflixDate,
 	parseNetflixTitle,
@@ -35,6 +36,21 @@ describe('parseNetflixCsv', () => {
 		expect(parsed.ok).toBe(true);
 		if (!parsed.ok) return;
 		expect(parsed.rows.map((row) => row.title)).toEqual(['Hello, World', 'Say "Hi"']);
+	});
+
+	it('round-trips unmatched rows through a quoted Title,Date CSV', () => {
+		const csv = formatNetflixCsv([
+			{ title: 'Hello, World', date: '12/12/26' },
+			{ title: 'Say "Hi"', date: '13/12/26' }
+		]);
+		expect(csv.startsWith('Title,Date\n')).toBe(true);
+		const parsed = parseNetflixCsv(csv);
+		expect(parsed.ok).toBe(true);
+		if (!parsed.ok) return;
+		expect(parsed.rows.map((row) => ({ title: row.title, date: row.date }))).toEqual([
+			{ title: 'Hello, World', date: '12/12/26' },
+			{ title: 'Say "Hi"', date: '13/12/26' }
+		]);
 	});
 });
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { idleFileImportProgress, type FileImportProgress } from '#lib/file-import.js';
+	import { formatNetflixCsv } from '#lib/netflix-activity.js';
 	import { untrack } from 'svelte';
 
 	let { initial }: { initial: FileImportProgress } = $props();
@@ -41,6 +42,18 @@
 		}
 		importState = { ...idleFileImportProgress, running: true };
 		void refreshImportStatus();
+	}
+
+	function downloadUnmatched() {
+		const blob = new Blob([formatNetflixCsv(importState.unmatchedRows)], {
+			type: 'text/csv;charset=utf-8'
+		});
+		const url = URL.createObjectURL(blob);
+		const link = document.createElement('a');
+		link.href = url;
+		link.download = 'netflix-nicht-zugeordnet.csv';
+		link.click();
+		URL.revokeObjectURL(url);
 	}
 </script>
 
@@ -120,6 +133,15 @@
 						<li>{title}</li>
 					{/each}
 				</ul>
+				{#if !importState.running && importState.unmatchedRows.length > 0}
+					<button
+						class="btn w-fit btn-outline btn-sm"
+						type="button"
+						onclick={() => downloadUnmatched()}
+					>
+						Nicht zugeordnete als CSV herunterladen
+					</button>
+				{/if}
 			</div>
 		{/if}
 		{#if importState.errors.length > 0}

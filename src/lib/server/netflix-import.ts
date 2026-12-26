@@ -248,6 +248,7 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 
 	const counts = { movies: 0, episodes: 0, skipped: 0 };
 	const unmatched: string[] = [];
+	const unmatchedRows: { title: string; date: string }[] = [];
 	const errors: string[] = [];
 	const affected = new Set<number>();
 	const historyInserts: {
@@ -296,6 +297,7 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 		const day = parseNetflixDate(row.date, order);
 		if (!row.title || !day) {
 			unmatched.push(row.title || `Zeile ${row.line}`);
+			unmatchedRows.push({ title: row.title, date: row.date });
 			netflixJob.setProgress(userId, { processed: index + 1 });
 			await yieldLoop();
 			continue;
@@ -318,12 +320,15 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 				);
 				if (match.status === 'matched') {
 					const titleId = await ensureImportedTitle('movie', match.hit.id, language, stored);
-					if (!titleId) unmatched.push(row.title);
-					else queueWatch(titleId, null, null, day, 'movies');
+					if (!titleId) {
+						unmatched.push(row.title);
+						unmatchedRows.push({ title: row.title, date: row.date });
+					} else queueWatch(titleId, null, null, day, 'movies');
 					continue;
 				}
 				if (parsed.kind === 'movie') {
 					unmatched.push(match.status === 'ambiguous' ? `${row.title} (mehrdeutig)` : row.title);
+					unmatchedRows.push({ title: row.title, date: row.date });
 					continue;
 				}
 			}
@@ -331,11 +336,13 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 			const resolved = await resolveTvShow(parsed, language, searchCache, seasonCache, showCache);
 			if (resolved.status !== 'matched') {
 				unmatched.push(resolved.status === 'ambiguous' ? `${row.title} (mehrdeutig)` : row.title);
+				unmatchedRows.push({ title: row.title, date: row.date });
 				continue;
 			}
 			const titleId = await ensureImportedTitle('tv', resolved.tmdbId, language, stored);
 			if (!titleId) {
 				unmatched.push(row.title);
+				unmatchedRows.push({ title: row.title, date: row.date });
 				continue;
 			}
 			queueWatch(titleId, resolved.seasonNumber, resolved.episodeNumber, day, 'episodes');
@@ -371,7 +378,7 @@ async function runNetflixImport(userId: string, rows: NetflixCsvRow[], order: Da
 	}
 
 	const summary = `${counts.movies} Filme, ${counts.episodes} Folgen, ${counts.skipped} übersprungen, ${unmatched.length} nicht zugeordnet`;
-	return { ok: true, summary, unmatched, errors };
+	return { ok: true, summary, unmatched, unmatchedRows, errors };
 }
 
 export function triggerNetflixImportInBackground(
