@@ -105,7 +105,8 @@
 		</p>
 		<p class="text-sm opacity-70">
 			In der CSV für nicht zugeordnete Einträge kannst du optional TMDB_ID (oder eine TMDB-URL),
-			Type, Season und Episode ergänzen und die Datei danach direkt wieder importieren.
+			Type, Season und Episode ergänzen und die Datei danach direkt wieder importieren. Episode kann
+			auch kombinierte Folgen wie 1+2 enthalten.
 		</p>
 		<button
 			class="btn w-fit btn-primary btn-sm"
@@ -174,7 +175,7 @@
 					<p class="text-sm opacity-70">
 						Die Datei enthält die Spalten TMDB_ID, Type, Season und Episode. Trag dort die TMDB-ID
 						oder TMDB-URL ein, bei Bedarf Type sowie Staffel und Folge, und importiere die CSV
-						erneut.
+						erneut. Für zusammengelegte Folgen kannst du in Episode z. B. 1+2 eintragen.
 					</p>
 				{/if}
 			</div>

@@ -3,6 +3,7 @@ import { type MediaType } from '#lib/media.js';
 import {
 	looksLikeEpisodeTitle,
 	matchEpisode,
+	formatNetflixEpisodeList,
 	netflixDirectMatchPlan,
 	netflixEpisodeTitle,
 	netflixWatchedAt,
@@ -291,7 +292,8 @@ async function matchDirectTmdbRow(
 				status: 'matched' as const,
 				titleId,
 				seasonNumber: null,
-				episodeNumber: null,
+				episodeNumbers: [null],
+				missingEpisodes: [] as number[],
 				kind: 'movies' as const
 			};
 		}
@@ -308,14 +310,24 @@ async function matchDirectTmdbRow(
 	if (!titleId) return { status: 'unmatched' as const };
 
 	if (plan.mode === 'tv-episode') {
-		const episodes = await seasonEpisodes(plan.tmdbId, plan.season, language, seasonCache);
-		const found = episodes.find((episode) => episode.episodeNumber === plan.episode);
-		if (!found) return { status: 'unmatched' as const };
+		const seasonEpisodesForPlan = await seasonEpisodes(
+			plan.tmdbId,
+			plan.season,
+			language,
+			seasonCache
+		);
+		const available = new Set(seasonEpisodesForPlan.map((episode) => episode.episodeNumber));
+		const matchedEpisodes = plan.episodes.filter((episode) => available.has(episode));
+		const missingEpisodes = plan.episodes.filter((episode) => !available.has(episode));
+		if (matchedEpisodes.length === 0) {
+			return { status: 'unmatched' as const, missingEpisodes };
+		}
 		return {
-			status: 'matched' as const,
+			status: missingEpisodes.length > 0 ? ('partial' as const) : ('matched' as const),
 			titleId,
 			seasonNumber: plan.season,
-			episodeNumber: plan.episode,
+			episodeNumbers: matchedEpisodes,
+			missingEpisodes,
 			kind: 'episodes' as const
 		};
 	}
@@ -333,7 +345,34 @@ async function matchDirectTmdbRow(
 			status: 'matched' as const,
 			titleId,
 			seasonNumber: matched.seasonNumber,
-			episodeNumber: matched.episodeNumber,
+			episodeNumbers: [matched.episodeNumber],
+			missingEpisodes: [] as number[],
+			kind: 'episodes' as const
+		};
+	}
+
+	if (row.episodes.length > 1) {
+		const seasonNumber = row.season ?? (parsed.kind === 'episode' ? parsed.seasonNumber : null);
+		if (seasonNumber === null)
+			return { status: 'unmatched' as const, missingEpisodes: row.episodes };
+		const seasonEpisodesForPlan = await seasonEpisodes(
+			plan.tmdbId,
+			seasonNumber,
+			language,
+			seasonCache
+		);
+		const available = new Set(seasonEpisodesForPlan.map((episode) => episode.episodeNumber));
+		const matchedEpisodes = row.episodes.filter((episode) => available.has(episode));
+		const missingEpisodes = row.episodes.filter((episode) => !available.has(episode));
+		if (matchedEpisodes.length === 0) {
+			return { status: 'unmatched' as const, missingEpisodes };
+		}
+		return {
+			status: missingEpisodes.length > 0 ? ('partial' as const) : ('matched' as const),
+			titleId,
+			seasonNumber,
+			episodeNumbers: matchedEpisodes,
+			missingEpisodes,
 			kind: 'episodes' as const
 		};
 	}
@@ -357,8 +396,25 @@ async function matchDirectTmdbRow(
 		status: 'matched' as const,
 		titleId,
 		seasonNumber: matched.seasonNumber,
-		episodeNumber: matched.episodeNumber,
+		episodeNumbers: [matched.episodeNumber],
+		missingEpisodes: [] as number[],
 		kind: 'episodes' as const
+	};
+}
+
+function unmatchedEpisodeLabel(title: string, episodes: number[]) {
+	if (episodes.length === 1) return `${title} (Folge ${episodes[0]})`;
+	if (episodes.length > 1) return `${title} (Folgen ${episodes.join(', ')})`;
+	return title;
+}
+
+function rowWithEpisodes(row: NetflixCsvRow, episodes: number[]): NetflixCsvRow {
+	return {
+		...row,
+		episode: episodes[0] ?? null,
+		episodes,
+		episodeRaw: formatNetflixEpisodeList(episodes),
+		episodeInvalid: false
 	};
 }
 
@@ -460,6 +516,11 @@ async function runNetflixImport(
 
 		const parsed = parseNetflixTitle(row.title);
 		try {
+			if (row.episodeInvalid) {
+				markUnmatched(row, `${row.title} (Episode ungültig)`);
+				continue;
+			}
+
 			const plan = netflixDirectMatchPlan(row);
 			if (plan.mode !== 'search') {
 				const matched = await matchDirectTmdbRow(
@@ -471,11 +532,24 @@ async function runNetflixImport(
 					showCache,
 					stored
 				);
-				if (matched.status !== 'matched') {
-					markUnmatched(row);
+				if (matched.status === 'unmatched') {
+					markUnmatched(
+						matched.missingEpisodes?.length ? rowWithEpisodes(row, matched.missingEpisodes) : row,
+						matched.missingEpisodes?.length
+							? unmatchedEpisodeLabel(row.title, matched.missingEpisodes)
+							: row.title
+					);
 					continue;
 				}
-				queueWatch(matched.titleId, matched.seasonNumber, matched.episodeNumber, day, matched.kind);
+				for (const episodeNumber of matched.episodeNumbers) {
+					queueWatch(matched.titleId, matched.seasonNumber, episodeNumber, day, matched.kind);
+				}
+				if (matched.status === 'partial') {
+					markUnmatched(
+						rowWithEpisodes(row, matched.missingEpisodes),
+						unmatchedEpisodeLabel(row.title, matched.missingEpisodes)
+					);
+				}
 				continue;
 			}
 
@@ -530,6 +604,29 @@ async function runNetflixImport(
 			const titleId = await ensureImportedTitle('tv', resolved.tmdbId, language, stored);
 			if (!titleId) {
 				markUnmatched(row);
+				continue;
+			}
+			if (row.episodes.length > 1) {
+				const seasonEpisodesForRow = await seasonEpisodes(
+					resolved.tmdbId,
+					resolved.seasonNumber,
+					language,
+					seasonCache
+				);
+				const available = new Set(seasonEpisodesForRow.map((episode) => episode.episodeNumber));
+				const matchedEpisodes = row.episodes.filter((episode) => available.has(episode));
+				const missingEpisodes = row.episodes.filter((episode) => !available.has(episode));
+				for (const episodeNumber of matchedEpisodes) {
+					queueWatch(titleId, resolved.seasonNumber, episodeNumber, day, 'episodes');
+				}
+				if (missingEpisodes.length > 0) {
+					markUnmatched(
+						rowWithEpisodes(row, missingEpisodes),
+						unmatchedEpisodeLabel(row.title, missingEpisodes)
+					);
+				} else if (matchedEpisodes.length === 0) {
+					markUnmatched(row);
+				}
 				continue;
 			}
 			queueWatch(titleId, resolved.seasonNumber, resolved.episodeNumber, day, 'episodes');

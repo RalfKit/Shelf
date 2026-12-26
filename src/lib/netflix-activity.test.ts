@@ -8,6 +8,7 @@ import {
 	formatNetflixCsv,
 	parseNetflixCsv,
 	parseNetflixDate,
+	parseNetflixEpisodeList,
 	parseNetflixMediaType,
 	parseNetflixTitle,
 	parseTmdbReference,
@@ -34,7 +35,10 @@ describe('parseNetflixCsv', () => {
 			tmdbType: null,
 			type: null,
 			season: null,
-			episode: null
+			episode: null,
+			episodes: [],
+			episodeRaw: '',
+			episodeInvalid: false
 		});
 	});
 
@@ -118,8 +122,51 @@ describe('parseNetflixCsv', () => {
 			episode: null
 		});
 		expect(hinted.rows[1]).toMatchObject({ tmdbId: 27205, tmdbType: 'movie' });
-		expect(hinted.rows[2]).toMatchObject({ tmdbId: 1399, type: 'tv', season: 2, episode: 3 });
-		expect(hinted.rows[3]).toMatchObject({ season: 0, episode: 1 });
+		expect(hinted.rows[2]).toMatchObject({
+			tmdbId: 1399,
+			type: 'tv',
+			season: 2,
+			episode: 3,
+			episodes: [3]
+		});
+		expect(hinted.rows[3]).toMatchObject({ season: 0, episode: 1, episodes: [1] });
+
+		const combined = parseNetflixCsv(
+			'Title,Date,TMDB_ID,Type,Season,Episode\n"Show: Combined","2026-01-15",1399,tv,1,"1+2"\n'
+		);
+		expect(combined.ok).toBe(true);
+		if (!combined.ok) return;
+		expect(combined.rows[0]).toMatchObject({
+			tmdbId: 1399,
+			season: 1,
+			episode: 1,
+			episodes: [1, 2],
+			episodeRaw: '1+2'
+		});
+	});
+});
+
+describe('parseNetflixEpisodeList', () => {
+	it('parses combined episodes, spaced lists, ranges, and duplicates', () => {
+		expect(parseNetflixEpisodeList('1')).toEqual([1]);
+		expect(parseNetflixEpisodeList('1+2')).toEqual([1, 2]);
+		expect(parseNetflixEpisodeList('1 + 2 + 3')).toEqual([1, 2, 3]);
+		expect(parseNetflixEpisodeList('1 2')).toEqual([1, 2]);
+		expect(parseNetflixEpisodeList('1|2')).toEqual([1, 2]);
+		expect(parseNetflixEpisodeList('1,2')).toEqual([1, 2]);
+		expect(parseNetflixEpisodeList('1-3')).toEqual([1, 2, 3]);
+		expect(parseNetflixEpisodeList('1+2+2')).toEqual([1, 2]);
+		expect(parseNetflixEpisodeList('0+1')).toEqual([0, 1]);
+		expect(parseNetflixEpisodeList('')).toEqual([]);
+	});
+
+	it('rejects invalid episode strings', () => {
+		expect(parseNetflixEpisodeList('abc')).toBeNull();
+		expect(parseNetflixEpisodeList('1+')).toBeNull();
+		expect(parseNetflixEpisodeList('1++2')).toBeNull();
+		expect(parseNetflixEpisodeList('3-1')).toBeNull();
+		expect(parseNetflixEpisodeList('1.5')).toBeNull();
+		expect(parseNetflixEpisodeList('Folge 1')).toBeNull();
 	});
 });
 
@@ -145,7 +192,10 @@ describe('Netflix TMDB helper matching', () => {
 			line: 2,
 			tmdbType: null,
 			type: null,
-			episode: null
+			episode: null,
+			episodes: [] as number[],
+			episodeRaw: '',
+			episodeInvalid: false
 		};
 		expect(netflixDirectMatchPlan({ ...base, tmdbId: null, season: null })).toEqual({
 			mode: 'search'
@@ -160,8 +210,25 @@ describe('Netflix TMDB helper matching', () => {
 			})
 		).toEqual({ mode: 'movie', tmdbId: 27205 });
 		expect(
-			netflixDirectMatchPlan({ ...base, tmdbId: 1399, tmdbType: 'tv', season: 2, episode: 3 })
-		).toEqual({ mode: 'tv-episode', tmdbId: 1399, season: 2, episode: 3 });
+			netflixDirectMatchPlan({
+				...base,
+				tmdbId: 1399,
+				tmdbType: 'tv',
+				season: 2,
+				episode: 3,
+				episodes: [3]
+			})
+		).toEqual({ mode: 'tv-episode', tmdbId: 1399, season: 2, episodes: [3] });
+		expect(
+			netflixDirectMatchPlan({
+				...base,
+				tmdbId: 1399,
+				tmdbType: 'tv',
+				season: 2,
+				episode: 1,
+				episodes: [1, 2]
+			})
+		).toEqual({ mode: 'tv-episode', tmdbId: 1399, season: 2, episodes: [1, 2] });
 		expect(
 			netflixDirectMatchPlan({ ...base, tmdbId: 1399, tmdbType: 'tv', season: 2, episode: null })
 		).toEqual({

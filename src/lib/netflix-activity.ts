@@ -11,6 +11,9 @@ export type NetflixCsvRow = {
 	type: NetflixMediaType | null;
 	season: number | null;
 	episode: number | null;
+	episodes: number[];
+	episodeRaw: string;
+	episodeInvalid: boolean;
 };
 
 export type NetflixUnmatchedRow = {
@@ -25,7 +28,7 @@ export type NetflixUnmatchedRow = {
 export type NetflixDirectMatchPlan =
 	| { mode: 'search' }
 	| { mode: 'movie'; tmdbId: number }
-	| { mode: 'tv-episode'; tmdbId: number; season: number; episode: number }
+	| { mode: 'tv-episode'; tmdbId: number; season: number; episodes: number[] }
 	| { mode: 'tv-season'; tmdbId: number; season: number; episodeTitle: string }
 	| { mode: 'tv-series'; tmdbId: number };
 
@@ -232,10 +235,54 @@ export function parseOptionalIndex(value: string, options?: { allowZero?: boolea
 	return parsed > 0 ? parsed : null;
 }
 
+function parseEpisodeToken(value: string) {
+	return parseOptionalIndex(value, { allowZero: true });
+}
+
+function uniqueEpisodeNumbers(values: number[]) {
+	const seen = new Set<number>();
+	const unique: number[] = [];
+	for (const value of values) {
+		if (seen.has(value)) continue;
+		seen.add(value);
+		unique.push(value);
+	}
+	return unique;
+}
+
+export function parseNetflixEpisodeList(value: string): number[] | null {
+	const trimmed = value.trim();
+	if (!trimmed) return [];
+
+	const range = trimmed.match(/^(\d+)\s*-\s*(\d+)$/);
+	if (range) {
+		const start = parseEpisodeToken(range[1]);
+		const end = parseEpisodeToken(range[2]);
+		if (start === null || end === null || end < start) return null;
+		const episodes: number[] = [];
+		for (let episode = start; episode <= end; episode += 1) episodes.push(episode);
+		return episodes;
+	}
+
+	const parts = /[+|,]/.test(trimmed) ? trimmed.split(/\s*[+|,]\s*/) : trimmed.split(/\s+/);
+	if (parts.length === 0 || parts.some((part) => part.trim() === '')) return null;
+	const episodes: number[] = [];
+	for (const part of parts) {
+		const episode = parseEpisodeToken(part);
+		if (episode === null) return null;
+		episodes.push(episode);
+	}
+	return uniqueEpisodeNumbers(episodes);
+}
+
+export function formatNetflixEpisodeList(episodes: number[]) {
+	return episodes.join('+');
+}
+
 export function resolvedNetflixMediaType(
-	row: Pick<NetflixCsvRow, 'type' | 'tmdbType' | 'season' | 'episode'>
+	row: Pick<NetflixCsvRow, 'type' | 'tmdbType' | 'season' | 'episode' | 'episodes'>
 ): NetflixMediaType | null {
-	if (row.season !== null || row.episode !== null) return 'tv';
+	if (row.season !== null || row.episode !== null || row.episodes.length > 0) return 'tv';
 	if (row.type) return row.type;
 	if (row.tmdbType) return row.tmdbType;
 	return null;
@@ -253,8 +300,8 @@ export function netflixDirectMatchPlan(row: NetflixCsvRow): NetflixDirectMatchPl
 	if (row.tmdbId === null) return { mode: 'search' };
 	const mediaType = resolvedNetflixMediaType(row);
 	if (mediaType === 'movie') return { mode: 'movie', tmdbId: row.tmdbId };
-	if (row.season !== null && row.episode !== null) {
-		return { mode: 'tv-episode', tmdbId: row.tmdbId, season: row.season, episode: row.episode };
+	if (row.season !== null && row.episodes.length > 0) {
+		return { mode: 'tv-episode', tmdbId: row.tmdbId, season: row.season, episodes: row.episodes };
 	}
 	if (row.season !== null) {
 		return {
@@ -301,6 +348,9 @@ export function parseNetflixCsv(
 		if (!title && !date) continue;
 		const tmdb = parseTmdbReference(optionalCell(line, tmdbIndex));
 		const type = parseNetflixMediaType(optionalCell(line, typeIndex));
+		const episodeRaw = optionalCell(line, episodeIndex);
+		const parsedEpisodes = parseNetflixEpisodeList(episodeRaw);
+		const episodes = parsedEpisodes ?? [];
 		rows.push({
 			title,
 			date,
@@ -309,7 +359,10 @@ export function parseNetflixCsv(
 			tmdbType: tmdb?.type ?? null,
 			type,
 			season: parseOptionalIndex(optionalCell(line, seasonIndex), { allowZero: true }),
-			episode: parseOptionalIndex(optionalCell(line, episodeIndex), { allowZero: true })
+			episode: episodes[0] ?? null,
+			episodes,
+			episodeRaw,
+			episodeInvalid: episodeRaw.length > 0 && parsedEpisodes === null
 		});
 	}
 	if (rows.length === 0) {
@@ -356,7 +409,15 @@ export function formatNetflixCsv(rows: NetflixUnmatchedRow[]) {
 export function unmatchedNetflixRow(
 	row: Pick<
 		NetflixCsvRow,
-		'title' | 'date' | 'tmdbId' | 'type' | 'tmdbType' | 'season' | 'episode'
+		| 'title'
+		| 'date'
+		| 'tmdbId'
+		| 'type'
+		| 'tmdbType'
+		| 'season'
+		| 'episode'
+		| 'episodes'
+		| 'episodeRaw'
 	>,
 	order: DateOrder
 ): NetflixUnmatchedRow {
@@ -366,7 +427,13 @@ export function unmatchedNetflixRow(
 		tmdbId: row.tmdbId !== null ? String(row.tmdbId) : '',
 		type: row.type ?? row.tmdbType ?? '',
 		season: row.season !== null ? String(row.season) : '',
-		episode: row.episode !== null ? String(row.episode) : ''
+		episode:
+			row.episodeRaw.trim() ||
+			(row.episodes.length > 0
+				? formatNetflixEpisodeList(row.episodes)
+				: row.episode !== null
+					? String(row.episode)
+					: '')
 	};
 }
 
