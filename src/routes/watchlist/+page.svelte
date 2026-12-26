@@ -8,6 +8,8 @@
 	let { data, form }: PageProps = $props();
 	let listedOverride = $state<Record<string, boolean>>({});
 	let toggleError = $state<string | null>(null);
+	let toggleNotice = $state<string | null>(null);
+	let toggleNoticeOk = $state(true);
 
 	function itemId(item: { mediaType: string; tmdbId: number }) {
 		return `${item.mediaType}-${item.tmdbId}`;
@@ -48,8 +50,14 @@
 		{/each}
 	</nav>
 
-	{#if toggleError || form?.message}
-		<p class="alert alert-error" role="alert"><span>{toggleError ?? form?.message}</span></p>
+	{#if toggleError}
+		<p class="alert alert-error" role="alert"><span>{toggleError}</span></p>
+	{:else if toggleNotice}
+		<p class={['alert', toggleNoticeOk ? 'alert-success' : 'alert-warning']} role="status">
+			<span>{toggleNotice}</span>
+		</p>
+	{:else if form?.message}
+		<p class="alert alert-error" role="alert"><span>{form.message}</span></p>
 	{/if}
 
 	{#if data.items.length === 0}
@@ -82,9 +90,11 @@
 							title={item.title}
 							listed={listedOverride[itemId(item)] ?? true}
 							fallbackAction="?/status"
-							onToggled={(listed) => {
+							onToggled={(listed, notice, noticeOk) => {
 								listedOverride[itemId(item)] = listed;
 								toggleError = null;
+								toggleNotice = listed ? (notice ?? null) : null;
+								toggleNoticeOk = noticeOk ?? true;
 							}}
 							onError={(message) => (toggleError = message)}
 						/>

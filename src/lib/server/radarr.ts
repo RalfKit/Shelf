@@ -176,7 +176,15 @@ async function radarrRequest<T>(
 			status = response.status;
 			body = await response.text();
 		}
-		if (status < 200 || status >= 300) throw new Error(`Radarr antwortete mit ${status}.`);
+		if (status < 200 || status >= 300) {
+			const error = new Error(`Radarr antwortete mit ${status}.`) as Error & {
+				status: number;
+				body: string;
+			};
+			error.status = status;
+			error.body = body;
+			throw error;
+		}
 		return (body ? JSON.parse(body) : null) as T;
 	} catch (error) {
 		if (error instanceof Error && error.message.startsWith('Radarr antwortete')) throw error;

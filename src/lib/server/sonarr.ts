@@ -177,7 +177,15 @@ async function sonarrRequest<T>(
 			status = response.status;
 			body = await response.text();
 		}
-		if (status < 200 || status >= 300) throw new Error(`Sonarr antwortete mit ${status}.`);
+		if (status < 200 || status >= 300) {
+			const error = new Error(`Sonarr antwortete mit ${status}.`) as Error & {
+				status: number;
+				body: string;
+			};
+			error.status = status;
+			error.body = body;
+			throw error;
+		}
 		return (body ? JSON.parse(body) : null) as T;
 	} catch (error) {
 		if (error instanceof Error && error.message.startsWith('Sonarr antwortete')) throw error;

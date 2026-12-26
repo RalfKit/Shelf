@@ -30,6 +30,7 @@
 		listed = {},
 		message,
 		messageOk = false,
+		noticeOk = true,
 		configured,
 		unavailable,
 		watchCount = 0,
@@ -48,6 +49,7 @@
 		listed?: Record<string, WatchStatus>;
 		message?: string | null;
 		messageOk?: boolean;
+		noticeOk?: boolean;
 		configured: boolean;
 		unavailable: string | null;
 		watchCount?: number;
@@ -159,6 +161,8 @@
 	let brokenPortraits = $state<Record<number, true>>({});
 	let listedOverride = $state<Record<string, boolean>>({});
 	let toggleError = $state<string | null>(null);
+	let toggleNotice = $state<string | null>(null);
+	let toggleNoticeOk = $state(true);
 	let seenOverride = $state<{ tmdbId: number; count: number; lastWatchedAt: string | null } | null>(
 		null
 	);
@@ -204,6 +208,7 @@
 			manualOverride = result.manualStatus;
 			listedOverrideLocal = result.listed;
 			toggleError = null;
+			toggleNotice = null;
 		} catch (cause) {
 			toggleError =
 				cause instanceof Error && cause.message
@@ -230,11 +235,14 @@
 				manualOverride = null;
 			}
 			toggleError = null;
+			toggleNotice = result.listed ? (result.notice ?? null) : null;
+			toggleNoticeOk = result.noticeOk ?? true;
 		} catch (cause) {
 			toggleError =
 				cause instanceof Error && cause.message
 					? cause.message
 					: 'Die Merkliste konnte nicht aktualisiert werden.';
+			toggleNotice = null;
 		} finally {
 			statusBusy = false;
 		}
@@ -253,6 +261,7 @@
 			manualOverride = result.manualStatus;
 			listedOverrideLocal = result.listed;
 			toggleError = null;
+			toggleNotice = null;
 		} catch (cause) {
 			toggleError =
 				cause instanceof Error && cause.message
@@ -325,9 +334,11 @@
 		title={item.title}
 		listed={isListed(item)}
 		fallbackAction={isListed(item) ? '?/remove' : '?/add'}
-		onToggled={(next) => {
+		onToggled={(next, notice, noticeOk) => {
 			listedOverride[id] = next;
 			toggleError = null;
+			toggleNotice = next ? (notice ?? null) : null;
+			toggleNoticeOk = noticeOk ?? true;
 		}}
 		onError={(message) => (toggleError = message)}
 	/>
@@ -575,10 +586,17 @@
 
 				{#if toggleError}
 					<p class="alert alert-error" role="alert"><span>{toggleError}</span></p>
+				{:else if toggleNotice}
+					<p class={['alert', toggleNoticeOk ? 'alert-success' : 'alert-warning']} role="status">
+						<span>{toggleNotice}</span>
+					</p>
 				{:else if message}
 					<p
-						class={['alert', messageOk ? 'alert-success' : 'alert-error']}
-						role={messageOk ? 'status' : 'alert'}
+						class={[
+							'alert',
+							!messageOk ? 'alert-error' : noticeOk ? 'alert-success' : 'alert-warning'
+						]}
+						role={messageOk && noticeOk ? 'status' : 'alert'}
 					>
 						<span>{message}</span>
 					</p>

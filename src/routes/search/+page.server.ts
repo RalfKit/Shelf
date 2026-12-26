@@ -5,6 +5,7 @@ import {
 	saveWatchStatus,
 	watchStatusesFor
 } from '#lib/server/catalog.js';
+import { autoAddPlannedTitle } from '#lib/server/arr-add.js';
 import {
 	getTitle,
 	mediaFilter,
@@ -77,6 +78,13 @@ export const actions: Actions = {
 		}
 
 		await saveWatchStatus(locals.user.id, remote.title, language, 'planned');
+		const arr = await autoAddPlannedTitle({
+			userId: locals.user.id,
+			mediaType,
+			tmdbId,
+			status: 'planned'
+		});
+		if (arr) return { ok: true, noticeOk: arr.noticeOk, message: arr.notice };
 		redirect(303, searchLocation(url));
 	},
 	remove: async ({ locals, request, url }) => {

@@ -24,6 +24,7 @@ import {
 	upsertTitle,
 	watchStatusesFor
 } from './catalog.js';
+import { autoAddPlannedTitle } from './arr-add.js';
 import { jellyfinLibraryLink } from './jellyfin-sync.js';
 import { sonarrTitleState } from './sonarr-sync.js';
 import { radarrTitleState } from './radarr-sync.js';
@@ -181,7 +182,17 @@ export function titleActions(mediaType: MediaType) {
 			const title = await storedTitle(mediaType, tmdbId, language);
 			if (!('mediaType' in title)) return title;
 			await saveWatchStatus(current.id, title, language, status);
-			return { ok: true, message: 'Watchlist aktualisiert.' };
+			const arr = await autoAddPlannedTitle({
+				userId: current.id,
+				mediaType,
+				tmdbId,
+				status
+			});
+			return {
+				ok: true,
+				noticeOk: arr?.noticeOk ?? true,
+				message: arr?.notice ?? 'Watchlist aktualisiert.'
+			};
 		},
 		rating: async ({ locals, params, request }: PageEvent) => {
 			const current = requireUser(locals);
@@ -226,7 +237,13 @@ export function titleActions(mediaType: MediaType) {
 			}
 
 			await saveWatchStatus(current.id, remote.title, language, 'planned');
-			return { ok: true };
+			const arr = await autoAddPlannedTitle({
+				userId: current.id,
+				mediaType: relatedType,
+				tmdbId: relatedId,
+				status: 'planned'
+			});
+			return { ok: true, noticeOk: arr?.noticeOk ?? true, message: arr?.notice ?? null };
 		},
 		remove: async ({ locals, request }: PageEvent) => {
 			const current = requireUser(locals);
