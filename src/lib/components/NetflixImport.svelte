@@ -13,8 +13,21 @@
 	let file = $state<File | null>(null);
 	let dateOrder = $state<'auto' | 'dmy' | 'mdy'>('auto');
 	let replaceUndated = $state(false);
+	let fromDate = $state('');
 	let importState = $state(untrack(() => ({ ...idleFileImportProgress, ...initial })));
 	let lastImportLabel = $derived(formatImportTimestamp(importState.lastImportAt));
+	let lastImportDay = $derived(isoDayFromTimestamp(importState.lastImportAt));
+
+	function isoDayFromTimestamp(value: string | null) {
+		if (!value) return '';
+		const date = new Date(value);
+		if (Number.isNaN(date.getTime()))
+			return /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '';
+		const year = date.getFullYear();
+		const month = String(date.getMonth() + 1).padStart(2, '0');
+		const day = String(date.getDate()).padStart(2, '0');
+		return `${year}-${month}-${day}`;
+	}
 
 	async function refreshImportStatus() {
 		const response = await fetch('/api/netflix/import-status');
@@ -35,6 +48,7 @@
 		body.set('file', file);
 		body.set('dateOrder', dateOrder);
 		body.set('replaceUndated', replaceUndated ? 'true' : 'false');
+		if (fromDate) body.set('fromDate', fromDate);
 		const response = await fetch('/api/netflix/import', { method: 'POST', body });
 		const payload = await response.json().catch(() => ({}));
 		if (!response.ok) {
@@ -99,9 +113,31 @@
 			<input class="checkbox checkbox-sm" type="checkbox" bind:checked={replaceUndated} />
 			<span class="text-sm">Einträge ohne Datum mit Import-Datum aktualisieren</span>
 		</label>
+		<label class="grid gap-1">
+			<span class="text-sm font-medium">Nur Einträge ab Datum (optional)</span>
+			<div class="flex flex-wrap items-center gap-2">
+				<input class="input w-40" type="date" bind:value={fromDate} />
+				{#if lastImportDay}
+					<button
+						class="btn btn-outline btn-sm"
+						type="button"
+						onclick={() => {
+							fromDate = lastImportDay;
+						}}
+					>
+						Letzten Import übernehmen
+					</button>
+				{/if}
+			</div>
+		</label>
 		<p class="text-sm opacity-70">
 			Titel werden über TMDB zugeordnet. Derselbe Film oder dieselbe Folge am selben Tag wird
 			übersprungen, ebenso zeitnahe Dubletten aus dem Admin-Fenster.
+		</p>
+		<p class="text-sm opacity-70">
+			In der CSV für nicht zugeordnete Einträge kannst du optional TMDB_ID (oder eine TMDB-URL),
+			Type, Season und Episode ergänzen und die Datei danach direkt wieder importieren. Episode kann
+			auch kombinierte Folgen wie 1+2 enthalten.
 		</p>
 		<button
 			class="btn w-fit btn-primary btn-sm"
@@ -167,6 +203,11 @@
 					>
 						Nicht zugeordnete als CSV herunterladen
 					</button>
+					<p class="text-sm opacity-70">
+						Die Datei enthält die Spalten TMDB_ID, Type, Season und Episode. Trag dort die TMDB-ID
+						oder TMDB-URL ein, bei Bedarf Type sowie Staffel und Folge, und importiere die CSV
+						erneut. Für zusammengelegte Folgen kannst du in Episode z. B. 1+2 eintragen.
+					</p>
 				{/if}
 			</div>
 		{/if}

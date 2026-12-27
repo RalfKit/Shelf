@@ -1,5 +1,10 @@
 import { error, json } from '@sveltejs/kit';
-import { parseNetflixCsv, resolveDateOrder, type DateOrderChoice } from '#lib/netflix-activity.js';
+import {
+	parseNetflixCsv,
+	parseNetflixFromDate,
+	resolveDateOrder,
+	type DateOrderChoice
+} from '#lib/netflix-activity.js';
 import { triggerNetflixImportInBackground } from '#lib/server/netflix-import.js';
 import { readImportUpload } from '#lib/server/upload.js';
 import type { RequestHandler } from './$types';
@@ -21,11 +26,15 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	if (!order.ok) return json({ message: order.error }, { status: 400 });
 	const replaceUndated =
 		upload.form.get('replaceUndated') === 'true' || upload.form.get('replaceUndated') === 'on';
+	const fromDateValue = upload.form.get('fromDate');
+	const fromDate = parseNetflixFromDate(typeof fromDateValue === 'string' ? fromDateValue : '');
+	if (!fromDate.ok) return json({ message: fromDate.error }, { status: 400 });
 	const started = triggerNetflixImportInBackground(
 		locals.user.id,
 		parsed.rows,
 		order.order,
-		replaceUndated
+		replaceUndated,
+		fromDate.fromDate
 	);
 	return json({
 		started,
