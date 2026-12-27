@@ -253,7 +253,7 @@
 	}
 </script>
 
-<section class="grid gap-3">
+<section class="grid min-w-0 gap-3">
 	<div class="divider divider-start text-lg font-semibold">
 		<h2>Staffeln</h2>
 	</div>
