@@ -47,7 +47,7 @@
 		if (activeRecommendations.length === 0) {
 			return recommendationTab === 'rated'
 				? 'Keine Empfehlungen nach deinen Bewertungen.'
-				: 'Keine Empfehlungen zu dem, was du gerade schaust.';
+				: 'Keine Empfehlungen zu zuletzt geschauten Titeln.';
 		}
 		return 'Keine Empfehlungen in dieser Auswahl.';
 	}
@@ -182,7 +182,7 @@
 					aria-selected={recommendationTab === 'watching'}
 					onclick={() => (recommendationTabOverride = 'watching')}
 				>
-					Aktuell geschaut
+					Zuletzt geschaut
 				</button>
 			</div>
 			{#if activeSeedTitles.length > 0}

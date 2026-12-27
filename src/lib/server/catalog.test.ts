@@ -26,6 +26,7 @@ const {
 	findTitle,
 	highRatingMinScore,
 	listHighRatings,
+	listRecentlyWatchedTitles,
 	listWatchlist,
 	saveRating,
 	saveWatchStatus,
@@ -34,7 +35,16 @@ const {
 } = await import('./catalog.js');
 const { db } = await import('./db/index.js');
 const { ratings, titles, user, watchHistory, watchlist } = await import('./db/schema.js');
-const { recentlyAddedPlanned } = await import('./home.js');
+const { pickRecommendationSeeds, recentlyAddedPlanned } = await import('./home.js');
+
+function seriesTitle(tmdbId: number, title: string): TitleInfo {
+	return {
+		...movieTitle(tmdbId, title),
+		mediaType: 'tv',
+		runtimeMinutes: 45,
+		episodeCount: 10
+	};
+}
 
 function movieTitle(tmdbId: number, title: string): TitleInfo {
 	return {
@@ -138,6 +148,105 @@ describe('watchlist addedAt', () => {
 		const recent = recentlyAddedPlanned(await listWatchlist('user-planned'));
 		expect(recent.map((row) => row.title)).toEqual(['Neu geplant', 'Alt geplant']);
 		expect(recent.every((row) => row.status === 'planned')).toBe(true);
+	});
+});
+
+describe('listRecentlyWatchedTitles', () => {
+	it('orders dated watch history by latest watched_at and ignores undated rows', async () => {
+		await createUser('user-recent');
+		await saveWatchStatus('user-recent', movieTitle(1, 'Alter Film'), 'de', 'watched');
+		await saveWatchStatus('user-recent', movieTitle(2, 'Neuer Film'), 'de', 'watched');
+		await saveWatchStatus('user-recent', seriesTitle(3, 'Alte Serie'), 'de', 'watching');
+		await saveWatchStatus('user-recent', seriesTitle(4, 'Neue Serie'), 'de', 'watched');
+		await saveWatchStatus('user-recent', movieTitle(5, 'Ohne Datum'), 'de', 'watched');
+		await saveWatchStatus('user-recent', seriesTitle(6, 'Nur undatiert'), 'de', 'watching');
+
+		const olderMovie = await findTitle('movie', 1);
+		const newerMovie = await findTitle('movie', 2);
+		const olderSeries = await findTitle('series', 3);
+		const newerSeries = await findTitle('series', 4);
+		const undatedMovie = await findTitle('movie', 5);
+		const undatedSeries = await findTitle('series', 6);
+		expect(
+			olderMovie && newerMovie && olderSeries && newerSeries && undatedMovie && undatedSeries
+		).toBeTruthy();
+
+		await db.insert(watchHistory).values([
+			{
+				userId: 'user-recent',
+				titleId: olderMovie!.id,
+				watchedAt: '2026-12-10T12:00:00.000Z',
+				source: 'manual',
+				createdAt: '2026-12-10T12:00:00.000Z'
+			},
+			{
+				userId: 'user-recent',
+				titleId: newerMovie!.id,
+				watchedAt: '2026-12-20T12:00:00.000Z',
+				source: 'manual',
+				createdAt: '2026-12-20T12:00:00.000Z'
+			},
+			{
+				userId: 'user-recent',
+				titleId: olderSeries!.id,
+				seasonNumber: 1,
+				episodeNumber: 1,
+				watchedAt: '2026-12-12T12:00:00.000Z',
+				source: 'manual',
+				createdAt: '2026-12-12T12:00:00.000Z'
+			},
+			{
+				userId: 'user-recent',
+				titleId: olderSeries!.id,
+				seasonNumber: 1,
+				episodeNumber: 2,
+				watchedAt: '2026-12-18T12:00:00.000Z',
+				source: 'manual',
+				createdAt: '2026-12-18T12:00:00.000Z'
+			},
+			{
+				userId: 'user-recent',
+				titleId: newerSeries!.id,
+				seasonNumber: 1,
+				episodeNumber: 1,
+				watchedAt: '2026-12-26T12:00:00.000Z',
+				source: 'manual',
+				createdAt: '2026-12-26T12:00:00.000Z'
+			},
+			{
+				userId: 'user-recent',
+				titleId: undatedMovie!.id,
+				watchedAt: null,
+				source: 'manual',
+				createdAt: '2026-12-27T12:00:00.000Z'
+			},
+			{
+				userId: 'user-recent',
+				titleId: undatedSeries!.id,
+				seasonNumber: 1,
+				episodeNumber: 1,
+				watchedAt: '',
+				source: 'manual',
+				createdAt: '2026-12-27T13:00:00.000Z'
+			}
+		]);
+
+		const recent = await listRecentlyWatchedTitles('user-recent');
+		expect(recent.map((row) => row.title)).toEqual([
+			'Neue Serie',
+			'Neuer Film',
+			'Alte Serie',
+			'Alter Film'
+		]);
+
+		const rated = pickRecommendationSeeds([
+			{ kind: 'movie', tmdbId: 2, title: 'Neuer Film' },
+			{ kind: 'series', tmdbId: 4, title: 'Neue Serie' }
+		]);
+		expect(pickRecommendationSeeds(recent, { exclude: rated }).map((seed) => seed.title)).toEqual([
+			'Alter Film',
+			'Alte Serie'
+		]);
 	});
 });
 

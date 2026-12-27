@@ -10,7 +10,7 @@ import {
 	type TitleKind,
 	type WatchStatus
 } from '#lib/media.js';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, max, ne, or } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { ratings, titles, user, watchHistory, watchlist } from './db/schema.js';
 import {
@@ -416,6 +416,28 @@ export async function listHighRatings(userId: string) {
 		.innerJoin(titles, eq(titles.id, ratings.titleId))
 		.where(and(eq(ratings.userId, userId), gte(ratings.score, highRatingMinScore)))
 		.orderBy(desc(ratings.score), desc(ratings.updatedAt));
+}
+
+export async function listRecentlyWatchedTitles(userId: string) {
+	const lastWatchedAt = max(watchHistory.watchedAt);
+	return db
+		.select({
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			title: titles.title,
+			lastWatchedAt
+		})
+		.from(watchHistory)
+		.innerJoin(titles, eq(titles.id, watchHistory.titleId))
+		.where(
+			and(
+				eq(watchHistory.userId, userId),
+				isNotNull(watchHistory.watchedAt),
+				ne(watchHistory.watchedAt, '')
+			)
+		)
+		.groupBy(titles.id, titles.kind, titles.tmdbId, titles.title)
+		.orderBy(desc(lastWatchedAt));
 }
 
 export async function listWatchlist(userId: string) {

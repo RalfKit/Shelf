@@ -13,6 +13,7 @@ import {
 import {
 	hideTrackedRecommendationsFor,
 	listHighRatings,
+	listRecentlyWatchedTitles,
 	listWatchlist,
 	metadataLanguageFor,
 	saveWatchStatus,
@@ -127,9 +128,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 	if (!locals.user) redirect(303, '/login');
 
 	const language = await languageOf(locals.user.id);
-	const [watchRows, rated] = await Promise.all([
+	const [watchRows, rated, recentlyWatched] = await Promise.all([
 		listWatchlist(locals.user.id),
-		listHighRatings(locals.user.id)
+		listHighRatings(locals.user.id),
+		listRecentlyWatchedTitles(locals.user.id)
 	]);
 
 	const watchingRows = watchRows.filter((row) => row.status === 'watching');
@@ -140,7 +142,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const hidden = hideTracked ? await trackedTitleKeys(locals.user.id) : new Set<string>();
 
 	const ratedSeeds = pickRecommendationSeeds(rated);
-	const watchingSeeds = pickRecommendationSeeds(watchingRows, { exclude: ratedSeeds });
+	const watchingSeeds = pickRecommendationSeeds(recentlyWatched, { exclude: ratedSeeds });
 	const configured = tmdbConfigured();
 	let ratedRecommendations: HomeCard[] = [];
 	let watchingRecommendations: HomeCard[] = [];

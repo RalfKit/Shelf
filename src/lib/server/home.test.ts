@@ -75,20 +75,23 @@ describe('pickRecommendationSeeds', () => {
 		]);
 	});
 
-	it('seeds currently watching titles and skips titles already used for ratings', () => {
+	it('seeds recently watched titles and skips titles already used for ratings', () => {
 		const rated = pickRecommendationSeeds([
 			{ kind: 'movie', tmdbId: 11, title: 'Bewerteter Film' },
 			{ kind: 'series', tmdbId: 12, title: 'Bewertete Serie' }
 		]);
-		const watching = pickRecommendationSeeds(
+		const recentlyWatched = pickRecommendationSeeds(
 			[
 				{ kind: 'movie', tmdbId: 11, title: 'Bewerteter Film' },
-				{ kind: 'series', tmdbId: 21, title: 'Aktuelle Serie' },
-				{ kind: 'movie', tmdbId: 22, title: 'Aktueller Film' }
+				{ kind: 'series', tmdbId: 21, title: 'Zuletzt gesehene Serie' },
+				{ kind: 'movie', tmdbId: 22, title: 'Zuletzt gesehener Film' }
 			],
 			{ exclude: rated }
 		);
 
-		expect(watching.map((seed) => seed.title)).toEqual(['Aktueller Film', 'Aktuelle Serie']);
+		expect(recentlyWatched.map((seed) => seed.title)).toEqual([
+			'Zuletzt gesehener Film',
+			'Zuletzt gesehene Serie'
+		]);
 	});
 });
