@@ -792,7 +792,7 @@
 			</div>
 		</section>
 
-		<div class="mx-auto grid w-full gap-6 px-4 pt-2 pb-4 sm:px-6 sm:pt-4 lg:px-8">
+		<div class="mx-auto grid w-full min-w-0 gap-6 px-4 pt-2 pb-4 sm:px-6 sm:pt-4 lg:px-8">
 			{#if title.seasons.length > 0}
 				<SeasonAccordion
 					tmdbId={title.tmdbId}
@@ -846,11 +846,11 @@
 			{/if}
 
 			{#if title.cast.length > 0}
-				<section class="grid gap-3">
+				<section class="grid min-w-0 gap-3">
 					<div class="divider divider-start text-lg font-semibold">
 						<h2>Darsteller</h2>
 					</div>
-					<ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
+					<ul class="flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden pb-1">
 						{#each title.cast as person (person.id)}
 							{const portrait = $derived(tmdbImage(person.profilePath, 'w185'))}
 							<li class="w-24 shrink-0 sm:w-28">
@@ -885,11 +885,11 @@
 			{/if}
 
 			{#if title.videos.length > 0}
-				<section class="grid gap-3">
+				<section class="grid min-w-0 gap-3">
 					<div class="divider divider-start text-lg font-semibold">
 						<h2>Trailer & Videos</h2>
 					</div>
-					<ul class="flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
+					<ul class="flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden pb-1">
 						{#each title.videos as video (video.key)}
 							<li class="w-56 shrink-0 sm:w-64">
 								<a
@@ -937,9 +937,9 @@
 			{/if}
 
 			{#if title.collection && title.collection.parts.length > 0}
-				<section class="grid gap-3">
-					<div class="divider divider-start text-lg font-semibold">
-						<h2>Teil der Sammlung: {title.collection.name}</h2>
+				<section class="grid min-w-0 gap-3">
+					<div class="divider divider-start h-auto min-w-0 text-lg font-semibold whitespace-normal">
+						<h2 class="wrap-break-word">Teil der Sammlung: {title.collection.name}</h2>
 					</div>
 					<ul
 						class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
@@ -964,7 +964,7 @@
 			{/if}
 
 			{#if title.similar.length > 0}
-				<section class="grid gap-3">
+				<section class="grid min-w-0 gap-3">
 					<div class="divider divider-start text-lg font-semibold">
 						<h2>
 							{title.mediaType === 'movie' ? 'Ähnliche Filme' : 'Ähnliche Serien'}

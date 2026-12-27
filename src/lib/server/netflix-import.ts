@@ -3,15 +3,24 @@ import { type MediaType } from '#lib/media.js';
 import {
 	looksLikeEpisodeTitle,
 	matchEpisode,
+	formatNetflixEpisodeList,
+	netflixDirectMatchPlan,
+	netflixEpisodeTitle,
 	netflixWatchedAt,
+	parseEpisodeNumber,
 	parseNetflixDate,
 	parseNetflixTitle,
 	pickTitleMatch,
 	repeatedShowPrefixes,
+	resolvedNetflixMediaType,
+	applyRecognizedNetflixShow,
+	formatGermanDay,
+	unmatchedNetflixRow,
 	type DateOrder,
 	type EpisodeCandidate,
 	type NetflixCsvRow,
 	type NetflixTitleParse,
+	type NetflixUnmatchedRow,
 	type TitleCandidate
 } from '#lib/netflix-activity.js';
 import { metadataLanguageFor, trackAfterWatch, type MetadataLanguage } from './catalog.js';
@@ -195,15 +204,19 @@ async function matchShowEpisode(
 	return { status: 'unmatched' as const };
 }
 
-async function resolveTvShow(
-	parsed: Extract<NetflixTitleParse, { kind: 'episode' | 'maybe' }>,
+export async function resolveTvShow(
+	parsed: NetflixTitleParse,
 	language: MetadataLanguage,
 	searchCache: Map<string, TitleCandidate[]>,
 	seasonCache: Map<string, NamedEpisode[]>,
-	showCache: Map<number, number[]>
+	showCache: Map<number, number[]>,
+	seasonHint: number | null = null,
+	episodeHint: number | null = null
 ) {
-	const hits = await searchShowCandidates(parsed.showTitles, language, searchCache);
-	const match = pickTitleMatch(parsed.showTitle, hits, { mediaType: 'tv' });
+	const showTitle = parsed.kind === 'movie' ? parsed.title : parsed.showTitle;
+	const showTitles = parsed.kind === 'movie' ? [parsed.title] : parsed.showTitles;
+	const hits = await searchShowCandidates(showTitles, language, searchCache);
+	const match = pickTitleMatch(showTitle, hits, { mediaType: 'tv' });
 	const candidates =
 		match.status === 'matched'
 			? [match.hit]
@@ -212,14 +225,20 @@ async function resolveTvShow(
 				: [];
 	if (candidates.length === 0) return { status: 'unmatched' as const };
 
+	const parsedSeason = parsed.kind === 'episode' ? parsed.seasonNumber : null;
+	const parsedEpisodeTitle =
+		parsed.kind === 'movie' ? netflixEpisodeTitle(parsed.title) : parsed.episodeTitle;
+	const parsedEpisodeNumber = parsed.kind === 'movie' ? null : parsed.episodeNumber;
+	const special = parsed.kind === 'movie' ? false : parsed.special;
+
 	const resolved: { tmdbId: number; seasonNumber: number; episodeNumber: number }[] = [];
 	for (const candidate of candidates) {
 		const episode = await matchShowEpisode(
 			candidate.id,
-			parsed.kind === 'episode' ? parsed.seasonNumber : null,
-			parsed.episodeTitle,
-			parsed.episodeNumber,
-			parsed.special,
+			seasonHint ?? parsedSeason,
+			parsedEpisodeTitle,
+			episodeHint ?? parsedEpisodeNumber,
+			special,
 			language,
 			seasonCache,
 			showCache
@@ -234,14 +253,189 @@ async function resolveTvShow(
 	}
 	if (resolved.length === 1) return { status: 'matched' as const, ...resolved[0] };
 	if (resolved.length > 1 || match.status === 'ambiguous') return { status: 'ambiguous' as const };
+	if (match.status === 'matched') {
+		return {
+			status: 'unmatched' as const,
+			recognized: {
+				tmdbId: match.hit.id,
+				type: 'tv' as const,
+				season: seasonHint ?? parsedSeason
+			}
+		};
+	}
 	return { status: 'unmatched' as const };
 }
 
-async function runNetflixImport(
+async function matchSeasonEpisodeTitle(
+	tmdbId: number,
+	seasonNumber: number,
+	episodeTitle: string,
+	language: MetadataLanguage,
+	seasonCache: Map<string, NamedEpisode[]>
+) {
+	const episodes = await seasonEpisodes(tmdbId, seasonNumber, language, seasonCache);
+	const parsedEpisode = parseEpisodeNumber(episodeTitle);
+	const matched = matchEpisode(
+		parsedEpisode.episodeTitle,
+		parsedEpisode.episodeNumber,
+		toEpisodeCandidates(episodes)
+	);
+	if (matched.status !== 'matched') return { status: matched.status };
+	return {
+		status: 'matched' as const,
+		seasonNumber,
+		episodeNumber: matched.episode.episodeNumber
+	};
+}
+
+async function matchDirectTmdbRow(
+	row: NetflixCsvRow,
+	plan: Exclude<ReturnType<typeof netflixDirectMatchPlan>, { mode: 'search' }>,
+	parsed: NetflixTitleParse,
+	language: MetadataLanguage,
+	seasonCache: Map<string, NamedEpisode[]>,
+	showCache: Map<number, number[]>,
+	stored: Map<string, typeof titles.$inferSelect>
+) {
+	if (plan.mode === 'movie') {
+		const titleId = await ensureImportedTitle('movie', plan.tmdbId, language, stored);
+		if (titleId) {
+			return {
+				status: 'matched' as const,
+				titleId,
+				seasonNumber: null,
+				episodeNumbers: [null],
+				missingEpisodes: [] as number[],
+				kind: 'movies' as const
+			};
+		}
+		if (
+			resolvedNetflixMediaType(row) === 'movie' ||
+			row.tmdbType === 'movie' ||
+			row.type === 'movie'
+		) {
+			return { status: 'unmatched' as const };
+		}
+	}
+
+	const titleId = await ensureImportedTitle('tv', plan.tmdbId, language, stored);
+	if (!titleId) return { status: 'unmatched' as const };
+
+	if (plan.mode === 'tv-episode') {
+		const seasonEpisodesForPlan = await seasonEpisodes(
+			plan.tmdbId,
+			plan.season,
+			language,
+			seasonCache
+		);
+		const available = new Set(seasonEpisodesForPlan.map((episode) => episode.episodeNumber));
+		const matchedEpisodes = plan.episodes.filter((episode) => available.has(episode));
+		const missingEpisodes = plan.episodes.filter((episode) => !available.has(episode));
+		if (matchedEpisodes.length === 0) {
+			return { status: 'unmatched' as const, missingEpisodes };
+		}
+		return {
+			status: missingEpisodes.length > 0 ? ('partial' as const) : ('matched' as const),
+			titleId,
+			seasonNumber: plan.season,
+			episodeNumbers: matchedEpisodes,
+			missingEpisodes,
+			kind: 'episodes' as const
+		};
+	}
+
+	if (plan.mode === 'tv-season') {
+		const matched = await matchSeasonEpisodeTitle(
+			plan.tmdbId,
+			plan.season,
+			plan.episodeTitle,
+			language,
+			seasonCache
+		);
+		if (matched.status !== 'matched') return { status: 'unmatched' as const };
+		return {
+			status: 'matched' as const,
+			titleId,
+			seasonNumber: matched.seasonNumber,
+			episodeNumbers: [matched.episodeNumber],
+			missingEpisodes: [] as number[],
+			kind: 'episodes' as const
+		};
+	}
+
+	if (row.episodes.length > 1) {
+		const seasonNumber = row.season ?? (parsed.kind === 'episode' ? parsed.seasonNumber : null);
+		if (seasonNumber === null)
+			return { status: 'unmatched' as const, missingEpisodes: row.episodes };
+		const seasonEpisodesForPlan = await seasonEpisodes(
+			plan.tmdbId,
+			seasonNumber,
+			language,
+			seasonCache
+		);
+		const available = new Set(seasonEpisodesForPlan.map((episode) => episode.episodeNumber));
+		const matchedEpisodes = row.episodes.filter((episode) => available.has(episode));
+		const missingEpisodes = row.episodes.filter((episode) => !available.has(episode));
+		if (matchedEpisodes.length === 0) {
+			return { status: 'unmatched' as const, missingEpisodes };
+		}
+		return {
+			status: missingEpisodes.length > 0 ? ('partial' as const) : ('matched' as const),
+			titleId,
+			seasonNumber,
+			episodeNumbers: matchedEpisodes,
+			missingEpisodes,
+			kind: 'episodes' as const
+		};
+	}
+
+	const seasonHint = row.season;
+	const episodeHint = row.episode;
+	const episodeTitle =
+		parsed.kind === 'movie' ? netflixEpisodeTitle(row.title) : parsed.episodeTitle;
+	const matched = await matchShowEpisode(
+		plan.tmdbId,
+		seasonHint ?? (parsed.kind === 'episode' ? parsed.seasonNumber : null),
+		episodeTitle,
+		episodeHint ?? (parsed.kind === 'movie' ? null : parsed.episodeNumber),
+		parsed.kind === 'movie' ? false : parsed.special,
+		language,
+		seasonCache,
+		showCache
+	);
+	if (matched.status !== 'matched') return { status: 'unmatched' as const };
+	return {
+		status: 'matched' as const,
+		titleId,
+		seasonNumber: matched.seasonNumber,
+		episodeNumbers: [matched.episodeNumber],
+		missingEpisodes: [] as number[],
+		kind: 'episodes' as const
+	};
+}
+
+function unmatchedEpisodeLabel(title: string, episodes: number[]) {
+	if (episodes.length === 1) return `${title} (Folge ${episodes[0]})`;
+	if (episodes.length > 1) return `${title} (Folgen ${episodes.join(', ')})`;
+	return title;
+}
+
+function rowWithEpisodes(row: NetflixCsvRow, episodes: number[]): NetflixCsvRow {
+	return {
+		...row,
+		episode: episodes[0] ?? null,
+		episodes,
+		episodeRaw: formatNetflixEpisodeList(episodes),
+		episodeInvalid: false
+	};
+}
+
+export async function runNetflixImport(
 	userId: string,
 	rows: NetflixCsvRow[],
 	order: DateOrder,
-	replaceUndated: boolean
+	replaceUndated: boolean,
+	fromDate: string | null = null
 ) {
 	dedupeWatchHistory();
 	const windowMinutes = await watchDuplicateWindowMinutes();
@@ -270,10 +464,31 @@ async function runNetflixImport(
 		historyByKey.set(key, list);
 	}
 
-	const counts = { movies: 0, episodes: 0, skipped: 0 };
+	const counts = { movies: 0, episodes: 0, skipped: 0, ignored: 0 };
 	const unmatched: string[] = [];
-	const unmatchedRows: { title: string; date: string }[] = [];
+	const unmatchedRows: NetflixUnmatchedRow[] = [];
 	const errors: string[] = [];
+	const markUnmatched = (
+		row: NetflixCsvRow,
+		label = row.title || `Zeile ${row.line}`,
+		recognized: { tmdbId: number; type: 'movie' | 'tv'; season: number | null } | null = null
+	) => {
+		unmatched.push(label);
+		unmatchedRows.push(unmatchedNetflixRow(applyRecognizedNetflixShow(row, recognized), order));
+	};
+
+	const recognizedFromRow = (
+		row: NetflixCsvRow,
+		parsed: NetflixTitleParse,
+		type: 'movie' | 'tv'
+	) => {
+		if (row.tmdbId === null) return null;
+		return {
+			tmdbId: row.tmdbId,
+			type: row.type ?? row.tmdbType ?? type,
+			season: row.season ?? (parsed.kind === 'episode' ? parsed.seasonNumber : null)
+		};
+	};
 	const affected = new Set<number>();
 	const historyInserts: HistoryInsert[] = [];
 	const historyUpdates: HistoryUpdate[] = [];
@@ -322,9 +537,17 @@ async function runNetflixImport(
 	for (let index = 0; index < rows.length; index += 1) {
 		const row = rows[index];
 		const day = parseNetflixDate(row.date, order);
+		if (fromDate && day && day < fromDate) {
+			counts.ignored += 1;
+			netflixJob.setProgress(userId, { processed: index + 1 });
+			await yieldLoop();
+			continue;
+		}
 		if (!row.title || !day) {
-			unmatched.push(row.title || `Zeile ${row.line}`);
-			unmatchedRows.push({ title: row.title, date: row.date });
+			markUnmatched(
+				row,
+				!day ? `${row.title || `Zeile ${row.line}`} (Datum ungültig)` : `Zeile ${row.line}`
+			);
 			netflixJob.setProgress(userId, { processed: index + 1 });
 			await yieldLoop();
 			continue;
@@ -332,8 +555,55 @@ async function runNetflixImport(
 
 		const parsed = parseNetflixTitle(row.title);
 		try {
+			if (row.episodeInvalid) {
+				markUnmatched(
+					row,
+					`${row.title} (Episode ungültig)`,
+					recognizedFromRow(row, parsed, resolvedNetflixMediaType(row) ?? 'tv')
+				);
+				continue;
+			}
+
+			const plan = netflixDirectMatchPlan(row);
+			if (plan.mode !== 'search') {
+				const matched = await matchDirectTmdbRow(
+					row,
+					plan,
+					parsed,
+					language,
+					seasonCache,
+					showCache,
+					stored
+				);
+				if (matched.status === 'unmatched') {
+					markUnmatched(
+						matched.missingEpisodes?.length ? rowWithEpisodes(row, matched.missingEpisodes) : row,
+						matched.missingEpisodes?.length
+							? unmatchedEpisodeLabel(row.title, matched.missingEpisodes)
+							: row.title,
+						recognizedFromRow(row, parsed, plan.mode === 'movie' ? 'movie' : 'tv')
+					);
+					continue;
+				}
+				for (const episodeNumber of matched.episodeNumbers) {
+					queueWatch(matched.titleId, matched.seasonNumber, episodeNumber, day, matched.kind);
+				}
+				if (matched.status === 'partial') {
+					markUnmatched(
+						rowWithEpisodes(row, matched.missingEpisodes),
+						unmatchedEpisodeLabel(row.title, matched.missingEpisodes),
+						recognizedFromRow(row, parsed, 'tv')
+					);
+				}
+				continue;
+			}
+
+			const hintedType = resolvedNetflixMediaType(row);
 			const prefix = parsed.kind === 'movie' ? '' : parsed.showTitle.toLowerCase();
 			const preferTv =
+				hintedType === 'tv' ||
+				row.season !== null ||
+				row.episode !== null ||
 				parsed.kind === 'episode' ||
 				(parsed.kind === 'maybe' &&
 					(looksLikeEpisodeTitle(parsed.episodeTitle) || repeatedShows.has(prefix)));
@@ -347,29 +617,76 @@ async function runNetflixImport(
 				);
 				if (match.status === 'matched') {
 					const titleId = await ensureImportedTitle('movie', match.hit.id, language, stored);
-					if (!titleId) {
-						unmatched.push(row.title);
-						unmatchedRows.push({ title: row.title, date: row.date });
-					} else queueWatch(titleId, null, null, day, 'movies');
+					if (!titleId) markUnmatched(row);
+					else queueWatch(titleId, null, null, day, 'movies');
 					continue;
 				}
-				if (parsed.kind === 'movie') {
-					unmatched.push(match.status === 'ambiguous' ? `${row.title} (mehrdeutig)` : row.title);
-					unmatchedRows.push({ title: row.title, date: row.date });
+				if (parsed.kind === 'movie' || hintedType === 'movie') {
+					markUnmatched(
+						row,
+						match.status === 'ambiguous' ? `${row.title} (mehrdeutig)` : row.title
+					);
 					continue;
 				}
 			}
 
-			const resolved = await resolveTvShow(parsed, language, searchCache, seasonCache, showCache);
+			const resolved = await resolveTvShow(
+				parsed,
+				language,
+				searchCache,
+				seasonCache,
+				showCache,
+				row.season,
+				row.episode
+			);
 			if (resolved.status !== 'matched') {
-				unmatched.push(resolved.status === 'ambiguous' ? `${row.title} (mehrdeutig)` : row.title);
-				unmatchedRows.push({ title: row.title, date: row.date });
+				markUnmatched(
+					row,
+					resolved.status === 'ambiguous' ? `${row.title} (mehrdeutig)` : row.title,
+					resolved.status === 'unmatched' ? (resolved.recognized ?? null) : null
+				);
 				continue;
 			}
 			const titleId = await ensureImportedTitle('tv', resolved.tmdbId, language, stored);
 			if (!titleId) {
-				unmatched.push(row.title);
-				unmatchedRows.push({ title: row.title, date: row.date });
+				markUnmatched(row, row.title, {
+					tmdbId: resolved.tmdbId,
+					type: 'tv',
+					season:
+						row.season ?? (parsed.kind === 'episode' ? parsed.seasonNumber : resolved.seasonNumber)
+				});
+				continue;
+			}
+			if (row.episodes.length > 1) {
+				const seasonEpisodesForRow = await seasonEpisodes(
+					resolved.tmdbId,
+					resolved.seasonNumber,
+					language,
+					seasonCache
+				);
+				const available = new Set(seasonEpisodesForRow.map((episode) => episode.episodeNumber));
+				const matchedEpisodes = row.episodes.filter((episode) => available.has(episode));
+				const missingEpisodes = row.episodes.filter((episode) => !available.has(episode));
+				for (const episodeNumber of matchedEpisodes) {
+					queueWatch(titleId, resolved.seasonNumber, episodeNumber, day, 'episodes');
+				}
+				if (missingEpisodes.length > 0) {
+					markUnmatched(
+						rowWithEpisodes(row, missingEpisodes),
+						unmatchedEpisodeLabel(row.title, missingEpisodes),
+						{
+							tmdbId: resolved.tmdbId,
+							type: 'tv',
+							season: row.season ?? resolved.seasonNumber
+						}
+					);
+				} else if (matchedEpisodes.length === 0) {
+					markUnmatched(row, row.title, {
+						tmdbId: resolved.tmdbId,
+						type: 'tv',
+						season: row.season ?? resolved.seasonNumber
+					});
+				}
 				continue;
 			}
 			queueWatch(titleId, resolved.seasonNumber, resolved.episodeNumber, day, 'episodes');
@@ -401,8 +718,12 @@ async function runNetflixImport(
 		await yieldLoop();
 	}
 
+	const ignoredSummary =
+		fromDate && counts.ignored > 0
+			? `, ${counts.ignored} vor ${formatGermanDay(fromDate)} ignoriert`
+			: '';
 	const summary = importSummaryWithUndatedUpdates(
-		`${counts.movies} Filme, ${counts.episodes} Folgen, ${counts.skipped} übersprungen, ${unmatched.length} nicht zugeordnet`,
+		`${counts.movies} Filme, ${counts.episodes} Folgen, ${counts.skipped} übersprungen, ${unmatched.length} nicht zugeordnet${ignoredSummary}`,
 		updatedUndated
 	);
 	const lastImportAt = await saveFileImportStatus(
@@ -423,11 +744,12 @@ export function triggerNetflixImportInBackground(
 	userId: string,
 	rows: NetflixCsvRow[],
 	order: DateOrder,
-	replaceUndated = false
+	replaceUndated = false,
+	fromDate: string | null = null
 ) {
 	return netflixJob.trigger(userId, async () => {
 		try {
-			return await runNetflixImport(userId, rows, order, replaceUndated);
+			return await runNetflixImport(userId, rows, order, replaceUndated, fromDate);
 		} catch (cause) {
 			const message =
 				cause instanceof Error ? cause.message : 'Der Netflix-Import ist fehlgeschlagen.';

@@ -7,7 +7,14 @@ type ImportResult = {
 	summary: string;
 	error?: string;
 	unmatched?: string[];
-	unmatchedRows?: { title: string; date: string }[];
+	unmatchedRows?: {
+		title: string;
+		date: string;
+		tmdbId?: string;
+		type?: string;
+		season?: string;
+		episode?: string;
+	}[];
 	errors?: string[];
 };
 
