@@ -472,14 +472,30 @@ function isoDay(year: number, month: number, day: number) {
 }
 
 function slashOrDotParts(value: string) {
-	const match = value.trim().match(/^(\d{1,4})[/.](\d{1,2})[/.](\d{1,4})$/);
+	const match = value.trim().match(/^(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4})$/);
 	if (!match) return null;
+	const separator = value.includes('.') ? '.' : value.includes('-') ? '-' : '/';
 	return {
 		first: Number(match[1]),
 		second: Number(match[2]),
 		third: Number(match[3]),
-		separator: value.includes('.') ? '.' : '/'
+		separator
 	};
+}
+
+export function parseNetflixFromDate(value: string | null | undefined) {
+	const trimmed = value?.trim() ?? '';
+	if (!trimmed) return { ok: true as const, fromDate: null };
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed) || parseNetflixDate(trimmed, 'dmy') !== trimmed) {
+		return { ok: false as const, error: 'Das Startdatum muss im Format JJJJ-MM-TT sein.' };
+	}
+	return { ok: true as const, fromDate: trimmed };
+}
+
+export function formatGermanDay(isoDayValue: string) {
+	const match = isoDayValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+	if (!match) return isoDayValue;
+	return `${match[3]}.${match[2]}.${match[1]}`;
 }
 
 export function detectDateOrder(dates: string[]): {

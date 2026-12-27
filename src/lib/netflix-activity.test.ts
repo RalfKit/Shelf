@@ -313,6 +313,14 @@ describe('Netflix date detection', () => {
 		expect(parseNetflixDate('2026-12-12', 'mdy')).toBe('2026-12-12');
 	});
 
+	it('parses hyphenated 2-digit-year dates like slash dates', () => {
+		expect(detectDateOrder(['11-27-26', '11-12-26'])).toMatchObject({ order: 'mdy' });
+		expect(parseNetflixDate('11-27-26', 'mdy')).toBe('2026-11-27');
+		expect(detectDateOrder(['27-11-26', '12-11-26'])).toMatchObject({ order: 'dmy' });
+		expect(parseNetflixDate('05-12-26', 'dmy')).toBe('2026-12-05');
+		expect(parseNetflixDate('05-12-26', 'mdy')).toBe('2026-05-12');
+	});
+
 	it('falls back to DMY when every slash date is ambiguous', () => {
 		expect(detectDateOrder(['12/12/26'])).toMatchObject({ ambiguous: true, order: null });
 		expect(resolveDateOrder(['12/12/26'], 'auto')).toEqual({ ok: true, order: 'dmy' });

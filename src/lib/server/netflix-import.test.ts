@@ -140,6 +140,46 @@ describe('Netflix unmatched show prefill', () => {
 		expect(unmatched.unmatchedRows[0]).toMatchObject({ tmdbId: '', type: '', season: '' });
 	});
 
+	it('labels rows with an unreadable date as Datum ungültig', async () => {
+		const result = await runNetflixImport(
+			userId,
+			parsedRows('Title,Date\n"Blue Box: Staffel 4: Unbekannte Folge","kein-datum"\n'),
+			'dmy',
+			false
+		);
+		expect(result.unmatched).toEqual(['Blue Box: Staffel 4: Unbekannte Folge (Datum ungültig)']);
+		expect(tmdb.searchTmdb).not.toHaveBeenCalled();
+	});
+
+	it('skips rows before fromDate and imports the fromDate day and later rows', async () => {
+		tmdb.searchTmdb.mockResolvedValue({ results: [showHit(220542, 'Blue Box')] });
+		tmdb.getSeasonEpisodes.mockResolvedValue({
+			ok: true,
+			episodes: [{ episodeNumber: 1, name: 'Unbekannte Folge' }]
+		});
+		const result = await runNetflixImport(
+			userId,
+			parsedRows(
+				[
+					'Title,Date',
+					'"Blue Box: Staffel 4: Unbekannte Folge","2026-01-14"',
+					'"Blue Box: Staffel 4: Unbekannte Folge","2026-01-15"',
+					'"Blue Box: Staffel 4: Unbekannte Folge","2026-01-16"'
+				].join('\n')
+			),
+			'dmy',
+			false,
+			'2026-01-15'
+		);
+
+		expect(result.errors).toEqual([]);
+		expect(result.unmatchedRows).toEqual([]);
+		expect(result.summary).toContain('vor 15.01.2026 ignoriert');
+		expect(tmdb.searchTmdb).toHaveBeenCalled();
+		const searchedDates = result.summary;
+		expect(searchedDates).toMatch(/2 Folgen/);
+	});
+
 	it('preserves a user-provided TMDB_ID on unmatched rows', async () => {
 		tmdb.getSeasonEpisodes.mockResolvedValue({ ok: true, episodes: [] });
 		const result = await runNetflixImport(

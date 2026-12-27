@@ -14,6 +14,7 @@ import {
 	repeatedShowPrefixes,
 	resolvedNetflixMediaType,
 	applyRecognizedNetflixShow,
+	formatGermanDay,
 	unmatchedNetflixRow,
 	type DateOrder,
 	type EpisodeCandidate,
@@ -433,7 +434,8 @@ export async function runNetflixImport(
 	userId: string,
 	rows: NetflixCsvRow[],
 	order: DateOrder,
-	replaceUndated: boolean
+	replaceUndated: boolean,
+	fromDate: string | null = null
 ) {
 	dedupeWatchHistory();
 	const windowMinutes = await watchDuplicateWindowMinutes();
@@ -462,7 +464,7 @@ export async function runNetflixImport(
 		historyByKey.set(key, list);
 	}
 
-	const counts = { movies: 0, episodes: 0, skipped: 0 };
+	const counts = { movies: 0, episodes: 0, skipped: 0, ignored: 0 };
 	const unmatched: string[] = [];
 	const unmatchedRows: NetflixUnmatchedRow[] = [];
 	const errors: string[] = [];
@@ -535,8 +537,17 @@ export async function runNetflixImport(
 	for (let index = 0; index < rows.length; index += 1) {
 		const row = rows[index];
 		const day = parseNetflixDate(row.date, order);
+		if (fromDate && day && day < fromDate) {
+			counts.ignored += 1;
+			netflixJob.setProgress(userId, { processed: index + 1 });
+			await yieldLoop();
+			continue;
+		}
 		if (!row.title || !day) {
-			markUnmatched(row);
+			markUnmatched(
+				row,
+				!day ? `${row.title || `Zeile ${row.line}`} (Datum ungültig)` : `Zeile ${row.line}`
+			);
 			netflixJob.setProgress(userId, { processed: index + 1 });
 			await yieldLoop();
 			continue;
@@ -707,8 +718,12 @@ export async function runNetflixImport(
 		await yieldLoop();
 	}
 
+	const ignoredSummary =
+		fromDate && counts.ignored > 0
+			? `, ${counts.ignored} vor ${formatGermanDay(fromDate)} ignoriert`
+			: '';
 	const summary = importSummaryWithUndatedUpdates(
-		`${counts.movies} Filme, ${counts.episodes} Folgen, ${counts.skipped} übersprungen, ${unmatched.length} nicht zugeordnet`,
+		`${counts.movies} Filme, ${counts.episodes} Folgen, ${counts.skipped} übersprungen, ${unmatched.length} nicht zugeordnet${ignoredSummary}`,
 		updatedUndated
 	);
 	const lastImportAt = await saveFileImportStatus(
@@ -729,11 +744,12 @@ export function triggerNetflixImportInBackground(
 	userId: string,
 	rows: NetflixCsvRow[],
 	order: DateOrder,
-	replaceUndated = false
+	replaceUndated = false,
+	fromDate: string | null = null
 ) {
 	return netflixJob.trigger(userId, async () => {
 		try {
-			return await runNetflixImport(userId, rows, order, replaceUndated);
+			return await runNetflixImport(userId, rows, order, replaceUndated, fromDate);
 		} catch (cause) {
 			const message =
 				cause instanceof Error ? cause.message : 'Der Netflix-Import ist fehlgeschlagen.';
