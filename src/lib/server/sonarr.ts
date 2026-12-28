@@ -409,6 +409,13 @@ export async function monitorSonarrEpisodes(config: SonarrConnection, episodeIds
 	await setSonarrEpisodesMonitored(config, episodeIds, true);
 }
 
+export async function searchSonarrSeries(config: SonarrConnection, seriesId: number) {
+	await sonarrRequest(config, '/api/v3/command', {
+		method: 'POST',
+		body: { name: 'SeriesSearch', seriesId }
+	});
+}
+
 export async function deleteSonarrSeries(config: SonarrConnection, seriesId: number) {
 	try {
 		await sonarrRequest(config, `/api/v3/series/${seriesId}`, {

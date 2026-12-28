@@ -51,7 +51,8 @@ vi.mock('./radarr.js', () => radarrClient);
 vi.mock('./sonarr-config.js', () => sonarrConfig);
 vi.mock('./sonarr.js', () => sonarrClient);
 
-const { remonitorAfterHistoryDelete, unmonitorWatchedTitles } = await import('./arr-unmonitor.js');
+const { remonitorAfterHistoryDelete, unmonitorExistingWatchesAfterAdd, unmonitorWatchedTitles } =
+	await import('./arr-unmonitor.js');
 const { db } = await import('./db/index.js');
 const { titles, user, watchHistory, watchlist } = await import('./db/schema.js');
 
@@ -460,5 +461,36 @@ describe('re-monitor after deleting watch history', () => {
 		expect(console.warn).toHaveBeenCalledWith(
 			'[arr] delete-history: Radarr remonitor failed for tmdb:438631 (Dune): Radarr antwortete mit 503.'
 		);
+	});
+});
+
+describe('unmonitor existing watches after Arr add', () => {
+	it('unmonitors only already watched episodes when a series is added again', async () => {
+		sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		const titleId = await createSeries();
+		await db.insert(watchHistory).values([
+			{
+				userId: 'user-1',
+				titleId,
+				seasonNumber: 1,
+				episodeNumber: 1,
+				watchedAt: '2026-02-01T20:00:00.000Z',
+				source: 'manual'
+			},
+			{
+				userId: 'user-1',
+				titleId,
+				seasonNumber: 1,
+				episodeNumber: 2,
+				watchedAt: '2026-02-02T20:00:00.000Z',
+				source: 'manual'
+			}
+		]);
+
+		await unmonitorExistingWatchesAfterAdd('user-1', 'series', 70523);
+
+		expect(sonarrClient.getSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, 4);
+		expect(sonarrClient.unmonitorSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, [11, 12]);
+		expect(sonarrClient.unmonitorSonarrSeries).not.toHaveBeenCalled();
 	});
 });

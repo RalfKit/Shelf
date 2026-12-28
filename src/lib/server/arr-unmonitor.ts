@@ -427,3 +427,67 @@ export async function unmonitorWatchedTitles(
 		warn(action, `unmonitor failed for user ${userId}: ${message}`);
 	}
 }
+
+async function titleByMedia(kind: 'movie' | 'series', tmdbId: number) {
+	const [row] = await db
+		.select({
+			id: titles.id,
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			tvdbId: titles.tvdbId,
+			title: titles.title
+		})
+		.from(titles)
+		.where(and(eq(titles.kind, kind), eq(titles.tmdbId, tmdbId)))
+		.limit(1);
+	return row ?? null;
+}
+
+async function userWatchRefs(userId: string, titleId: number): Promise<WatchedTitleRef[]> {
+	const rows = await db
+		.select({
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber
+		})
+		.from(watchHistory)
+		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.titleId, titleId)));
+	const unique = new Map<string, WatchedTitleRef>();
+	for (const row of rows) {
+		unique.set(watchKey(titleId, row.seasonNumber, row.episodeNumber), {
+			titleId,
+			seasonNumber: row.seasonNumber,
+			episodeNumber: row.episodeNumber
+		});
+	}
+	return [...unique.values()];
+}
+
+export async function shouldAddMovieUnmonitored(userId: string, tmdbId: number) {
+	const row = await radarrConfigRow();
+	if (row.watchedAction !== 'unmonitor') return false;
+	const title = await titleByMedia('movie', tmdbId);
+	if (!title) return false;
+	const watches = await userWatchRefs(userId, title.id);
+	if (watches.length === 0) return false;
+	return !(await otherUsersNeedMovie(title.id, userId));
+}
+
+export async function shouldDeferSonarrSearchOnAdd(userId: string, tmdbId: number) {
+	const row = await sonarrConfigRow();
+	if (row.watchedAction !== 'unmonitor') return false;
+	const title = await titleByMedia('series', tmdbId);
+	if (!title) return false;
+	const watches = await userWatchRefs(userId, title.id);
+	return watches.some((watch) => watch.seasonNumber != null && watch.episodeNumber != null);
+}
+
+export async function unmonitorExistingWatchesAfterAdd(
+	userId: string,
+	kind: 'movie' | 'series',
+	tmdbId: number
+) {
+	const title = await titleByMedia(kind, tmdbId);
+	if (!title) return;
+	const watches = await userWatchRefs(userId, title.id);
+	await unmonitorWatchedTitles(userId, watches, 'watchlist-add');
+}
