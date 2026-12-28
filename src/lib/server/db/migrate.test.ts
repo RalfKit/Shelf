@@ -76,6 +76,11 @@ describe('baseline migrations', () => {
 		const userColumns = client.prepare('PRAGMA table_info(user)').all() as { name: string }[];
 		expect(userColumns.some((column) => column.name === 'sonarr_watchlist_sync')).toBe(true);
 		expect(userColumns.some((column) => column.name === 'radarr_watchlist_sync')).toBe(true);
+		const indexes = client.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as {
+			name: string;
+		}[];
+		expect(indexes.some((index) => index.name === 'watchlist_user_updated_at')).toBe(true);
+		expect(indexes.some((index) => index.name === 'watch_history_user_source')).toBe(true);
 		client.close();
 	});
 

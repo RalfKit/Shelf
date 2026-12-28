@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { mediaLabel, type MediaType } from '#lib/media.js';
+	import { mediaLabel, posterGridSizes, tmdbSrcset, type MediaType } from '#lib/media.js';
 	import type { Snippet } from 'svelte';
 
 	let {
@@ -9,6 +9,7 @@
 		year,
 		mediaType,
 		posterUrl,
+		priority = false,
 		current = false,
 		action
 	}: {
@@ -17,6 +18,7 @@
 		year: string | null;
 		mediaType: MediaType;
 		posterUrl: string | null;
+		priority?: boolean;
 		current?: boolean;
 		action?: Snippet;
 	} = $props();
@@ -26,6 +28,12 @@
 			? resolve('/tv/[id]', { id: String(tmdbId) })
 			: resolve('/movie/[id]', { id: String(tmdbId) })
 	);
+	let posterPath = $derived.by(() => {
+		if (!posterUrl) return null;
+		const match = posterUrl.match(/^https:\/\/image\.tmdb\.org\/t\/p\/w\d+(\/.+)$/);
+		return match?.[1] ?? null;
+	});
+	let srcset = $derived(tmdbSrcset(posterPath, ['w185', 'w342']));
 </script>
 
 <li
@@ -40,8 +48,14 @@
 				<img
 					class="h-full w-full object-cover"
 					src={posterUrl}
+					{srcset}
+					sizes={srcset ? posterGridSizes : undefined}
 					alt=""
-					loading="lazy"
+					width="342"
+					height="513"
+					loading={priority ? 'eager' : 'lazy'}
+					fetchpriority={priority ? 'high' : undefined}
+					decoding={priority ? 'sync' : 'async'}
 					draggable="false"
 				/>
 			{:else}

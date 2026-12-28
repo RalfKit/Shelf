@@ -3,7 +3,9 @@ import { jellyfinPlayedAt } from './server/jellyfin.js';
 import {
 	historySourceBadgeClass,
 	historySourceLabel,
+	isHistorySource,
 	normalizeHistoryWatchedAt,
+	tmdbSrcset,
 	tmdbStatusLabel
 } from './media.js';
 
@@ -48,6 +50,27 @@ describe('historySourceBadgeClass', () => {
 		expect(historySourceBadgeClass('sofa')).toContain('history-source-sofa');
 		expect(historySourceBadgeClass('trakt')).toContain('history-source-trakt');
 		expect(historySourceBadgeClass('manual')).toBe('badge badge-ghost badge-sm');
+	});
+});
+
+describe('tmdbSrcset', () => {
+	it('builds a width-based srcset for TMDB posters', () => {
+		expect(tmdbSrcset('/poster.jpg', ['w185', 'w342'])).toBe(
+			'https://image.tmdb.org/t/p/w185/poster.jpg 185w, https://image.tmdb.org/t/p/w342/poster.jpg 342w'
+		);
+		expect(tmdbSrcset(null, ['w185', 'w342'])).toBeNull();
+	});
+});
+
+describe('isHistorySource', () => {
+	it('accepts the stored history sources', () => {
+		expect(isHistorySource('jellyfin')).toBe(true);
+		expect(isHistorySource('sofa')).toBe(true);
+		expect(isHistorySource('netflix')).toBe(true);
+		expect(isHistorySource('trakt')).toBe(true);
+		expect(isHistorySource('manual')).toBe(true);
+		expect(isHistorySource('import')).toBe(true);
+		expect(isHistorySource('other')).toBe(false);
 	});
 });
 

@@ -1,9 +1,12 @@
+import { listPageSize } from '#lib/list-page.js';
 import {
 	isManualStatus,
+	isWatchStatus,
 	kindFor,
 	mediaTypeFor,
 	yearFrom,
 	type DateChoice,
+	type HistorySource,
 	type ManualStatus,
 	type MediaType,
 	type TitleInfo,
@@ -14,10 +17,11 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, max, ne, or } from 'dri
 import { db } from './db/index.js';
 import { ratings, titles, user, watchHistory, watchlist } from './db/schema.js';
 import {
-	historyQueryFilter,
-	historySelect,
 	listWatchHistoryPage as listHistoryPage,
-	type HistoryCursor
+	listWatchHistorySources as listHistorySources,
+	listWatchHistoryTabCounts as listHistoryTabCounts,
+	type HistoryCursor,
+	type HistoryTab
 } from './history-page.js';
 import { computeEffectiveStatus, countWatchProgress } from './status.js';
 import { timestampsForChoice } from './watch-dates.js';
@@ -518,6 +522,39 @@ export async function listWatchlist(userId: string) {
 	});
 }
 
+export async function listWatchlistPage(
+	userId: string,
+	options?: { status?: WatchStatus | 'all'; offset?: number; limit?: number }
+) {
+	const status = options?.status && options.status !== 'all' ? options.status : 'all';
+	const offset = Math.max(0, options?.offset ?? 0);
+	const limit = options?.limit ?? listPageSize;
+	const rows = await listWatchlist(userId);
+	const counts = {
+		all: 0,
+		planned: 0,
+		watching: 0,
+		watched: 0,
+		paused: 0,
+		dropped: 0
+	};
+	const items = [];
+	for (const row of rows) {
+		if (!isWatchStatus(row.status)) continue;
+		counts.all += 1;
+		counts[row.status] += 1;
+		if (status !== 'all' && row.status !== status) continue;
+		items.push(row);
+	}
+	return {
+		status,
+		counts,
+		items: items.slice(offset, offset + limit),
+		hasMore: items.length > offset + limit,
+		total: items.length
+	};
+}
+
 export async function updateWatchItem(userId: string, titleId: number, status: WatchStatus) {
 	const updated = await db
 		.update(watchlist)
@@ -694,23 +731,28 @@ export async function recordMovieWatch(
 	return { ...summary, ...status };
 }
 
-export async function listUndatedWatchHistory(userId: string, query?: string) {
-	const filters = [eq(watchHistory.userId, userId), isNull(watchHistory.watchedAt)];
-	const search = historyQueryFilter(query);
-	if (search) filters.push(search);
-	return db
-		.select(historySelect)
-		.from(watchHistory)
-		.innerJoin(titles, eq(titles.id, watchHistory.titleId))
-		.where(and(...filters))
-		.orderBy(desc(watchHistory.id));
-}
-
 export async function listWatchHistoryPage(
 	userId: string,
-	options?: { cursor?: HistoryCursor | null; limit?: number; query?: string }
+	options?: {
+		cursor?: HistoryCursor | null;
+		limit?: number;
+		query?: string;
+		tab?: HistoryTab;
+		source?: HistorySource | null;
+	}
 ) {
 	return listHistoryPage(db, userId, options);
+}
+
+export async function listWatchHistoryTabCounts(
+	userId: string,
+	options?: { query?: string; source?: HistorySource | null }
+) {
+	return listHistoryTabCounts(db, userId, options);
+}
+
+export async function listWatchHistorySources(userId: string, tab: HistoryTab) {
+	return listHistorySources(db, userId, tab);
 }
 
 export async function listWatchHistory(userId: string) {
