@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { fromAction } from 'svelte/attachments';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import SeasonAccordion from '#lib/components/SeasonAccordion.svelte';
@@ -237,6 +238,13 @@
 			toggleError = null;
 			toggleNotice = result.notice ?? null;
 			toggleNoticeOk = result.noticeOk ?? true;
+			try {
+				await invalidateAll();
+				addedSonarr = null;
+				addedRadarr = null;
+			} catch {
+				// Keep the watchlist notice if refreshing Sonarr/Radarr state fails.
+			}
 		} catch (cause) {
 			toggleError =
 				cause instanceof Error && cause.message
