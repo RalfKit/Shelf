@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		formatCount,
 		formatWatchedDuration,
-		statsPeriodLabels,
-		statsPeriods
+		statsHref,
+		type StatsSelection
 	} from '#lib/stats.js';
 	import type { PageProps } from './$types';
 
@@ -12,6 +13,7 @@
 
 	let stats = $derived(data.stats);
 	let totals = $derived(stats.totals);
+	let selection = $derived(stats.selection);
 	let maxGenreWatches = $derived(Math.max(0, ...stats.genres.map((genre) => genre.watchCount)));
 	let maxTimelineWatches = $derived(
 		Math.max(0, ...stats.timeline.map((bucket) => bucket.watchCount))
@@ -20,6 +22,22 @@
 	let movieShare = $derived(
 		totals.watchedMinutes > 0 ? Math.round((totals.movieMinutes / totals.watchedMinutes) * 100) : 0
 	);
+	let yearIndex = $derived(
+		selection.year === '12m' ? -1 : stats.availableYears.indexOf(selection.year)
+	);
+	let previousYear = $derived(
+		selection.year === '12m'
+			? (stats.availableYears.at(-1) ?? null)
+			: yearIndex > 0
+				? (stats.availableYears[yearIndex - 1] ?? null)
+				: null
+	);
+	let nextYear = $derived(
+		selection.year === '12m' || yearIndex < 0 || yearIndex >= stats.availableYears.length - 1
+			? null
+			: (stats.availableYears[yearIndex + 1] ?? null)
+	);
+	let periodIsFiltered = $derived(selection.view === 'months');
 
 	function barHeight(count: number) {
 		if (maxTimelineWatches <= 0) return '0%';
@@ -29,6 +47,13 @@
 	function genreWidth(count: number) {
 		if (maxGenreWatches <= 0) return '0%';
 		return `${Math.round((count / maxGenreWatches) * 100)}%`;
+	}
+
+	function href(next: StatsSelection) {
+		const target = statsHref(next);
+		return target === '/stats'
+			? resolve('/stats')
+			: resolve(`/stats?${target.slice('/stats?'.length)}`);
 	}
 </script>
 
@@ -57,20 +82,94 @@
 			</div>
 		</div>
 	{:else}
-		<div class="grid gap-2">
-			<nav class="flex flex-wrap gap-1" aria-label="Zeitraum der Zeitachse">
-				{#each statsPeriods as period (period)}
+		<div class="grid gap-3">
+			<div class="flex flex-wrap items-center gap-2">
+				<nav class="join" aria-label="Ansicht der Zeitachse">
 					<a
-						class={['btn btn-sm', stats.period === period ? 'btn-active' : 'btn-ghost']}
-						href={resolve(`/stats?period=${period}`)}
-						aria-current={stats.period === period ? 'page' : undefined}
+						class={[
+							'btn join-item btn-sm',
+							selection.view === 'months' ? 'btn-active' : 'btn-ghost'
+						]}
+						href={href({ view: 'months', year: selection.year })}
+						aria-current={selection.view === 'months' ? 'page' : undefined}
 					>
-						{statsPeriodLabels[period]}
+						Monate
 					</a>
-				{/each}
-			</nav>
+					<a
+						class={[
+							'btn join-item btn-sm',
+							selection.view === 'years' ? 'btn-active' : 'btn-ghost'
+						]}
+						href={href({ view: 'years', year: '12m' })}
+						aria-current={selection.view === 'years' ? 'page' : undefined}
+					>
+						Jahre
+					</a>
+				</nav>
+
+				{#if selection.view === 'months'}
+					<a
+						class={['btn btn-sm', selection.year === '12m' ? 'btn-active' : 'btn-ghost']}
+						href={href({ view: 'months', year: '12m' })}
+						aria-current={selection.year === '12m' ? 'page' : undefined}
+					>
+						Letzte 12 Monate
+					</a>
+					{#if stats.availableYears.length > 0}
+						<div class="join">
+							{#if previousYear}
+								<a
+									class="btn join-item btn-square btn-ghost btn-sm"
+									href={href({ view: 'months', year: previousYear })}
+									aria-label="Vorheriges Jahr"
+								>
+									‹
+								</a>
+							{:else}
+								<span class="btn btn-disabled join-item btn-square btn-sm" aria-hidden="true">
+									‹
+								</span>
+							{/if}
+							<label class="join-item">
+								<span class="sr-only">Jahr</span>
+								<select
+									class="select join-item select-sm"
+									value={selection.year === '12m' ? '' : String(selection.year)}
+									onchange={(event) => {
+										const year = Number(event.currentTarget.value);
+										if (Number.isInteger(year)) void goto(href({ view: 'months', year }));
+									}}
+								>
+									{#if selection.year === '12m'}
+										<option value="" disabled>Jahr</option>
+									{/if}
+									{#each stats.availableYears as year (year)}
+										<option value={String(year)}>{year}</option>
+									{/each}
+								</select>
+							</label>
+							{#if nextYear}
+								<a
+									class="btn join-item btn-square btn-ghost btn-sm"
+									href={href({ view: 'months', year: nextYear })}
+									aria-label="Nächstes Jahr"
+								>
+									›
+								</a>
+							{:else}
+								<span class="btn btn-disabled join-item btn-square btn-sm" aria-hidden="true">
+									›
+								</span>
+							{/if}
+						</div>
+					{/if}
+				{/if}
+			</div>
 			<p class="text-sm opacity-70">
-				Summen und Genres gelten für den gesamten Verlauf. Der Zeitraum ändert nur die Zeitachse.
+				Stunden, Genres und Zeitachse gelten für {stats.periodLabel}.
+				{#if selection.view === 'years'}
+					Wähle ein Jahr in der Zeitachse, um die Monate zu sehen.
+				{/if}
 			</p>
 		</div>
 
@@ -145,10 +244,12 @@
 			<div class="card-body gap-4 p-4">
 				<div>
 					<h2 class="font-medium">Top-Genres</h2>
-					<p class="text-sm opacity-70">Nach Sichtungen, inklusive Wiederholungen.</p>
+					<p class="text-sm opacity-70">
+						Nach Sichtungen, inklusive Wiederholungen · {stats.periodLabel}
+					</p>
 				</div>
 				{#if stats.genres.length === 0}
-					<p class="text-sm opacity-70">Für deine Titel sind noch keine Genres gespeichert.</p>
+					<p class="text-sm opacity-70">Für diesen Zeitraum sind noch keine Genres gespeichert.</p>
 				{:else}
 					<ul class="grid gap-3">
 						{#each stats.genres as genre (genre.name)}
@@ -179,14 +280,20 @@
 					<h2 class="font-medium">Verlauf über die Zeit</h2>
 					<p class="text-sm opacity-70">
 						{stats.timelineGrain === 'year' ? 'Sichtungen pro Jahr' : 'Sichtungen pro Monat'}
+						· {stats.periodLabel}
 					</p>
 				</div>
 				{#if totals.timelineExcludedCount > 0}
 					<p class="text-sm opacity-70">
 						{formatCount(totals.timelineExcludedCount)}
 						{totals.timelineExcludedCount === 1 ? 'Eintrag' : 'Einträge'} ohne Datum
-						{totals.timelineExcludedCount === 1 ? 'zählt' : 'zählen'} zu den Summen, fehlen aber in der
-						Zeitachse.
+						{#if periodIsFiltered}
+							{totals.timelineExcludedCount === 1 ? 'zählt' : 'zählen'} nur zum gesamten Verlauf, nicht
+							zu diesem Zeitraum.
+						{:else}
+							{totals.timelineExcludedCount === 1 ? 'zählt' : 'zählen'} zu den Summen, fehlen aber in
+							der Zeitachse.
+						{/if}
 					</p>
 				{/if}
 				{#if stats.timeline.length === 0}
@@ -197,7 +304,6 @@
 					<div
 						class="grid min-w-0 grid-flow-col items-end gap-1 sm:gap-2"
 						style:grid-template-columns={`repeat(${stats.timeline.length}, minmax(0, 1fr))`}
-						role="img"
 						aria-label="Sichtungen im gewählten Zeitraum"
 					>
 						{#each stats.timeline as bucket (bucket.key)}
@@ -206,11 +312,21 @@
 									{bucket.watchCount > 0 ? formatCount(bucket.watchCount) : ''}
 								</span>
 								<div class="flex h-32 w-full items-end sm:h-40">
-									<div
-										class="w-full rounded-t bg-primary"
-										style:height={barHeight(bucket.watchCount)}
-										title={`${bucket.label}: ${formatCount(bucket.watchCount)}`}
-									></div>
+									{#if stats.timelineGrain === 'year'}
+										<a
+											class="w-full rounded-t bg-primary"
+											style:height={barHeight(bucket.watchCount)}
+											href={href({ view: 'months', year: Number(bucket.key) })}
+											title={`${bucket.label}: ${formatCount(bucket.watchCount)}`}
+											aria-label={`${bucket.label}: ${formatCount(bucket.watchCount)} Sichtungen`}
+										></a>
+									{:else}
+										<div
+											class="w-full rounded-t bg-primary"
+											style:height={barHeight(bucket.watchCount)}
+											title={`${bucket.label}: ${formatCount(bucket.watchCount)}`}
+										></div>
+									{/if}
 								</div>
 								<span
 									class="w-full text-center text-[10px] leading-tight break-words opacity-70 sm:text-xs"

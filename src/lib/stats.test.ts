@@ -3,16 +3,51 @@ import {
 	formatMonthLabel,
 	formatWatchedDuration,
 	monthKeysBetween,
-	parseStatsPeriod,
+	parseStatsSelection,
+	statsHref,
+	statsPeriodLabel,
 	yearKeysBetween
 } from './stats.js';
 
-describe('parseStatsPeriod', () => {
-	it('defaults unknown values to the last 12 months', () => {
-		expect(parseStatsPeriod(null)).toBe('12m');
-		expect(parseStatsPeriod('week')).toBe('12m');
-		expect(parseStatsPeriod('years')).toBe('years');
-		expect(parseStatsPeriod('all')).toBe('all');
+describe('parseStatsSelection', () => {
+	it('defaults to the last 12 months in month view', () => {
+		expect(parseStatsSelection(new URLSearchParams())).toEqual({ view: 'months', year: '12m' });
+		expect(parseStatsSelection(new URLSearchParams('view=months&year=12m'))).toEqual({
+			view: 'months',
+			year: '12m'
+		});
+		expect(parseStatsSelection(new URLSearchParams('year=2024'))).toEqual({
+			view: 'months',
+			year: 2024
+		});
+		expect(parseStatsSelection(new URLSearchParams('view=years'))).toEqual({
+			view: 'years',
+			year: '12m'
+		});
+	});
+
+	it('maps legacy period params onto the new view state', () => {
+		expect(parseStatsSelection(new URLSearchParams('period=12m'))).toEqual({
+			view: 'months',
+			year: '12m'
+		});
+		expect(parseStatsSelection(new URLSearchParams('period=years'))).toEqual({
+			view: 'years',
+			year: '12m'
+		});
+		expect(parseStatsSelection(new URLSearchParams('period=all'))).toEqual({
+			view: 'years',
+			year: '12m'
+		});
+	});
+});
+
+describe('stats URL helpers', () => {
+	it('keeps the default month view on a clean /stats URL', () => {
+		expect(statsHref({ view: 'months', year: '12m' })).toBe('/stats');
+		expect(statsHref({ view: 'months', year: 2024 })).toBe('/stats?view=months&year=2024');
+		expect(statsHref({ view: 'years', year: '12m' })).toBe('/stats?view=years');
+		expect(statsPeriodLabel({ view: 'months', year: 2025 })).toBe('Jahr 2025');
 	});
 });
 
