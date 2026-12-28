@@ -84,7 +84,7 @@ async function applyRadarrRemove(
 	await deleteRadarrMovie(connection, movie.id);
 	await deleteRadarrMovieCache(movie.id);
 	return {
-		notice: `Von der Merkliste entfernt. ${movie.title} wurde aus Radarr entfernt. Vorhandene Dateien auf dem NAS bleiben erhalten.`,
+		notice: `Von der Merkliste entfernt. ${movie.title} wurde aus Radarr entfernt. Vorhandene Dateien bleiben erhalten.`,
 		noticeOk: true
 	};
 }
@@ -115,7 +115,7 @@ async function applySonarrRemove(
 	await deleteSonarrSeries(connection, series.id);
 	await deleteSonarrSeriesCache(series.id);
 	return {
-		notice: `Von der Merkliste entfernt. ${series.title} wurde aus Sonarr entfernt. Vorhandene Dateien auf dem NAS bleiben erhalten.`,
+		notice: `Von der Merkliste entfernt. ${series.title} wurde aus Sonarr entfernt. Vorhandene Dateien bleiben erhalten.`,
 		noticeOk: true
 	};
 }

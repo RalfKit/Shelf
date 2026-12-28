@@ -541,9 +541,7 @@
 									Aus Sonarr entfernen
 								</option>
 							</select>
-							<span class="text-xs opacity-70">
-								Vorhandene Dateien auf dem NAS bleiben erhalten
-							</span>
+							<span class="text-xs opacity-70"> Vorhandene Dateien bleiben erhalten. </span>
 						</label>
 						<label class="grid gap-1">
 							<span class="text-sm font-medium">Wenn Episode/Staffel als gesehen markiert</span>
@@ -829,9 +827,7 @@
 									Aus Radarr entfernen
 								</option>
 							</select>
-							<span class="text-xs opacity-70">
-								Vorhandene Dateien auf dem NAS bleiben erhalten
-							</span>
+							<span class="text-xs opacity-70"> Vorhandene Dateien bleiben erhalten. </span>
 						</label>
 						<label class="grid gap-1">
 							<span class="text-sm font-medium">Wenn als gesehen markiert</span>
@@ -844,8 +840,8 @@
 								</option>
 							</select>
 							<span class="text-xs opacity-70">
-								Vorhandene Dateien auf dem NAS bleiben erhalten. Hat jemand anderes den Film noch
-								auf der Merkliste und noch nicht gesehen, bleibt er überwacht.
+								Vorhandene Dateien bleiben erhalten. Hat jemand anderes den Film noch auf der
+								Merkliste und noch nicht gesehen, bleibt er überwacht.
 							</span>
 						</label>
 						<label class="flex min-w-0 cursor-pointer items-center gap-2">
