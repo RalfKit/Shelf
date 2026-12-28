@@ -123,6 +123,7 @@
 							tmdbId={result.id}
 							title={result.title}
 							listed={isListed(result)}
+							watchStatus={result.watchStatus}
 							fallbackAction={searchAction(isListed(result) ? 'remove' : 'add')}
 							onToggled={(listed, notice, noticeOk) => {
 								listedOverride[id] = listed;

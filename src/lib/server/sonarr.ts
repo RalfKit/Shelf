@@ -388,13 +388,25 @@ export async function getSonarrEpisodes(
 	});
 }
 
-export async function unmonitorSonarrEpisodes(config: SonarrConnection, episodeIds: number[]) {
+export async function setSonarrEpisodesMonitored(
+	config: SonarrConnection,
+	episodeIds: number[],
+	monitored: boolean
+) {
 	const ids = [...new Set(episodeIds.filter((id) => Number.isInteger(id) && id > 0))];
 	if (ids.length === 0) return;
 	await sonarrRequest(config, '/api/v3/episode/monitor', {
 		method: 'PUT',
-		body: { episodeIds: ids, monitored: false }
+		body: { episodeIds: ids, monitored }
 	});
+}
+
+export async function unmonitorSonarrEpisodes(config: SonarrConnection, episodeIds: number[]) {
+	await setSonarrEpisodesMonitored(config, episodeIds, false);
+}
+
+export async function monitorSonarrEpisodes(config: SonarrConnection, episodeIds: number[]) {
+	await setSonarrEpisodesMonitored(config, episodeIds, true);
 }
 
 export async function deleteSonarrSeries(config: SonarrConnection, seriesId: number) {

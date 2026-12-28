@@ -22,7 +22,7 @@ import {
 import { computeEffectiveStatus, countWatchProgress } from './status.js';
 import { timestampsForChoice } from './watch-dates.js';
 import { shouldSkipWatchInsert } from './watch-insert.js';
-import { unmonitorWatchedTitles } from './arr-unmonitor.js';
+import { remonitorAfterHistoryDelete, unmonitorWatchedTitles } from './arr-unmonitor.js';
 
 export type { HistoryCursor };
 
@@ -110,6 +110,11 @@ export async function findSeriesByTvdbId(tvdbId: number) {
 		.from(titles)
 		.where(and(eq(titles.kind, 'series'), eq(titles.tvdbId, tvdbId)))
 		.limit(1);
+	return row ?? null;
+}
+
+export async function findTitleById(titleId: number) {
+	const [row] = await db.select().from(titles).where(eq(titles.id, titleId)).limit(1);
 	return row ?? null;
 }
 
@@ -315,7 +320,7 @@ export async function otherUsersHavePlannedTitle(titleId: number, exceptUserId: 
 		.where(
 			and(
 				eq(watchlist.titleId, titleId),
-				eq(watchlist.status, 'planned'),
+				inArray(watchlist.status, ['planned', 'watching']),
 				ne(watchlist.userId, exceptUserId)
 			)
 		)
@@ -329,6 +334,23 @@ export async function clearWatchStatus(userId: string, kind: TitleKind, tmdbId: 
 	await db
 		.delete(watchlist)
 		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, stored.id)));
+}
+
+export async function titleHasWatchHistory(userId: string, kind: TitleKind, tmdbId: number) {
+	const stored = await findTitle(kind, tmdbId);
+	if (!stored) return false;
+	const [row] = await db
+		.select({ id: watchHistory.id })
+		.from(watchHistory)
+		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.titleId, stored.id)))
+		.limit(1);
+	return Boolean(row);
+}
+
+export async function deleteTitleWatchHistory(userId: string, titleId: number) {
+	await db
+		.delete(watchHistory)
+		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.titleId, titleId)));
 }
 
 export async function saveRating(
@@ -784,10 +806,41 @@ export async function listDatedAnchors(userId: string, titleId: number | null) {
 	return { sameTitle, others };
 }
 
+async function persistEffectiveWatchStatus(userId: string, titleId: number) {
+	const status = await effectiveStatusForTitle(userId, titleId);
+	if (status.listed && status.watchStatus) {
+		await db
+			.update(watchlist)
+			.set({ status: status.watchStatus, updatedAt: stamp() })
+			.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
+	}
+	return status;
+}
+
 export async function deleteWatchHistory(userId: string, id: number) {
-	const deleted = await db
-		.delete(watchHistory)
+	const [row] = await db
+		.select({
+			id: watchHistory.id,
+			titleId: watchHistory.titleId,
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber
+		})
+		.from(watchHistory)
 		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.id, id)))
-		.returning({ id: watchHistory.id });
-	return deleted.length > 0;
+		.limit(1);
+	if (!row) return null;
+	await db
+		.delete(watchHistory)
+		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.id, id)));
+	const status = await persistEffectiveWatchStatus(userId, row.titleId);
+	await remonitorAfterHistoryDelete(
+		userId,
+		{
+			titleId: row.titleId,
+			seasonNumber: row.seasonNumber,
+			episodeNumber: row.episodeNumber
+		},
+		'delete-history'
+	);
+	return { ...status, titleId: row.titleId };
 }

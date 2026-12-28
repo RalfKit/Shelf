@@ -2,7 +2,13 @@
 	import { getWatchHistoryEntries, logEpisodesWatched } from '#lib/episodes.remote.js';
 	import { deleteHistoryEntry, markMovieWatched } from '#lib/history.remote.js';
 	import WatchDateModal from '#lib/components/WatchDateModal.svelte';
-	import { historySourceBadgeClass, historySourceLabel, type MediaType } from '#lib/media.js';
+	import {
+		historySourceBadgeClass,
+		historySourceLabel,
+		type ManualStatus,
+		type MediaType,
+		type WatchStatus
+	} from '#lib/media.js';
 
 	let {
 		open,
@@ -21,7 +27,15 @@
 		seasonNumber?: number | null;
 		episodeNumber?: number | null;
 		onClose: () => void;
-		onChanged: (count: number) => void;
+		onChanged: (
+			count: number,
+			status?: {
+				watchStatus: WatchStatus | null;
+				manualStatus: ManualStatus | null;
+				listed: boolean;
+				lastWatchedAt?: string | null;
+			}
+		) => void | Promise<void>;
 	} = $props();
 
 	let entries = $state<{ id: number; watchedAt: string | null; source: string }[]>([]);
@@ -113,9 +127,14 @@
 		pending = true;
 		errorMessage = null;
 		try {
-			await deleteHistoryEntry({ id });
+			const result = await deleteHistoryEntry({ id });
 			entries = entries.filter((entry) => entry.id !== id);
-			onChanged(entries.length);
+			await onChanged(entries.length, {
+				watchStatus: result.watchStatus,
+				manualStatus: result.manualStatus,
+				listed: result.listed,
+				lastWatchedAt: result.lastWatchedAt
+			});
 		} catch (cause) {
 			errorMessage = messageOf(cause, 'Der Eintrag konnte nicht gelöscht werden.');
 		} finally {

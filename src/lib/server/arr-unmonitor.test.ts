@@ -26,6 +26,7 @@ const radarrClient = vi.hoisted(() => ({
 	radarrErrorMessage: vi.fn((error: unknown) =>
 		error instanceof Error ? error.message : 'Radarr-Fehler'
 	),
+	monitorRadarrMovies: vi.fn(),
 	unmonitorRadarrMovies: vi.fn()
 }));
 const sonarrConfig = vi.hoisted(() => ({
@@ -38,6 +39,7 @@ const sonarrClient = vi.hoisted(() => ({
 	sonarrErrorMessage: vi.fn((error: unknown) =>
 		error instanceof Error ? error.message : 'Sonarr-Fehler'
 	),
+	monitorSonarrEpisodes: vi.fn(),
 	unmonitorSonarrEpisodes: vi.fn(),
 	unmonitorSonarrSeries: vi.fn()
 }));
@@ -49,7 +51,7 @@ vi.mock('./radarr.js', () => radarrClient);
 vi.mock('./sonarr-config.js', () => sonarrConfig);
 vi.mock('./sonarr.js', () => sonarrClient);
 
-const { unmonitorWatchedTitles } = await import('./arr-unmonitor.js');
+const { remonitorAfterHistoryDelete, unmonitorWatchedTitles } = await import('./arr-unmonitor.js');
 const { db } = await import('./db/index.js');
 const { titles, user, watchHistory, watchlist } = await import('./db/schema.js');
 
@@ -152,11 +154,13 @@ beforeEach(async () => {
 	radarrConfig.effectiveRadarrConnection.mockResolvedValue(radarrConnection);
 	radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'none' });
 	radarrClient.getRadarrMovies.mockResolvedValue([radarrMovie]);
+	radarrClient.monitorRadarrMovies.mockResolvedValue(undefined);
 	radarrClient.unmonitorRadarrMovies.mockResolvedValue(undefined);
 	sonarrConfig.effectiveSonarrConnection.mockResolvedValue(sonarrConnection);
 	sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'none' });
 	sonarrClient.getSonarrSeries.mockResolvedValue([sonarrShow]);
 	sonarrClient.getSonarrEpisodes.mockResolvedValue(sonarrEpisodes);
+	sonarrClient.monitorSonarrEpisodes.mockResolvedValue(undefined);
 	sonarrClient.unmonitorSonarrEpisodes.mockResolvedValue(undefined);
 });
 
@@ -356,5 +360,105 @@ describe('household protection', () => {
 		);
 
 		expect(sonarrClient.unmonitorSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, [11]);
+	});
+});
+
+describe('re-monitor after deleting watch history', () => {
+	it('re-monitors a Radarr movie when the last watch entry is gone and the title is planned', async () => {
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		radarrClient.getRadarrMovies.mockResolvedValue([{ ...radarrMovie, monitored: false }]);
+		const titleId = await createMovie();
+		await listTitle('user-1', titleId, 'planned');
+
+		await remonitorAfterHistoryDelete(
+			'user-1',
+			{ titleId, seasonNumber: null, episodeNumber: null },
+			'delete-history'
+		);
+
+		expect(radarrClient.monitorRadarrMovies).toHaveBeenCalledWith(radarrConnection, [9]);
+	});
+
+	it('does not re-monitor a movie while another watch entry remains', async () => {
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		radarrClient.getRadarrMovies.mockResolvedValue([{ ...radarrMovie, monitored: false }]);
+		const titleId = await createMovie();
+		await listTitle('user-1', titleId, 'planned');
+		await db.insert(watchHistory).values({
+			userId: 'user-1',
+			titleId,
+			watchedAt: '2026-02-03T20:00:00.000Z',
+			source: 'manual'
+		});
+
+		await remonitorAfterHistoryDelete(
+			'user-1',
+			{ titleId, seasonNumber: null, episodeNumber: null },
+			'delete-history'
+		);
+
+		expect(radarrClient.monitorRadarrMovies).not.toHaveBeenCalled();
+	});
+
+	it('does not re-monitor when the title is not on the watchlist or watchedAction is none', async () => {
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		radarrClient.getRadarrMovies.mockResolvedValue([{ ...radarrMovie, monitored: false }]);
+		const titleId = await createMovie();
+
+		await remonitorAfterHistoryDelete(
+			'user-1',
+			{ titleId, seasonNumber: null, episodeNumber: null },
+			'delete-history'
+		);
+		expect(radarrClient.monitorRadarrMovies).not.toHaveBeenCalled();
+
+		await listTitle('user-1', titleId, 'planned');
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'none' });
+		await remonitorAfterHistoryDelete(
+			'user-1',
+			{ titleId, seasonNumber: null, episodeNumber: null },
+			'delete-history'
+		);
+		expect(radarrClient.monitorRadarrMovies).not.toHaveBeenCalled();
+	});
+
+	it('re-monitors a Sonarr episode when the last watch entry for that episode is gone', async () => {
+		sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		sonarrClient.getSonarrEpisodes.mockResolvedValue(
+			sonarrEpisodes.map((episode) =>
+				episode.episodeNumber === 2 && episode.seasonNumber === 1
+					? { ...episode, monitored: false }
+					: episode
+			)
+		);
+		const titleId = await createSeries();
+		await listTitle('user-1', titleId, 'watching');
+
+		await remonitorAfterHistoryDelete(
+			'user-1',
+			{ titleId, seasonNumber: 1, episodeNumber: 2 },
+			'delete-history'
+		);
+
+		expect(sonarrClient.monitorSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, [12]);
+		expect(sonarrClient.unmonitorSonarrSeries).not.toHaveBeenCalled();
+	});
+
+	it('continues when Radarr fails during re-monitor', async () => {
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		radarrClient.getRadarrMovies.mockRejectedValue(new Error('Radarr antwortete mit 503.'));
+		const titleId = await createMovie();
+		await listTitle('user-1', titleId, 'watching');
+
+		await expect(
+			remonitorAfterHistoryDelete(
+				'user-1',
+				{ titleId, seasonNumber: null, episodeNumber: null },
+				'delete-history'
+			)
+		).resolves.toBeUndefined();
+		expect(console.warn).toHaveBeenCalledWith(
+			'[arr] delete-history: Radarr remonitor failed for tmdb:438631 (Dune): Radarr antwortete mit 503.'
+		);
 	});
 });

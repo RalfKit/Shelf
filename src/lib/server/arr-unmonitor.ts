@@ -1,9 +1,10 @@
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { db } from './db/index.js';
-import { titles, watchHistory, watchlist } from './db/schema.js';
+import { radarrMovies, titles, watchHistory, watchlist } from './db/schema.js';
 import { effectiveRadarrConnection, radarrConfigRow } from './radarr-config.js';
 import {
 	getRadarrMovies,
+	monitorRadarrMovies,
 	radarrErrorMessage,
 	unmonitorRadarrMovies,
 	type RadarrMovie
@@ -12,6 +13,7 @@ import { effectiveSonarrConnection, sonarrConfigRow } from './sonarr-config.js';
 import {
 	getSonarrEpisodes,
 	getSonarrSeries,
+	monitorSonarrEpisodes,
 	sonarrErrorMessage,
 	unmonitorSonarrEpisodes,
 	type SonarrSeries
@@ -171,9 +173,123 @@ async function unmonitorWatchedMovies(
 			connection,
 			pending.map((movie) => movie.id)
 		);
+		await setRadarrCacheMonitored(
+			pending.map((movie) => movie.id),
+			false
+		);
 	} catch (cause) {
 		const ids = pending.map((movie) => `tmdb:${movie.tmdbId}`).join(', ');
 		warn(action, `Radarr unmonitor failed for ${ids}: ${radarrErrorMessage(cause)}`);
+	}
+}
+
+async function setRadarrCacheMonitored(radarrIds: number[], monitored: boolean) {
+	if (radarrIds.length === 0) return;
+	await db
+		.update(radarrMovies)
+		.set({ monitored, updatedAt: new Date().toISOString() })
+		.where(inArray(radarrMovies.radarrId, radarrIds));
+}
+
+async function remainingWatchCount(
+	userId: string,
+	titleId: number,
+	seasonNumber: number | null,
+	episodeNumber: number | null
+) {
+	const filters = [eq(watchHistory.userId, userId), eq(watchHistory.titleId, titleId)];
+	if (seasonNumber == null) filters.push(isNull(watchHistory.seasonNumber));
+	else filters.push(eq(watchHistory.seasonNumber, seasonNumber));
+	if (episodeNumber == null) filters.push(isNull(watchHistory.episodeNumber));
+	else filters.push(eq(watchHistory.episodeNumber, episodeNumber));
+	const rows = await db
+		.select({ id: watchHistory.id })
+		.from(watchHistory)
+		.where(and(...filters));
+	return rows.length;
+}
+
+async function listedActiveStatus(userId: string, titleId: number) {
+	const [row] = await db
+		.select({ status: watchlist.status })
+		.from(watchlist)
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
+		.limit(1);
+	return row?.status === 'planned' || row?.status === 'watching' ? row.status : null;
+}
+
+async function applyRemonitor(userId: string, watch: WatchedTitleRef, action: string) {
+	if (
+		(await remainingWatchCount(userId, watch.titleId, watch.seasonNumber, watch.episodeNumber)) > 0
+	) {
+		return;
+	}
+	const stored = (await loadTitles([watch.titleId])).get(watch.titleId);
+	if (!stored) return;
+
+	if (stored.kind === 'movie') {
+		const row = await radarrConfigRow();
+		if (row.watchedAction !== 'unmonitor') return;
+		const connection = await effectiveRadarrConnection();
+		if (!connection) return;
+		if (!(await listedActiveStatus(userId, watch.titleId))) return;
+		try {
+			const movies = await radarrMoviesByTmdb(connection);
+			const match = movies.get(stored.tmdbId);
+			if (!match) {
+				warn(action, `Radarr movie missing tmdb:${stored.tmdbId} (${stored.title})`);
+				return;
+			}
+			if (match.monitored) return;
+			await monitorRadarrMovies(connection, [match.id]);
+			await setRadarrCacheMonitored([match.id], true);
+		} catch (cause) {
+			warn(
+				action,
+				`Radarr remonitor failed for tmdb:${stored.tmdbId} (${stored.title}): ${radarrErrorMessage(cause)}`
+			);
+		}
+		return;
+	}
+
+	if (watch.seasonNumber == null || watch.episodeNumber == null) return;
+	const row = await sonarrConfigRow();
+	if (row.watchedAction !== 'unmonitor') return;
+	const connection = await effectiveSonarrConnection();
+	if (!connection) return;
+	if (!(await listedActiveStatus(userId, watch.titleId))) return;
+	try {
+		const library = await getSonarrSeries(connection);
+		const match = matchSonarrSeries(library, stored.tmdbId, stored.tvdbId);
+		if (!match) {
+			warn(action, `Sonarr series missing tmdb:${stored.tmdbId} (${stored.title})`);
+			return;
+		}
+		const episodes = await getSonarrEpisodes(connection, match.id);
+		const episode = episodes.find(
+			(item) =>
+				item.seasonNumber === watch.seasonNumber && item.episodeNumber === watch.episodeNumber
+		);
+		if (!episode || episode.monitored) return;
+		await monitorSonarrEpisodes(connection, [episode.id]);
+	} catch (cause) {
+		warn(
+			action,
+			`Sonarr remonitor failed for tmdb:${stored.tmdbId} (${stored.title}): ${sonarrErrorMessage(cause)}`
+		);
+	}
+}
+
+export async function remonitorAfterHistoryDelete(
+	userId: string,
+	watch: WatchedTitleRef,
+	action: string
+) {
+	try {
+		await applyRemonitor(userId, watch, action);
+	} catch (cause) {
+		const message = cause instanceof Error ? cause.message : 'unknown error';
+		warn(action, `remonitor failed for user ${userId}: ${message}`);
 	}
 }
 

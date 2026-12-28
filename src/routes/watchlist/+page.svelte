@@ -101,6 +101,7 @@
 							tmdbId={item.tmdbId}
 							title={item.title}
 							listed={listedOverride[itemId(item)] ?? true}
+							watchStatus={item.status}
 							fallbackAction="?/status"
 							onToggled={(listed, notice, noticeOk) => {
 								listedOverride[itemId(item)] = listed;

@@ -29,7 +29,10 @@ const {
 	listRecentlyWatchedTitles,
 	listWatchlist,
 	saveRating,
+	clearWatchStatus,
+	deleteTitleWatchHistory,
 	saveWatchStatus,
+	titleHasWatchHistory,
 	trackAfterWatch,
 	updateWatchItem
 } = await import('./catalog.js');
@@ -265,5 +268,27 @@ describe('listHighRatings', () => {
 			{ title: 'Mittel', score: 8 },
 			{ title: 'Gut', score: 7 }
 		]);
+	});
+});
+
+describe('watchlist removal history', () => {
+	it('keeps watch history when a title leaves the watchlist unless deletion is requested', async () => {
+		await createUser('user-history-keep');
+		await saveWatchStatus('user-history-keep', movieTitle(550, 'Fight Club'), 'de', 'watched');
+		const stored = await findTitle('movie', 550);
+		expect(stored).not.toBeNull();
+		await db.insert(watchHistory).values({
+			userId: 'user-history-keep',
+			titleId: stored!.id,
+			watchedAt: '2026-02-01T20:00:00.000Z',
+			source: 'manual'
+		});
+
+		expect(await titleHasWatchHistory('user-history-keep', 'movie', 550)).toBe(true);
+		await clearWatchStatus('user-history-keep', 'movie', 550);
+		expect(await titleHasWatchHistory('user-history-keep', 'movie', 550)).toBe(true);
+
+		await deleteTitleWatchHistory('user-history-keep', stored!.id);
+		expect(await titleHasWatchHistory('user-history-keep', 'movie', 550)).toBe(false);
 	});
 });

@@ -336,13 +336,25 @@ export async function unmonitorRadarrMovie(config: RadarrConnection, movieId: nu
 	}
 }
 
-export async function unmonitorRadarrMovies(config: RadarrConnection, movieIds: number[]) {
+export async function setRadarrMoviesMonitored(
+	config: RadarrConnection,
+	movieIds: number[],
+	monitored: boolean
+) {
 	const ids = [...new Set(movieIds.filter((id) => Number.isInteger(id) && id > 0))];
 	if (ids.length === 0) return;
 	await radarrRequest(config, '/api/v3/movie/editor', {
 		method: 'PUT',
-		body: { movieIds: ids, monitored: false }
+		body: { movieIds: ids, monitored }
 	});
+}
+
+export async function unmonitorRadarrMovies(config: RadarrConnection, movieIds: number[]) {
+	await setRadarrMoviesMonitored(config, movieIds, false);
+}
+
+export async function monitorRadarrMovies(config: RadarrConnection, movieIds: number[]) {
+	await setRadarrMoviesMonitored(config, movieIds, true);
 }
 
 export async function deleteRadarrMovie(config: RadarrConnection, movieId: number) {

@@ -3,6 +3,7 @@
 	import WatchDateModal from '#lib/components/WatchDateModal.svelte';
 	import WatchHistoryModal from '#lib/components/WatchHistoryModal.svelte';
 	import { fetchSeasonEpisodes, logEpisodesWatched } from '#lib/episodes.remote.js';
+	import { getTitleWatchState } from '#lib/history.remote.js';
 	import {
 		tmdbImage,
 		type DateChoice,
@@ -240,7 +241,14 @@
 		else if (!gapOpen && node.open) node.close();
 	}
 
-	function onHistoryChanged(count: number) {
+	async function onHistoryChanged(
+		count: number,
+		status?: {
+			watchStatus: WatchStatus | null;
+			manualStatus: ManualStatus | null;
+			listed: boolean;
+		}
+	) {
 		if (!history) return;
 		const key = episodeKey(history.seasonNumber, history.episodeNumber);
 		const previous = episodeWatchedState[key] ?? episodeWatched[key] ?? 0;
@@ -250,6 +258,16 @@
 		if (previous === 0 && count > 0) distinct += 1;
 		if (previous > 0 && count === 0) distinct = Math.max(0, distinct - 1);
 		seasonWatchedState = { ...seasonWatchedState, [seasonNumber]: distinct };
+		if (status) {
+			onStatus?.(status);
+			return;
+		}
+		const next = await getTitleWatchState({ mediaType: 'tv', tmdbId });
+		onStatus?.({
+			watchStatus: next.watchStatus,
+			manualStatus: next.manualStatus,
+			listed: next.listed
+		});
 	}
 </script>
 
