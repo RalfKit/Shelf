@@ -1,4 +1,8 @@
+import { normalizeRequestError, serviceErrorMessage } from './http-error.js';
+import { logRequestFailure } from './log.js';
+
 const TRAKT_BASE = 'https://api.trakt.tv';
+const TRAKT_TIMEOUT_MS = 20000;
 
 export type TraktTokens = {
 	access_token: string;
@@ -47,30 +51,8 @@ function traktHeaders(clientId: string, accessToken?: string) {
 	return headers;
 }
 
-function causeChain(error: unknown) {
-	const parts: string[] = [];
-	const seen = new Set<unknown>();
-	let current: unknown = error;
-	while (current && typeof current === 'object' && !seen.has(current)) {
-		seen.add(current);
-		const entry = current as { code?: string; message?: string; cause?: unknown };
-		const bits = [entry.code, entry.message]
-			.filter((value) => value !== undefined && value !== '')
-			.map(String);
-		if (bits.length > 0) parts.push(bits.join(' '));
-		current = entry.cause;
-	}
-	return parts;
-}
-
 export function traktErrorMessage(error: unknown) {
-	if (error instanceof Error && error.message.startsWith('Trakt-Anfrage fehlgeschlagen:')) {
-		return error.message;
-	}
-	console.error('[trakt]', error);
-	const chain = causeChain(error);
-	const detail = chain.find((part) => part !== 'fetch failed') ?? chain[0] ?? 'Unbekannter Fehler';
-	return `Trakt-Anfrage fehlgeschlagen: ${detail}.`;
+	return serviceErrorMessage('Trakt', error);
 }
 
 function sleep(ms: number) {
@@ -96,19 +78,36 @@ async function traktFetch(
 				method: options?.method ?? 'GET',
 				headers: traktHeaders(clientId, options?.accessToken),
 				body: options?.body === undefined ? undefined : JSON.stringify(options.body),
-				signal: AbortSignal.timeout(20000)
+				signal: AbortSignal.timeout(TRAKT_TIMEOUT_MS)
 			});
 			if (response.status === 429) {
 				const retry = Number(response.headers.get('retry-after') ?? '2');
 				await sleep(Math.max(1, Number.isFinite(retry) ? retry : 2) * 1000);
 				continue;
 			}
+			if (!response.ok) {
+				const error = new Error(`Trakt antwortete mit ${response.status}`) as Error & {
+					status: number;
+				};
+				error.status = response.status;
+				logRequestFailure('trakt', error, { fallbackAction: 'Anfrage' });
+			}
 			return response;
 		} catch (error) {
-			if (attempt === 3) throw new Error(traktErrorMessage(error), { cause: error });
+			const normalized = normalizeRequestError(error, TRAKT_TIMEOUT_MS);
+			if (attempt === 3) {
+				logRequestFailure('trakt', normalized, {
+					timeoutMs: TRAKT_TIMEOUT_MS,
+					fallbackAction: 'Anfrage'
+				});
+				throw new Error(traktErrorMessage(normalized), { cause: error });
+			}
 			await sleep(500 * (attempt + 1));
 		}
 	}
+	const error = new Error('Trakt antwortete mit 429') as Error & { status: number };
+	error.status = 429;
+	logRequestFailure('trakt', error, { fallbackAction: 'Anfrage' });
 	throw new Error('Trakt-Anfrage fehlgeschlagen: Zu viele Anfragen.');
 }
 

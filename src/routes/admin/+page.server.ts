@@ -64,6 +64,7 @@ import { isInputError, readAccount, readPassword } from '#lib/server/users.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth';
 import type { Actions, PageServerLoad } from './$types';
+import { logInfo } from '#lib/server/log.js';
 
 function requireAdmin(locals: App.Locals) {
 	if (!locals.user) redirect(303, '/login');
@@ -263,6 +264,7 @@ export const actions: Actions = {
 			clearKey: form.get('clearKey') === 'on',
 			allowInsecureTls: form.get('allowInsecureTls') === 'on'
 		});
+		logInfo('admin', 'Jellyfin-Einstellungen gespeichert');
 		return { saved: 'Jellyfin gespeichert.' };
 	},
 	sonarr: async ({ request, locals }) => {
@@ -331,6 +333,7 @@ export const actions: Actions = {
 			searchOnAdd: form.get('searchOnAdd') === 'on',
 			syncIntervalMinutes: interval
 		});
+		logInfo('admin', 'Sonarr-Einstellungen gespeichert');
 		return { saved: 'Sonarr gespeichert.' };
 	},
 	radarr: async ({ request, locals }) => {
@@ -399,6 +402,7 @@ export const actions: Actions = {
 			searchOnAdd: form.get('searchOnAdd') === 'on',
 			syncIntervalMinutes: interval
 		});
+		logInfo('admin', 'Radarr-Einstellungen gespeichert');
 		return { saved: 'Radarr gespeichert.' };
 	},
 	trakt: async ({ request, locals }) => {
@@ -408,6 +412,7 @@ export const actions: Actions = {
 			clientId: String(form.get('clientId') ?? ''),
 			clearKey: form.get('clearKey') === 'on'
 		});
+		logInfo('admin', 'Trakt-Einstellungen gespeichert');
 		return { saved: 'Trakt gespeichert.' };
 	},
 	sonarrWatchlist: async ({ request, locals }) => {

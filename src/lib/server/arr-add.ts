@@ -22,6 +22,7 @@ import {
 	sonarrErrorMessage
 } from './sonarr.js';
 import { resolveTvdbId, sonarrMatchForTitle, upsertSonarrSeries } from './sonarr-sync.js';
+import { logWarn, withLogContext } from './log.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 
 export type ArrAddResult =
@@ -73,6 +74,14 @@ export async function addMovieToRadarrLibrary(
 	tmdbId: number,
 	userId: string
 ): Promise<ArrAddResult> {
+	const stored = await findTitle('movie', tmdbId);
+	return withLogContext(
+		{ action: 'Film hinzufügen', tmdbId, title: stored?.title, user: userId },
+		() => addMovieToRadarrLibraryInner(tmdbId, userId)
+	);
+}
+
+async function addMovieToRadarrLibraryInner(tmdbId: number, userId: string): Promise<ArrAddResult> {
 	const connection = await effectiveRadarrConnection();
 	const row = await radarrConfigRow();
 	if (!connection) return { status: 'skipped', reason: 'unconfigured' };
@@ -138,6 +147,17 @@ export async function addSeriesToSonarrLibrary(
 	tmdbId: number,
 	userId: string
 ): Promise<ArrAddResult> {
+	const storedTitle = await findTitle('series', tmdbId);
+	return withLogContext(
+		{ action: 'Serie hinzufügen', tmdbId, title: storedTitle?.title, user: userId },
+		() => addSeriesToSonarrLibraryInner(tmdbId, userId)
+	);
+}
+
+async function addSeriesToSonarrLibraryInner(
+	tmdbId: number,
+	userId: string
+): Promise<ArrAddResult> {
 	const connection = await effectiveSonarrConnection();
 	const row = await sonarrConfigRow();
 	if (!connection) return { status: 'skipped', reason: 'unconfigured' };
@@ -200,8 +220,9 @@ export async function addSeriesToSonarrLibrary(
 				try {
 					await searchSonarrSeries(connection, created.id);
 				} catch (cause) {
-					console.warn(
-						`[arr] watchlist-add: Sonarr search failed for tmdb:${tmdbId}: ${sonarrErrorMessage(cause)}`
+					logWarn(
+						'sonarr',
+						`Watchlist: Suche starten fehlgeschlagen (TMDB ${tmdbId}): ${sonarrErrorMessage(cause)}`
 					);
 				}
 			}

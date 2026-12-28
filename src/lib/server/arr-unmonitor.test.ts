@@ -222,7 +222,7 @@ describe('Radarr watched unmonitor', () => {
 		).resolves.toBeUndefined();
 		expect(radarrClient.unmonitorRadarrMovies).not.toHaveBeenCalled();
 		expect(console.warn).toHaveBeenCalledWith(
-			'[arr] mark-watched: Radarr movie missing tmdb:438631 (Dune)'
+			'[radarr] Als gesehen markieren: Film fehlt: „Dune“, TMDB 438631'
 		);
 	});
 
@@ -239,7 +239,7 @@ describe('Radarr watched unmonitor', () => {
 			)
 		).resolves.toBeUndefined();
 		expect(console.warn).toHaveBeenCalledWith(
-			'[arr] jellyfin-sync: Radarr library lookup failed: Radarr antwortete mit 503.'
+			'[radarr] Jellyfin-Sync: Bibliothek laden fehlgeschlagen: HTTP 503'
 		);
 	});
 });
@@ -467,7 +467,7 @@ describe('re-monitor after deleting watch history', () => {
 			)
 		).resolves.toBeUndefined();
 		expect(console.warn).toHaveBeenCalledWith(
-			'[arr] delete-history: Radarr remonitor failed for tmdb:438631 (Dune): Radarr antwortete mit 503.'
+			'[radarr] Verlauf löschen: Überwachung wiederherstellen fehlgeschlagen („Dune“, TMDB 438631): HTTP 503'
 		);
 	});
 });
@@ -700,7 +700,7 @@ describe('dropped status Arr sync', () => {
 			})
 		).resolves.toBeUndefined();
 		expect(console.warn).toHaveBeenCalledWith(
-			'[arr] status-change: Sonarr status sync failed for tmdb:70523 (Dark): Sonarr antwortete mit 503.'
+			'[sonarr] Status ändern: Statusabgleich fehlgeschlagen („Dark“, TMDB 70523): HTTP 503'
 		);
 	});
 });

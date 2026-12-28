@@ -15,6 +15,7 @@ import {
 	testSonarrConnection,
 	type SonarrSeries
 } from './sonarr.js';
+import { formatDuration, logError, logInfo, logWarn, withLogContext } from './log.js';
 import { findTmdbIdByTvdb, getTitle, getTvExternalIds, tmdbLanguage } from './tmdb.js';
 
 type SyncResult = {
@@ -186,17 +187,28 @@ export async function importSonarrWatchlist() {
 	setProgress({ phase: 'TMDB', processed: 0, total: rows.length });
 	const resolved: { tmdbId: number; tvdbId: number }[] = [];
 	let processed = 0;
-	await mapPool(rows, 4, async (row) => {
-		try {
-			const tmdbId = await resolveSonarrTmdbId(row);
-			if (tmdbId) resolved.push({ tmdbId, tvdbId: row.tvdbId });
-		} catch {
-			// skip series TMDB cannot match
-		}
-		processed += 1;
-		setProgress({ processed });
-		await yieldLoop();
+	const matchFailures: string[] = [];
+	await withLogContext({ quietRequests: true }, async () => {
+		await mapPool(rows, 4, async (row) => {
+			try {
+				const tmdbId = await resolveSonarrTmdbId(row);
+				if (tmdbId) resolved.push({ tmdbId, tvdbId: row.tvdbId });
+			} catch {
+				matchFailures.push(`TVDB ${row.tvdbId}`);
+			}
+			processed += 1;
+			setProgress({ processed });
+			await yieldLoop();
+		});
 	});
+	if (matchFailures.length === 1) {
+		logWarn('tmdb', `Watchlist-Sync: TMDB-Zuordnung fehlgeschlagen (${matchFailures[0]})`);
+	} else if (matchFailures.length > 1) {
+		logWarn(
+			'tmdb',
+			`Watchlist-Sync: ${matchFailures.length} Serien ohne TMDB-Zuordnung, z. B. ${matchFailures.slice(0, 3).join(', ')}`
+		);
+	}
 
 	const unique = new Map<number, number>();
 	for (const item of resolved) unique.set(item.tmdbId, item.tvdbId);
@@ -207,17 +219,29 @@ export async function importSonarrWatchlist() {
 	}
 	setProgress({ phase: 'Titel laden', processed: 0, total: missing.length });
 	let hydrated = 0;
-	await mapPool(missing, 4, async (tmdbId) => {
-		try {
-			const remote = await getTitle('tv', tmdbId, tmdbLanguage(language));
-			if (remote.ok) await upsertTitle(remote.title, language);
-		} catch {
-			// skip titles TMDB cannot hydrate
-		}
-		hydrated += 1;
-		setProgress({ processed: hydrated });
-		await yieldLoop();
+	const hydrateFailures: string[] = [];
+	await withLogContext({ quietRequests: true }, async () => {
+		await mapPool(missing, 4, async (tmdbId) => {
+			try {
+				const remote = await getTitle('tv', tmdbId, tmdbLanguage(language));
+				if (remote.ok) await upsertTitle(remote.title, language);
+				else if (remote.reason !== 'missing-key') hydrateFailures.push(`TMDB ${tmdbId}`);
+			} catch {
+				hydrateFailures.push(`TMDB ${tmdbId}`);
+			}
+			hydrated += 1;
+			setProgress({ processed: hydrated });
+			await yieldLoop();
+		});
 	});
+	if (hydrateFailures.length === 1) {
+		logWarn('tmdb', `Watchlist-Sync: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+	} else if (hydrateFailures.length > 1) {
+		logWarn(
+			'tmdb',
+			`Watchlist-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+		);
+	}
 
 	for (const [tmdbId, tvdbId] of unique) {
 		const stored = await findTitle('series', tmdbId);
@@ -280,6 +304,10 @@ export async function importSonarrWatchlist() {
 async function runSync(): Promise<SyncResult> {
 	const connection = await effectiveSonarrConnection();
 	if (!connection) return { ok: false, summary: '', error: 'Sonarr ist nicht eingerichtet.' };
+
+	const started = Date.now();
+	const previousCount = (await db.select({ sonarrId: sonarrSeries.sonarrId }).from(sonarrSeries))
+		.length;
 
 	try {
 		setProgress({ phase: 'Verbindung', processed: 0, total: 0 });
@@ -344,9 +372,13 @@ async function runSync(): Promise<SyncResult> {
 				lastSyncError: null
 			})
 			.where(eq(sonarrConfig.id, 1));
+		if (watchlistAdded > 0 || stale.length > 0 || series.length !== previousCount) {
+			logInfo('sonarr', `Sync: ${summary} (${formatDuration(Date.now() - started)})`);
+		}
 		return { ok: true, summary };
 	} catch (cause) {
 		const message = sonarrErrorMessage(cause);
+		logError('sonarr', `Sync fehlgeschlagen: ${message}`, cause);
 		await db
 			.update(sonarrConfig)
 			.set({
@@ -368,10 +400,12 @@ export async function syncSonarr() {
 		total: 0,
 		startedAt: stamp()
 	});
-	const pending = runSync().finally(() => {
-		syncGlobal.shelfSonarrSync = undefined;
-		setProgress({ ...idleProgress });
-	});
+	const pending = withLogContext({ action: 'Sync', quietRequests: true }, () => runSync()).finally(
+		() => {
+			syncGlobal.shelfSonarrSync = undefined;
+			setProgress({ ...idleProgress });
+		}
+	);
 	syncGlobal.shelfSonarrSync = pending;
 	return pending;
 }

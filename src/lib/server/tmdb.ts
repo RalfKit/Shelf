@@ -1,4 +1,6 @@
 import { TMDB_API_KEY } from '$app/env/private';
+import { normalizeRequestError } from './http-error.js';
+import { logRequestFailure, withLogContext } from './log.js';
 import {
 	yearFrom,
 	type CastMember,
@@ -158,9 +160,18 @@ async function tmdbGet(
 	try {
 		const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
 		if (response.status === 404) return { ok: false, reason: 'not-found' };
-		if (!response.ok) return { ok: false, reason: 'unavailable' };
+		if (!response.ok) {
+			const error = new Error(`TMDB antwortete mit ${response.status}`) as Error & {
+				status: number;
+			};
+			error.status = response.status;
+			logRequestFailure('tmdb', error, { timeoutMs: 10000, fallbackAction: 'Titel laden' });
+			return { ok: false, reason: 'unavailable' };
+		}
 		return { ok: true, body: await response.json() };
-	} catch {
+	} catch (error) {
+		const normalized = normalizeRequestError(error, 10000);
+		logRequestFailure('tmdb', normalized, { timeoutMs: 10000, fallbackAction: 'Titel laden' });
 		return { ok: false, reason: 'unavailable' };
 	}
 }
@@ -179,7 +190,9 @@ export async function getSeasonEpisodes(
 	seasonNumber: number,
 	language: string
 ): Promise<{ ok: true; episodes: SeasonEpisode[] } | { ok: false; reason: TmdbFailure }> {
-	const response = await tmdbGet(`tv/${tvId}/season/${seasonNumber}`, { language });
+	const response = await withLogContext({ tmdbId: tvId }, () =>
+		tmdbGet(`tv/${tvId}/season/${seasonNumber}`, { language })
+	);
 	if (!response.ok) return response;
 	const body = response.body as {
 		episodes?: {
@@ -456,6 +469,15 @@ export async function getTitle(
 	tmdbId: number,
 	language: string,
 	extras = false
+): Promise<{ ok: true; title: TitleInfo } | { ok: false; reason: TmdbFailure }> {
+	return withLogContext({ tmdbId }, () => loadTitle(mediaType, tmdbId, language, extras));
+}
+
+async function loadTitle(
+	mediaType: MediaType,
+	tmdbId: number,
+	language: string,
+	extras: boolean
 ): Promise<{ ok: true; title: TitleInfo } | { ok: false; reason: TmdbFailure }> {
 	const path = mediaType === 'movie' ? `movie/${tmdbId}` : `tv/${tmdbId}`;
 	const params: Record<string, string> = { language };

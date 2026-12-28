@@ -1,4 +1,11 @@
 import https from 'node:https';
+import {
+	normalizeRequestError,
+	requestTimeoutMs,
+	serviceErrorMessage,
+	timeoutError
+} from './http-error.js';
+import { logRequestFailure } from './log.js';
 
 export type JellyfinConnection = {
 	url: string;
@@ -74,45 +81,12 @@ const jellyfinHeaders = (apiKey: string) => ({
 	Authorization: `MediaBrowser Token="${apiKey}", Client="Shelf", Device="Shelf Server", DeviceId="shelf-server", Version="1.0.0"`
 });
 
-function causeChain(error: unknown) {
-	const parts: string[] = [];
-	const seen = new Set<unknown>();
-	let current: unknown = error;
-	while (current && typeof current === 'object' && !seen.has(current)) {
-		seen.add(current);
-		const entry = current as {
-			code?: string;
-			message?: string;
-			errno?: number;
-			hostname?: string;
-			port?: number;
-			cause?: unknown;
-		};
-		const bits = [entry.code, entry.message, entry.errno, entry.hostname, entry.port]
-			.filter((value) => value !== undefined && value !== '')
-			.map(String);
-		if (bits.length > 0) parts.push(bits.join(' '));
-		current = entry.cause;
-	}
-	return parts;
-}
-
 export function jellyfinErrorMessage(error: unknown) {
-	if (error instanceof Error && error.message.startsWith('Jellyfin-Anfrage fehlgeschlagen:')) {
-		return error.message;
-	}
-	console.error('[jellyfin]', error);
-	const chain = causeChain(error);
-	const detail = chain.find((part) => part !== 'fetch failed') ?? chain[0] ?? 'Unbekannter Fehler';
-	const tls = /CERT|TLS|SSL|UNABLE_TO_VERIFY|SELF_SIGNED|ALTNAME/i.test(chain.join(' '));
-	const hint = tls
-		? ' Lokale/selbstsignierte Zertifikate erlauben, oder NODE_OPTIONS=--use-system-ca bzw. NODE_EXTRA_CA_CERTS setzen.'
-		: '';
-	return `Jellyfin-Anfrage fehlgeschlagen: ${detail}.${hint}`;
+	return serviceErrorMessage('Jellyfin', error);
 }
 
-function requestTimeout(config: JellyfinConnection) {
-	return config.timeoutMs && config.timeoutMs > 0 ? config.timeoutMs : 20000;
+function requestTimeout(config: JellyfinConnection, fallback = 20000) {
+	return requestTimeoutMs(config.timeoutMs, fallback);
 }
 
 function insecureGet(
@@ -152,7 +126,7 @@ function insecureGet(
 		);
 		request.on('timeout', () => {
 			request.destroy();
-			reject(new Error('Zeitüberschreitung bei der Jellyfin-Anfrage.'));
+			reject(timeoutError(timeoutMs));
 		});
 		request.on('error', reject);
 		request.end();
@@ -166,10 +140,10 @@ async function jellyfinGet<T>(
 ) {
 	const url = new URL(`${normalizeUrl(config.url)}${path}`);
 	for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, value);
+	const timeoutMs = requestTimeout(config, path.includes('/Items') ? 60000 : 20000);
 	try {
 		let status = 0;
 		let body = '';
-		const timeoutMs = requestTimeout(config);
 		if (config.allowInsecureTls && url.protocol === 'https:') {
 			const response = await insecureGet(url, config.apiKey, timeoutMs);
 			status = response.status;
@@ -182,11 +156,19 @@ async function jellyfinGet<T>(
 			status = response.status;
 			body = await response.text();
 		}
-		if (status < 200 || status >= 300) throw new Error(`Jellyfin antwortete mit ${status}.`);
+		if (status < 200 || status >= 300) {
+			const error = new Error(`Jellyfin antwortete mit ${status}.`) as Error & { status: number };
+			error.status = status;
+			throw error;
+		}
 		return JSON.parse(body) as T;
 	} catch (error) {
-		if (error instanceof Error && error.message.startsWith('Jellyfin antwortete')) throw error;
-		throw new Error(jellyfinErrorMessage(error), { cause: error });
+		const normalized = normalizeRequestError(error, timeoutMs);
+		logRequestFailure('jellyfin', normalized, { timeoutMs, fallbackAction: 'Anfrage' });
+		if (normalized instanceof Error && normalized.message.startsWith('Jellyfin antwortete')) {
+			throw normalized;
+		}
+		throw new Error(jellyfinErrorMessage(normalized), { cause: error });
 	}
 }
 

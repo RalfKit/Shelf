@@ -30,6 +30,7 @@ import { user } from '#lib/server/db/schema.js';
 import { themeFor } from '#lib/server/catalog.js';
 import { registrationOpen } from '#lib/server/settings.js';
 import { themePreference } from '#lib/theme.js';
+import { logError, logInfo, withLogContext } from '#lib/server/log.js';
 
 async function hasUsers() {
 	const existing = await db.select({ id: user.id }).from(user).limit(1);
@@ -44,12 +45,12 @@ function checkJellyfinOnStartup() {
 		const connection = await effectiveJellyfinConnection();
 		if (!connection) return;
 		try {
-			const info = await testJellyfinConnection(connection);
-			console.log(
-				`[jellyfin] Verbunden mit ${info.name} (${info.version || 'unbekannte Version'})`
+			const info = await withLogContext({ action: 'Verbindungstest', quietRequests: true }, () =>
+				testJellyfinConnection(connection)
 			);
+			logInfo('jellyfin', `Verbunden mit ${info.name} (${info.version || 'unbekannte Version'})`);
 		} catch (cause) {
-			console.error(`[jellyfin] Verbindung fehlgeschlagen: ${jellyfinErrorMessage(cause)}`);
+			logError('jellyfin', `Verbindung fehlgeschlagen: ${jellyfinErrorMessage(cause)}`, cause);
 		}
 	})();
 }
@@ -62,12 +63,12 @@ function checkSonarrOnStartup() {
 		const connection = await effectiveSonarrConnection();
 		if (!connection) return;
 		try {
-			const info = await testSonarrConnection(connection);
-			console.log(
-				`[sonarr] Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`
+			const info = await withLogContext({ action: 'Verbindungstest', quietRequests: true }, () =>
+				testSonarrConnection(connection)
 			);
+			logInfo('sonarr', `Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`);
 		} catch (cause) {
-			console.error(`[sonarr] Verbindung fehlgeschlagen: ${sonarrErrorMessage(cause)}`);
+			logError('sonarr', `Verbindung fehlgeschlagen: ${sonarrErrorMessage(cause)}`, cause);
 		}
 	})();
 }
@@ -80,12 +81,12 @@ function checkRadarrOnStartup() {
 		const connection = await effectiveRadarrConnection();
 		if (!connection) return;
 		try {
-			const info = await testRadarrConnection(connection);
-			console.log(
-				`[radarr] Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`
+			const info = await withLogContext({ action: 'Verbindungstest', quietRequests: true }, () =>
+				testRadarrConnection(connection)
 			);
+			logInfo('radarr', `Verbunden mit ${info.appName} (${info.version || 'unbekannte Version'})`);
 		} catch (cause) {
-			console.error(`[radarr] Verbindung fehlgeschlagen: ${radarrErrorMessage(cause)}`);
+			logError('radarr', `Verbindung fehlgeschlagen: ${radarrErrorMessage(cause)}`, cause);
 		}
 	})();
 }
