@@ -18,12 +18,11 @@
 	type WatchlistItem = (typeof data.items)[number];
 
 	let extra = $state<WatchlistItem[]>([]);
+	let extraStatus = $state<WatchStatus | 'all' | null>(null);
 	let loadError = $state<string | null>(null);
 	let loadingMore = $state(false);
 	let hasMore = $state(untrack(() => data.hasMore));
 	let sentinel = $state<HTMLElement | null>(null);
-
-	let loaded = $derived([...data.items, ...extra]);
 
 	function itemId(item: { mediaType: string; tmdbId: number }) {
 		return `${item.mediaType}-${item.tmdbId}`;
@@ -42,6 +41,8 @@
 	let activeStatus = $derived<WatchStatus | 'all'>(
 		data.status === 'all' || isWatchStatus(data.status) ? data.status : 'all'
 	);
+	let loaded = $derived([...data.items, ...(extraStatus === activeStatus ? extra : [])]);
+	let shownHasMore = $derived(extraStatus === activeStatus ? hasMore : data.hasMore);
 
 	snapshot({
 		id: 'watchlist-page',
@@ -54,18 +55,25 @@
 		restore: (value) => {
 			if (value.status !== activeStatus) return;
 			extra = value.extra;
+			extraStatus = value.status;
 			hasMore = value.hasMore;
 			queueMicrotask(() => window.scrollTo(0, value.scrollY));
 		},
 		reset: () => {
 			extra = [];
+			extraStatus = null;
 			hasMore = data.hasMore;
 			loadError = null;
 		}
 	});
 
 	async function loadMore() {
-		if (!hasMore || loadingMore) return;
+		if (!shownHasMore || loadingMore) return;
+		if (extraStatus !== activeStatus) {
+			extra = [];
+			extraStatus = activeStatus;
+			hasMore = data.hasMore;
+		}
 		loadingMore = true;
 		try {
 			const page = await loadMoreWatchlist({ status: activeStatus, offset: loaded.length });
@@ -196,7 +204,7 @@
 				</PosterCard>
 			{/each}
 		</ul>
-		{#if hasMore}
+		{#if shownHasMore}
 			<div class="grid justify-items-center gap-3 py-2" {@attach observeMore}>
 				{#if loadingMore}
 					<span class="loading loading-md loading-spinner" aria-label="Weitere Titel werden geladen"

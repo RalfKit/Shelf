@@ -21,6 +21,7 @@
 	type HistoryEntry = (typeof data.items)[number];
 
 	let extra = $state<HistoryEntry[]>([]);
+	let extraKey = $state<string | null>(null);
 	let removed = $state<Record<number, true>>({});
 	let pending = $state<Record<number, boolean>>({});
 	let deleteError = $state<string | null>(null);
@@ -29,8 +30,12 @@
 	let hasMore = $state(untrack(() => data.hasMore));
 	let totalCount = $state(untrack(() => data.totalCount));
 
-	let loaded = $derived([...data.items, ...extra]);
+	let sentinel = $state<HTMLElement | null>(null);
+	let filterKey = $derived(`${data.tab}|${data.source ?? ''}|${data.query}`);
+	let loaded = $derived([...data.items, ...(extraKey === filterKey ? extra : [])]);
 	let visible = $derived(loaded.filter((entry) => !removed[entry.id]));
+	let shownHasMore = $derived(extraKey === filterKey ? hasMore : data.hasMore);
+	let shownTotal = $derived(extraKey === filterKey ? totalCount : data.totalCount);
 	let cursor = $derived.by(() => {
 		const last = loaded.at(-1);
 		return last
@@ -42,8 +47,6 @@
 				}
 			: null;
 	});
-	let sentinel = $state<HTMLElement | null>(null);
-	let filterKey = $derived(`${data.tab}|${data.source ?? ''}|${data.query}`);
 
 	const tabs = [
 		{ id: 'dated', label: 'Mit Datum' },
@@ -79,6 +82,7 @@
 		restore: (value) => {
 			if (value.filterKey !== filterKey) return;
 			extra = value.extra;
+			extraKey = value.filterKey;
 			removed = value.removed;
 			hasMore = value.hasMore;
 			totalCount = value.totalCount;
@@ -86,6 +90,7 @@
 		},
 		reset: () => {
 			extra = [];
+			extraKey = null;
 			removed = {};
 			hasMore = data.hasMore;
 			totalCount = data.totalCount;
@@ -113,7 +118,13 @@
 	}
 
 	async function loadMore() {
-		if (!hasMore || loadingMore || !cursor) return;
+		if (!shownHasMore || loadingMore || !cursor) return;
+		if (extraKey !== filterKey) {
+			extra = [];
+			extraKey = filterKey;
+			hasMore = data.hasMore;
+			totalCount = data.totalCount;
+		}
 		loadingMore = true;
 		try {
 			const page = await loadMoreHistory({
@@ -162,6 +173,10 @@
 		try {
 			await deleteHistoryEntry({ id });
 			removed[id] = true;
+			if (extraKey !== filterKey) {
+				totalCount = data.totalCount;
+				extraKey = filterKey;
+			}
 			totalCount = Math.max(0, totalCount - 1);
 			deleteError = null;
 		} catch (cause) {
@@ -186,8 +201,8 @@
 		<h1 class="text-2xl font-semibold">Verlauf</h1>
 		<p class="mt-1 text-sm opacity-70">
 			Chronologische Liste dessen, was du gesehen hast.
-			{#if totalCount > 0}
-				· {formatCount(totalCount)} {totalCount === 1 ? 'Eintrag' : 'Einträge'}
+			{#if shownTotal > 0}
+				· {formatCount(shownTotal)} {shownTotal === 1 ? 'Eintrag' : 'Einträge'}
 			{/if}
 		</p>
 	</div>
@@ -255,7 +270,7 @@
 		<p class="alert alert-error" role="alert"><span>{loadError}</span></p>
 	{/if}
 
-	{#if visible.length === 0 && !hasMore}
+	{#if visible.length === 0 && !shownHasMore}
 		<div
 			class="rounded-box border border-dashed border-base-300 bg-base-100 px-6 py-16 text-center"
 		>
@@ -344,7 +359,7 @@
 				</li>
 			{/each}
 		</ul>
-		{#if hasMore}
+		{#if shownHasMore}
 			<div class="grid justify-items-center gap-3 py-2" {@attach observeMore}>
 				{#if loadingMore}
 					<span
