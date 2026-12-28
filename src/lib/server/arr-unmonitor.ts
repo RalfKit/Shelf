@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { db } from './db/index.js';
-import { radarrMovies, titles, watchHistory, watchlist } from './db/schema.js';
+import { radarrMovies, sonarrSeries, titles, watchHistory, watchlist } from './db/schema.js';
 import { effectiveRadarrConnection, radarrConfigRow } from './radarr-config.js';
 import {
 	getRadarrMovies,
@@ -14,8 +14,10 @@ import {
 	getSonarrEpisodes,
 	getSonarrSeries,
 	monitorSonarrEpisodes,
+	monitorSonarrSeries,
 	sonarrErrorMessage,
 	unmonitorSonarrEpisodes,
+	unmonitorSonarrSeries,
 	type SonarrSeries
 } from './sonarr.js';
 
@@ -490,4 +492,116 @@ export async function unmonitorExistingWatchesAfterAdd(
 	if (!title) return;
 	const watches = await userWatchRefs(userId, title.id);
 	await unmonitorWatchedTitles(userId, watches, 'watchlist-add');
+}
+
+async function otherUsersHaveActiveTitle(titleId: number, exceptUserId: string) {
+	const [row] = await db
+		.select({ userId: watchlist.userId })
+		.from(watchlist)
+		.where(
+			and(
+				eq(watchlist.titleId, titleId),
+				ne(watchlist.userId, exceptUserId),
+				inArray(watchlist.status, [...activeWatchlistStatuses])
+			)
+		)
+		.limit(1);
+	return Boolean(row);
+}
+
+async function setSonarrCacheMonitored(sonarrId: number, monitored: boolean) {
+	await db
+		.update(sonarrSeries)
+		.set({ monitored, updatedAt: new Date().toISOString() })
+		.where(eq(sonarrSeries.sonarrId, sonarrId));
+}
+
+async function applyDroppedSync(input: {
+	userId: string;
+	titleId: number;
+	previousStatus: string | null;
+	nextStatus: string | null;
+}) {
+	const droppedNow = input.nextStatus === 'dropped';
+	const resumed =
+		input.previousStatus === 'dropped' &&
+		(input.nextStatus === 'planned' || input.nextStatus === 'watching');
+	if (!droppedNow && !resumed) return;
+
+	const title = (await loadTitles([input.titleId])).get(input.titleId);
+	if (!title) return;
+
+	if (title.kind === 'movie') {
+		const row = await radarrConfigRow();
+		if (row.watchedAction !== 'unmonitor') return;
+		const connection = await effectiveRadarrConnection();
+		if (!connection) return;
+		try {
+			const movies = await radarrMoviesByTmdb(connection);
+			const match = movies.get(title.tmdbId);
+			if (!match) {
+				warn('status-change', `Radarr movie missing tmdb:${title.tmdbId} (${title.title})`);
+				return;
+			}
+			if (droppedNow) {
+				if (await otherUsersNeedMovie(title.id, input.userId)) return;
+				if (!match.monitored) return;
+				await unmonitorRadarrMovies(connection, [match.id]);
+				await setRadarrCacheMonitored([match.id], false);
+				return;
+			}
+			const watches = await userWatchRefs(input.userId, title.id);
+			if (watches.length > 0 || match.monitored) return;
+			await monitorRadarrMovies(connection, [match.id]);
+			await setRadarrCacheMonitored([match.id], true);
+		} catch (cause) {
+			warn(
+				'status-change',
+				`Radarr status sync failed for tmdb:${title.tmdbId} (${title.title}): ${radarrErrorMessage(cause)}`
+			);
+		}
+		return;
+	}
+
+	const row = await sonarrConfigRow();
+	if (row.watchedAction !== 'unmonitor') return;
+	const connection = await effectiveSonarrConnection();
+	if (!connection) return;
+	try {
+		const library = await getSonarrSeries(connection);
+		const match = matchSonarrSeries(library, title.tmdbId, title.tvdbId);
+		if (!match) {
+			warn('status-change', `Sonarr series missing tmdb:${title.tmdbId} (${title.title})`);
+			return;
+		}
+		if (droppedNow) {
+			if (await otherUsersHaveActiveTitle(title.id, input.userId)) return;
+			if (!match.monitored) return;
+			await unmonitorSonarrSeries(connection, match.id);
+			await setSonarrCacheMonitored(match.id, false);
+			return;
+		}
+		if (match.monitored) return;
+		await monitorSonarrSeries(connection, match.id);
+		await setSonarrCacheMonitored(match.id, true);
+	} catch (cause) {
+		warn(
+			'status-change',
+			`Sonarr status sync failed for tmdb:${title.tmdbId} (${title.title}): ${sonarrErrorMessage(cause)}`
+		);
+	}
+}
+
+export async function syncArrForWatchStatusChange(input: {
+	userId: string;
+	titleId: number;
+	previousStatus: string | null;
+	nextStatus: string | null;
+}) {
+	try {
+		await applyDroppedSync(input);
+	} catch (cause) {
+		const message = cause instanceof Error ? cause.message : 'unknown error';
+		warn('status-change', `status sync failed for user ${input.userId}: ${message}`);
+	}
 }

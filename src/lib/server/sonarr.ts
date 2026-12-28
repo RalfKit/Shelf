@@ -322,7 +322,11 @@ export async function getSonarrSeriesById(config: SonarrConnection, seriesId: nu
 	}
 }
 
-export async function unmonitorSonarrSeries(config: SonarrConnection, seriesId: number) {
+async function setSonarrSeriesMonitored(
+	config: SonarrConnection,
+	seriesId: number,
+	monitored: boolean
+) {
 	try {
 		const current = await sonarrRequest<Record<string, unknown> | null>(
 			config,
@@ -334,7 +338,7 @@ export async function unmonitorSonarrSeries(config: SonarrConnection, seriesId: 
 			`/api/v3/series/${seriesId}`,
 			{
 				method: 'PUT',
-				body: { ...current, id: seriesId, monitored: false }
+				body: { ...current, id: seriesId, monitored }
 			}
 		);
 		return mapSeries(updated);
@@ -343,6 +347,14 @@ export async function unmonitorSonarrSeries(config: SonarrConnection, seriesId: 
 			return null;
 		throw error;
 	}
+}
+
+export async function unmonitorSonarrSeries(config: SonarrConnection, seriesId: number) {
+	return setSonarrSeriesMonitored(config, seriesId, false);
+}
+
+export async function monitorSonarrSeries(config: SonarrConnection, seriesId: number) {
+	return setSonarrSeriesMonitored(config, seriesId, true);
 }
 
 function mapEpisode(entry: {

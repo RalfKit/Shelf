@@ -22,7 +22,11 @@ import {
 import { computeEffectiveStatus, countWatchProgress } from './status.js';
 import { timestampsForChoice } from './watch-dates.js';
 import { shouldSkipWatchInsert } from './watch-insert.js';
-import { remonitorAfterHistoryDelete, unmonitorWatchedTitles } from './arr-unmonitor.js';
+import {
+	remonitorAfterHistoryDelete,
+	syncArrForWatchStatusChange,
+	unmonitorWatchedTitles
+} from './arr-unmonitor.js';
 
 export type { HistoryCursor };
 
@@ -274,6 +278,11 @@ export async function saveWatchStatus(
 	status: WatchStatus
 ) {
 	const titleId = await upsertTitle(title, language);
+	const [previous] = await db
+		.select({ status: watchlist.status })
+		.from(watchlist)
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
+		.limit(1);
 	const updatedAt = stamp();
 	await db
 		.insert(watchlist)
@@ -282,6 +291,12 @@ export async function saveWatchStatus(
 			target: [watchlist.userId, watchlist.titleId],
 			set: { status, updatedAt }
 		});
+	await syncArrForWatchStatusChange({
+		userId,
+		titleId,
+		previousStatus: previous?.status ?? null,
+		nextStatus: status
+	});
 }
 
 export async function listedWatchStatus(userId: string, kind: TitleKind, tmdbId: number) {
@@ -575,6 +590,11 @@ export async function setManualStatus(
 	manualStatus: ManualStatus | null
 ) {
 	const titleId = await upsertTitle(title, language);
+	const [previous] = await db
+		.select({ status: watchlist.status })
+		.from(watchlist)
+		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
+		.limit(1);
 	const updatedAt = stamp();
 	await db
 		.insert(watchlist)
@@ -597,6 +617,12 @@ export async function setManualStatus(
 			.set({ status: status.watchStatus, updatedAt })
 			.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
 	}
+	await syncArrForWatchStatusChange({
+		userId,
+		titleId,
+		previousStatus: previous?.status ?? null,
+		nextStatus: status.watchStatus
+	});
 	return status;
 }
 

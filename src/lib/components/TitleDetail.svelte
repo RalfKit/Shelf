@@ -307,6 +307,7 @@
 			listedOverrideLocal = result.listed;
 			toggleError = null;
 			toggleNotice = null;
+			await refreshArrState();
 		} catch (cause) {
 			toggleError =
 				cause instanceof Error && cause.message

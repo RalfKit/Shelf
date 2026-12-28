@@ -40,6 +40,7 @@ const sonarrClient = vi.hoisted(() => ({
 		error instanceof Error ? error.message : 'Sonarr-Fehler'
 	),
 	monitorSonarrEpisodes: vi.fn(),
+	monitorSonarrSeries: vi.fn(),
 	unmonitorSonarrEpisodes: vi.fn(),
 	unmonitorSonarrSeries: vi.fn()
 }));
@@ -51,8 +52,12 @@ vi.mock('./radarr.js', () => radarrClient);
 vi.mock('./sonarr-config.js', () => sonarrConfig);
 vi.mock('./sonarr.js', () => sonarrClient);
 
-const { remonitorAfterHistoryDelete, unmonitorExistingWatchesAfterAdd, unmonitorWatchedTitles } =
-	await import('./arr-unmonitor.js');
+const {
+	remonitorAfterHistoryDelete,
+	syncArrForWatchStatusChange,
+	unmonitorExistingWatchesAfterAdd,
+	unmonitorWatchedTitles
+} = await import('./arr-unmonitor.js');
 const { db } = await import('./db/index.js');
 const { titles, user, watchHistory, watchlist } = await import('./db/schema.js');
 
@@ -492,5 +497,121 @@ describe('unmonitor existing watches after Arr add', () => {
 		expect(sonarrClient.getSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, 4);
 		expect(sonarrClient.unmonitorSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, [11, 12]);
 		expect(sonarrClient.unmonitorSonarrSeries).not.toHaveBeenCalled();
+	});
+});
+
+describe('dropped status Arr sync', () => {
+	it('unmonitors a dropped movie and series when no other user still needs them', async () => {
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		const movieId = await createMovie();
+		const seriesId = await createSeries();
+
+		await syncArrForWatchStatusChange({
+			userId: 'user-1',
+			titleId: movieId,
+			previousStatus: 'watching',
+			nextStatus: 'dropped'
+		});
+		await syncArrForWatchStatusChange({
+			userId: 'user-1',
+			titleId: seriesId,
+			previousStatus: 'watching',
+			nextStatus: 'dropped'
+		});
+
+		expect(radarrClient.unmonitorRadarrMovies).toHaveBeenCalledWith(radarrConnection, [9]);
+		expect(sonarrClient.unmonitorSonarrSeries).toHaveBeenCalledWith(sonarrConnection, 4);
+	});
+
+	it('keeps a dropped title monitored while another user still has it planned or watching', async () => {
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		const movieId = await createMovie();
+		const seriesId = await createSeries();
+		await createUser('user-2');
+		await listTitle('user-2', movieId, 'planned');
+		await listTitle('user-2', seriesId, 'watching');
+
+		await syncArrForWatchStatusChange({
+			userId: 'user-1',
+			titleId: movieId,
+			previousStatus: 'planned',
+			nextStatus: 'dropped'
+		});
+		await syncArrForWatchStatusChange({
+			userId: 'user-1',
+			titleId: seriesId,
+			previousStatus: 'watching',
+			nextStatus: 'dropped'
+		});
+
+		expect(radarrClient.unmonitorRadarrMovies).not.toHaveBeenCalled();
+		expect(sonarrClient.unmonitorSonarrSeries).not.toHaveBeenCalled();
+	});
+
+	it('re-monitors an unwatched movie and a series when resuming from dropped', async () => {
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		radarrClient.getRadarrMovies.mockResolvedValue([{ ...radarrMovie, monitored: false }]);
+		sonarrClient.getSonarrSeries.mockResolvedValue([{ ...sonarrShow, monitored: false }]);
+		const movieId = await createMovie();
+		const seriesId = await createSeries();
+
+		await syncArrForWatchStatusChange({
+			userId: 'user-1',
+			titleId: movieId,
+			previousStatus: 'dropped',
+			nextStatus: 'planned'
+		});
+		await syncArrForWatchStatusChange({
+			userId: 'user-1',
+			titleId: seriesId,
+			previousStatus: 'dropped',
+			nextStatus: 'watching'
+		});
+
+		expect(radarrClient.monitorRadarrMovies).toHaveBeenCalledWith(radarrConnection, [9]);
+		expect(sonarrClient.monitorSonarrSeries).toHaveBeenCalledWith(sonarrConnection, 4);
+		expect(sonarrClient.monitorSonarrEpisodes).not.toHaveBeenCalled();
+	});
+
+	it('does not re-monitor a movie that was already watched when resuming from dropped', async () => {
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		radarrClient.getRadarrMovies.mockResolvedValue([{ ...radarrMovie, monitored: false }]);
+		const movieId = await createMovie();
+		await db.insert(watchHistory).values({
+			userId: 'user-1',
+			titleId: movieId,
+			watchedAt: '2026-02-01T20:00:00.000Z',
+			source: 'manual'
+		});
+
+		await syncArrForWatchStatusChange({
+			userId: 'user-1',
+			titleId: movieId,
+			previousStatus: 'dropped',
+			nextStatus: 'watching'
+		});
+
+		expect(radarrClient.monitorRadarrMovies).not.toHaveBeenCalled();
+	});
+
+	it('continues when Sonarr is unreachable during a dropped status change', async () => {
+		sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		sonarrClient.getSonarrSeries.mockRejectedValue(new Error('Sonarr antwortete mit 503.'));
+		const seriesId = await createSeries();
+
+		await expect(
+			syncArrForWatchStatusChange({
+				userId: 'user-1',
+				titleId: seriesId,
+				previousStatus: 'watching',
+				nextStatus: 'dropped'
+			})
+		).resolves.toBeUndefined();
+		expect(console.warn).toHaveBeenCalledWith(
+			'[arr] status-change: Sonarr status sync failed for tmdb:70523 (Dark): Sonarr antwortete mit 503.'
+		);
 	});
 });
