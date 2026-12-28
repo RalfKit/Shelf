@@ -22,6 +22,7 @@ const radarrConfig = vi.hoisted(() => ({
 	radarrConfigRow: vi.fn()
 }));
 const radarrClient = vi.hoisted(() => ({
+	getRadarrMovie: vi.fn(),
 	getRadarrMovies: vi.fn(),
 	radarrErrorMessage: vi.fn((error: unknown) =>
 		error instanceof Error ? error.message : 'Radarr-Fehler'
@@ -36,13 +37,13 @@ const sonarrConfig = vi.hoisted(() => ({
 const sonarrClient = vi.hoisted(() => ({
 	getSonarrEpisodes: vi.fn(),
 	getSonarrSeries: vi.fn(),
+	getSonarrSeriesById: vi.fn(),
 	sonarrErrorMessage: vi.fn((error: unknown) =>
 		error instanceof Error ? error.message : 'Sonarr-Fehler'
 	),
 	monitorSonarrEpisodes: vi.fn(),
-	monitorSonarrSeries: vi.fn(),
-	unmonitorSonarrEpisodes: vi.fn(),
-	unmonitorSonarrSeries: vi.fn()
+	setSonarrSeriesMonitoring: vi.fn(),
+	unmonitorSonarrEpisodes: vi.fn()
 }));
 
 vi.mock('$app/env/private', () => env);
@@ -165,6 +166,8 @@ beforeEach(async () => {
 	sonarrConfig.effectiveSonarrConnection.mockResolvedValue(sonarrConnection);
 	sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'none' });
 	sonarrClient.getSonarrSeries.mockResolvedValue([sonarrShow]);
+	sonarrClient.getSonarrSeriesById.mockResolvedValue(sonarrShow);
+	sonarrClient.setSonarrSeriesMonitoring.mockResolvedValue(sonarrShow);
 	sonarrClient.getSonarrEpisodes.mockResolvedValue(sonarrEpisodes);
 	sonarrClient.monitorSonarrEpisodes.mockResolvedValue(undefined);
 	sonarrClient.unmonitorSonarrEpisodes.mockResolvedValue(undefined);
@@ -255,7 +258,7 @@ describe('Sonarr watched unmonitor', () => {
 		expect(sonarrClient.getSonarrEpisodes).toHaveBeenCalledOnce();
 		expect(sonarrClient.getSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, 4);
 		expect(sonarrClient.unmonitorSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, [12]);
-		expect(sonarrClient.unmonitorSonarrSeries).not.toHaveBeenCalled();
+		expect(sonarrClient.setSonarrSeriesMonitoring).not.toHaveBeenCalled();
 	});
 
 	it('batches a whole season into one episode lookup and one unmonitor call', async () => {
@@ -276,7 +279,7 @@ describe('Sonarr watched unmonitor', () => {
 		expect(sonarrClient.getSonarrEpisodes).toHaveBeenCalledOnce();
 		expect(sonarrClient.unmonitorSonarrEpisodes).toHaveBeenCalledOnce();
 		expect(sonarrClient.unmonitorSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, [11, 12]);
-		expect(sonarrClient.unmonitorSonarrSeries).not.toHaveBeenCalled();
+		expect(sonarrClient.setSonarrSeriesMonitoring).not.toHaveBeenCalled();
 	});
 
 	it('does not unmonitor unwatched or future episodes', async () => {
@@ -447,7 +450,7 @@ describe('re-monitor after deleting watch history', () => {
 		);
 
 		expect(sonarrClient.monitorSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, [12]);
-		expect(sonarrClient.unmonitorSonarrSeries).not.toHaveBeenCalled();
+		expect(sonarrClient.setSonarrSeriesMonitoring).not.toHaveBeenCalled();
 	});
 
 	it('continues when Radarr fails during re-monitor', async () => {
@@ -496,7 +499,7 @@ describe('unmonitor existing watches after Arr add', () => {
 
 		expect(sonarrClient.getSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, 4);
 		expect(sonarrClient.unmonitorSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, [11, 12]);
-		expect(sonarrClient.unmonitorSonarrSeries).not.toHaveBeenCalled();
+		expect(sonarrClient.setSonarrSeriesMonitoring).not.toHaveBeenCalled();
 	});
 });
 
@@ -521,7 +524,15 @@ describe('dropped status Arr sync', () => {
 		});
 
 		expect(radarrClient.unmonitorRadarrMovies).toHaveBeenCalledWith(radarrConnection, [9]);
-		expect(sonarrClient.unmonitorSonarrSeries).toHaveBeenCalledWith(sonarrConnection, 4);
+		expect(sonarrClient.setSonarrSeriesMonitoring).toHaveBeenCalledWith(
+			sonarrConnection,
+			4,
+			expect.objectContaining({ monitored: false })
+		);
+		expect(sonarrClient.unmonitorSonarrEpisodes).toHaveBeenCalledWith(
+			sonarrConnection,
+			[11, 12, 13, 21]
+		);
 	});
 
 	it('keeps a dropped title monitored while another user still has it planned or watching', async () => {
@@ -547,7 +558,7 @@ describe('dropped status Arr sync', () => {
 		});
 
 		expect(radarrClient.unmonitorRadarrMovies).not.toHaveBeenCalled();
-		expect(sonarrClient.unmonitorSonarrSeries).not.toHaveBeenCalled();
+		expect(sonarrClient.setSonarrSeriesMonitoring).not.toHaveBeenCalled();
 	});
 
 	it('re-monitors an unwatched movie and a series when resuming from dropped', async () => {
@@ -572,8 +583,86 @@ describe('dropped status Arr sync', () => {
 		});
 
 		expect(radarrClient.monitorRadarrMovies).toHaveBeenCalledWith(radarrConnection, [9]);
-		expect(sonarrClient.monitorSonarrSeries).toHaveBeenCalledWith(sonarrConnection, 4);
-		expect(sonarrClient.monitorSonarrEpisodes).not.toHaveBeenCalled();
+		expect(sonarrClient.setSonarrSeriesMonitoring).toHaveBeenCalledWith(
+			sonarrConnection,
+			4,
+			expect.objectContaining({ monitored: true })
+		);
+	});
+
+	it('re-monitors unwatched episodes and regular seasons when resuming a dropped series', async () => {
+		sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		const unmonitored = sonarrEpisodes.map((episode) => ({ ...episode, monitored: false }));
+		sonarrClient.getSonarrSeries.mockResolvedValue([{ ...sonarrShow, monitored: false }]);
+		sonarrClient.getSonarrEpisodes.mockResolvedValue(unmonitored);
+		const seriesId = await createSeries();
+		await db.insert(watchHistory).values([
+			{
+				userId: 'user-1',
+				titleId: seriesId,
+				seasonNumber: 1,
+				episodeNumber: 1,
+				watchedAt: '2026-02-01T20:00:00.000Z',
+				source: 'manual'
+			},
+			{
+				userId: 'user-1',
+				titleId: seriesId,
+				seasonNumber: 1,
+				episodeNumber: 2,
+				watchedAt: '2026-02-02T20:00:00.000Z',
+				source: 'manual'
+			}
+		]);
+
+		await syncArrForWatchStatusChange({
+			userId: 'user-1',
+			titleId: seriesId,
+			previousStatus: 'dropped',
+			nextStatus: 'watching'
+		});
+
+		const monitoring = sonarrClient.setSonarrSeriesMonitoring.mock.calls[0]?.[2] as {
+			monitored: boolean;
+			seasonMonitored: (seasonNumber: number) => boolean;
+		};
+		expect(monitoring.monitored).toBe(true);
+		expect(monitoring.seasonMonitored(0)).toBe(false);
+		expect(monitoring.seasonMonitored(1)).toBe(true);
+		expect(monitoring.seasonMonitored(2)).toBe(true);
+		expect(sonarrClient.monitorSonarrEpisodes).toHaveBeenCalledWith(sonarrConnection, [13, 21]);
+		expect(sonarrClient.unmonitorSonarrEpisodes).not.toHaveBeenCalled();
+	});
+
+	it('keeps a watched episode monitored on resume when another user still needs it', async () => {
+		sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchedAction: 'unmonitor' });
+		sonarrClient.getSonarrSeries.mockResolvedValue([{ ...sonarrShow, monitored: false }]);
+		sonarrClient.getSonarrEpisodes.mockResolvedValue(
+			sonarrEpisodes.map((episode) => ({ ...episode, monitored: false }))
+		);
+		const seriesId = await createSeries();
+		await createUser('user-2');
+		await listTitle('user-2', seriesId, 'watching');
+		await db.insert(watchHistory).values({
+			userId: 'user-1',
+			titleId: seriesId,
+			seasonNumber: 1,
+			episodeNumber: 1,
+			watchedAt: '2026-02-01T20:00:00.000Z',
+			source: 'manual'
+		});
+
+		await syncArrForWatchStatusChange({
+			userId: 'user-1',
+			titleId: seriesId,
+			previousStatus: 'dropped',
+			nextStatus: 'planned'
+		});
+
+		expect(sonarrClient.monitorSonarrEpisodes).toHaveBeenCalledWith(
+			sonarrConnection,
+			[11, 12, 13, 21]
+		);
 	});
 
 	it('does not re-monitor a movie that was already watched when resuming from dropped', async () => {

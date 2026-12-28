@@ -357,6 +357,49 @@ export async function monitorSonarrSeries(config: SonarrConnection, seriesId: nu
 	return setSonarrSeriesMonitored(config, seriesId, true);
 }
 
+function seasonNumberOf(value: unknown) {
+	return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+export async function setSonarrSeriesMonitoring(
+	config: SonarrConnection,
+	seriesId: number,
+	options: {
+		monitored: boolean;
+		seasonMonitored?: (seasonNumber: number) => boolean;
+	}
+) {
+	try {
+		const current = await sonarrRequest<Record<string, unknown> | null>(
+			config,
+			`/api/v3/series/${seriesId}`
+		);
+		if (!current) return null;
+		const seasons = Array.isArray(current.seasons)
+			? current.seasons.map((season) => {
+					if (!season || typeof season !== 'object') return season;
+					const entry = season as Record<string, unknown>;
+					const seasonNumber = seasonNumberOf(entry.seasonNumber);
+					if (seasonNumber == null || !options.seasonMonitored) return entry;
+					return { ...entry, monitored: options.seasonMonitored(seasonNumber) };
+				})
+			: current.seasons;
+		const updated = await sonarrRequest<Parameters<typeof mapSeries>[0]>(
+			config,
+			`/api/v3/series/${seriesId}`,
+			{
+				method: 'PUT',
+				body: { ...current, id: seriesId, monitored: options.monitored, seasons }
+			}
+		);
+		return mapSeries(updated);
+	} catch (error) {
+		if (error && typeof error === 'object' && 'status' in error && error.status === 404)
+			return null;
+		throw error;
+	}
+}
+
 function mapEpisode(entry: {
 	id?: number;
 	seriesId?: number;

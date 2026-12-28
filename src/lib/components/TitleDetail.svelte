@@ -305,9 +305,10 @@
 			statusOverride = result.watchStatus;
 			manualOverride = result.manualStatus;
 			listedOverrideLocal = result.listed;
+			if (result.sonarr) addedSonarr = result.sonarr;
+			if (result.radarr) addedRadarr = result.radarr;
 			toggleError = null;
 			toggleNotice = null;
-			await refreshArrState();
 		} catch (cause) {
 			toggleError =
 				cause instanceof Error && cause.message

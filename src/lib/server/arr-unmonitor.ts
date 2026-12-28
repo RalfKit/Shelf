@@ -3,6 +3,7 @@ import { db } from './db/index.js';
 import { radarrMovies, sonarrSeries, titles, watchHistory, watchlist } from './db/schema.js';
 import { effectiveRadarrConnection, radarrConfigRow } from './radarr-config.js';
 import {
+	getRadarrMovie,
 	getRadarrMovies,
 	monitorRadarrMovies,
 	radarrErrorMessage,
@@ -13,11 +14,12 @@ import { effectiveSonarrConnection, sonarrConfigRow } from './sonarr-config.js';
 import {
 	getSonarrEpisodes,
 	getSonarrSeries,
+	getSonarrSeriesById,
 	monitorSonarrEpisodes,
-	monitorSonarrSeries,
+	setSonarrSeriesMonitoring,
 	sonarrErrorMessage,
 	unmonitorSonarrEpisodes,
-	unmonitorSonarrSeries,
+	type SonarrEpisode,
 	type SonarrSeries
 } from './sonarr.js';
 
@@ -123,6 +125,53 @@ function matchSonarrSeries(series: SonarrSeries[], tmdbId: number, tvdbId: numbe
 		series.find((item) => item.tmdbId === tmdbId) ??
 		(tvdbId ? (series.find((item) => item.tvdbId === tvdbId) ?? null) : null)
 	);
+}
+
+async function cachedSonarrSeriesId(tmdbId: number, tvdbId: number | null) {
+	const [byTmdb] = await db
+		.select({ sonarrId: sonarrSeries.sonarrId })
+		.from(sonarrSeries)
+		.where(eq(sonarrSeries.tmdbId, tmdbId))
+		.limit(1);
+	if (byTmdb) return byTmdb.sonarrId;
+	if (!tvdbId) return null;
+	const [byTvdb] = await db
+		.select({ sonarrId: sonarrSeries.sonarrId })
+		.from(sonarrSeries)
+		.where(eq(sonarrSeries.tvdbId, tvdbId))
+		.limit(1);
+	return byTvdb?.sonarrId ?? null;
+}
+
+async function findSonarrSeriesForTitle(
+	connection: { url: string; apiKey: string },
+	tmdbId: number,
+	tvdbId: number | null
+) {
+	const cachedId = await cachedSonarrSeriesId(tmdbId, tvdbId);
+	if (cachedId) {
+		const live = await getSonarrSeriesById(connection, cachedId);
+		if (live) return live;
+	}
+	const library = await getSonarrSeries(connection);
+	return matchSonarrSeries(library, tmdbId, tvdbId);
+}
+
+async function findRadarrMovieForTitle(
+	connection: { url: string; apiKey: string },
+	tmdbId: number
+) {
+	const [cached] = await db
+		.select({ radarrId: radarrMovies.radarrId })
+		.from(radarrMovies)
+		.where(eq(radarrMovies.tmdbId, tmdbId))
+		.limit(1);
+	if (cached) {
+		const live = await getRadarrMovie(connection, cached.radarrId);
+		if (live) return live;
+	}
+	const movies = await radarrMoviesByTmdb(connection);
+	return movies.get(tmdbId) ?? null;
 }
 
 async function unmonitorWatchedMovies(
@@ -537,8 +586,7 @@ async function applyDroppedSync(input: {
 		const connection = await effectiveRadarrConnection();
 		if (!connection) return;
 		try {
-			const movies = await radarrMoviesByTmdb(connection);
-			const match = movies.get(title.tmdbId);
+			const match = await findRadarrMovieForTitle(connection, title.tmdbId);
 			if (!match) {
 				warn('status-change', `Radarr movie missing tmdb:${title.tmdbId} (${title.title})`);
 				return;
@@ -568,28 +616,109 @@ async function applyDroppedSync(input: {
 	const connection = await effectiveSonarrConnection();
 	if (!connection) return;
 	try {
-		const library = await getSonarrSeries(connection);
-		const match = matchSonarrSeries(library, title.tmdbId, title.tvdbId);
+		const match = await findSonarrSeriesForTitle(connection, title.tmdbId, title.tvdbId);
 		if (!match) {
 			warn('status-change', `Sonarr series missing tmdb:${title.tmdbId} (${title.title})`);
 			return;
 		}
 		if (droppedNow) {
 			if (await otherUsersHaveActiveTitle(title.id, input.userId)) return;
-			if (!match.monitored) return;
-			await unmonitorSonarrSeries(connection, match.id);
-			await setSonarrCacheMonitored(match.id, false);
+			await unmonitorDroppedSeries(connection, match, title.id, input.userId);
 			return;
 		}
-		if (match.monitored) return;
-		await monitorSonarrSeries(connection, match.id);
-		await setSonarrCacheMonitored(match.id, true);
+		await remonitorResumedSeries(connection, match, title.id, input.userId);
 	} catch (cause) {
 		warn(
 			'status-change',
 			`Sonarr status sync failed for tmdb:${title.tmdbId} (${title.title}): ${sonarrErrorMessage(cause)}`
 		);
 	}
+}
+
+async function episodeNeededByHousehold(
+	titleId: number,
+	userId: string,
+	episode: SonarrEpisode,
+	watched: Set<string>
+) {
+	if (episode.seasonNumber <= 0) return false;
+	const key = `${episode.seasonNumber}:${episode.episodeNumber}`;
+	if (!watched.has(key)) return true;
+	return otherUsersNeedEpisode(titleId, userId, episode.seasonNumber, episode.episodeNumber);
+}
+
+async function unmonitorDroppedSeries(
+	connection: { url: string; apiKey: string },
+	match: SonarrSeries,
+	titleId: number,
+	userId: string
+) {
+	await setSonarrSeriesMonitoring(connection, match.id, {
+		monitored: false,
+		seasonMonitored: () => false
+	});
+	const episodes = await getSonarrEpisodes(connection, match.id);
+	const keep: number[] = [];
+	const drop: number[] = [];
+	for (const episode of episodes) {
+		const needed =
+			episode.seasonNumber > 0 &&
+			(await otherUsersNeedEpisode(titleId, userId, episode.seasonNumber, episode.episodeNumber));
+		if (needed) keep.push(episode.id);
+		else if (episode.monitored) drop.push(episode.id);
+	}
+	if (drop.length > 0) await unmonitorSonarrEpisodes(connection, drop);
+	if (keep.length > 0) await monitorSonarrEpisodes(connection, keep);
+	await setSonarrCacheMonitored(match.id, false);
+}
+
+async function remonitorResumedSeries(
+	connection: { url: string; apiKey: string },
+	match: SonarrSeries,
+	titleId: number,
+	userId: string
+) {
+	const watches = await userWatchRefs(userId, titleId);
+	const watched = new Set(
+		watches
+			.filter((watch) => watch.seasonNumber != null && watch.episodeNumber != null)
+			.map((watch) => `${watch.seasonNumber}:${watch.episodeNumber}`)
+	);
+	const episodes = await getSonarrEpisodes(connection, match.id);
+	const seasonsWithEpisodes = new Set<number>();
+	const seasonsToMonitor = new Set<number>();
+
+	for (const episode of episodes) {
+		if (episode.seasonNumber <= 0) continue;
+		seasonsWithEpisodes.add(episode.seasonNumber);
+		if (await episodeNeededByHousehold(titleId, userId, episode, watched)) {
+			seasonsToMonitor.add(episode.seasonNumber);
+		}
+	}
+
+	await setSonarrSeriesMonitoring(connection, match.id, {
+		monitored: true,
+		seasonMonitored: (seasonNumber) =>
+			seasonNumber > 0 &&
+			(seasonsToMonitor.has(seasonNumber) || !seasonsWithEpisodes.has(seasonNumber))
+	});
+	// Sonarr monitors every episode when a season flag turns on, so watched
+	// episodes are corrected after the series update.
+	const refreshed = await getSonarrEpisodes(connection, match.id);
+	const monitorAfter: number[] = [];
+	const unmonitorAfter: number[] = [];
+	for (const episode of refreshed) {
+		if (episode.seasonNumber <= 0) {
+			if (episode.monitored) unmonitorAfter.push(episode.id);
+			continue;
+		}
+		const needed = await episodeNeededByHousehold(titleId, userId, episode, watched);
+		if (needed && !episode.monitored) monitorAfter.push(episode.id);
+		if (!needed && episode.monitored) unmonitorAfter.push(episode.id);
+	}
+	if (monitorAfter.length > 0) await monitorSonarrEpisodes(connection, monitorAfter);
+	if (unmonitorAfter.length > 0) await unmonitorSonarrEpisodes(connection, unmonitorAfter);
+	await setSonarrCacheMonitored(match.id, true);
 }
 
 export async function syncArrForWatchStatusChange(input: {
