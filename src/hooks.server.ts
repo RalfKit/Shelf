@@ -12,6 +12,7 @@ import {
 	ensureTraktSchema,
 	ensureFileImportSchema,
 	ensureStatusSchema,
+	ensureWatchlistAddedAtColumn,
 	ensureThemeColumn,
 	ensureTmdbStatusColumn,
 	ensureWatchHistoryTable
@@ -107,6 +108,7 @@ export const init: ServerInit = () => {
 	ensureSettingsSchema();
 	ensureWatchHistoryTable();
 	ensureStatusSchema();
+	ensureWatchlistAddedAtColumn();
 	ensureTmdbStatusColumn();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();

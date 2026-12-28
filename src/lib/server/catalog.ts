@@ -10,7 +10,7 @@ import {
 	type TitleKind,
 	type WatchStatus
 } from '#lib/media.js';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, max, ne, or } from 'drizzle-orm';
 import { db } from './db/index.js';
 import { ratings, titles, user, watchHistory, watchlist } from './db/schema.js';
 import {
@@ -32,6 +32,9 @@ export type MetadataLanguage = 'de' | 'en';
 function stamp() {
 	return new Date().toISOString();
 }
+
+/** Shelf stores ratings as integers 1–10 (half-stars). High ratings start at 7. */
+export const highRatingMinScore = 7;
 
 function asGenres(value: unknown) {
 	if (!Array.isArray(value)) return [];
@@ -268,7 +271,7 @@ export async function saveWatchStatus(
 	const updatedAt = stamp();
 	await db
 		.insert(watchlist)
-		.values({ userId, titleId, status, updatedAt })
+		.values({ userId, titleId, status, addedAt: updatedAt, updatedAt })
 		.onConflictDoUpdate({
 			target: [watchlist.userId, watchlist.titleId],
 			set: { status, updatedAt }
@@ -411,8 +414,30 @@ export async function listHighRatings(userId: string) {
 		})
 		.from(ratings)
 		.innerJoin(titles, eq(titles.id, ratings.titleId))
-		.where(and(eq(ratings.userId, userId), gte(ratings.score, 7)))
+		.where(and(eq(ratings.userId, userId), gte(ratings.score, highRatingMinScore)))
 		.orderBy(desc(ratings.score), desc(ratings.updatedAt));
+}
+
+export async function listRecentlyWatchedTitles(userId: string) {
+	const lastWatchedAt = max(watchHistory.watchedAt);
+	return db
+		.select({
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			title: titles.title,
+			lastWatchedAt
+		})
+		.from(watchHistory)
+		.innerJoin(titles, eq(titles.id, watchHistory.titleId))
+		.where(
+			and(
+				eq(watchHistory.userId, userId),
+				isNotNull(watchHistory.watchedAt),
+				ne(watchHistory.watchedAt, '')
+			)
+		)
+		.groupBy(titles.id, titles.kind, titles.tmdbId, titles.title)
+		.orderBy(desc(lastWatchedAt));
 }
 
 export async function listWatchlist(userId: string) {
@@ -426,6 +451,7 @@ export async function listWatchlist(userId: string) {
 			posterPath: titles.posterPath,
 			episodeCount: titles.episodeCount,
 			manualStatus: watchlist.manualStatus,
+			addedAt: watchlist.addedAt,
 			updatedAt: watchlist.updatedAt
 		})
 		.from(watchlist)
@@ -499,6 +525,7 @@ export async function trackAfterWatch(userId: string, titleId: number) {
 			titleId,
 			status: 'watching',
 			manualStatus: null,
+			addedAt: updatedAt,
 			updatedAt
 		});
 	} else if (existing.manualStatus === 'paused') {
@@ -533,6 +560,7 @@ export async function setManualStatus(
 			titleId,
 			status: manualStatus ?? 'planned',
 			manualStatus,
+			addedAt: updatedAt,
 			updatedAt
 		})
 		.onConflictDoUpdate({

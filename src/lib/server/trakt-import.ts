@@ -372,8 +372,13 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 				.from(watchlist)
 				.where(eq(watchlist.userId, userId));
 			const listed = new Set(existingList.map((row) => row.titleId));
-			const inserts: { userId: string; titleId: number; status: 'planned'; updatedAt: string }[] =
-				[];
+			const inserts: {
+				userId: string;
+				titleId: number;
+				status: 'planned';
+				addedAt: string;
+				updatedAt: string;
+			}[] = [];
 			const consider = (mediaType: 'movie' | 'tv', tmdbId: number | null) => {
 				const titleId = tmdbId ? titleIds.get(`${mediaType}-${tmdbId}`) : undefined;
 				if (!titleId || listed.has(titleId)) {
@@ -381,7 +386,8 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 					return;
 				}
 				listed.add(titleId);
-				inserts.push({ userId, titleId, status: 'planned', updatedAt: stamp() });
+				const addedAt = stamp();
+				inserts.push({ userId, titleId, status: 'planned', addedAt, updatedAt: addedAt });
 			};
 			for (const row of watchlistMovies) consider('movie', positiveTmdb(row.movie?.ids?.tmdb));
 			for (const row of watchlistShows) consider('tv', positiveTmdb(row.show?.ids?.tmdb));
@@ -438,12 +444,14 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 				.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
 				.limit(1);
 			if (!existing) {
+				const addedAt = stamp();
 				await db.insert(watchlist).values({
 					userId,
 					titleId,
 					status: 'watching',
 					manualStatus: null,
-					updatedAt: stamp()
+					addedAt,
+					updatedAt: addedAt
 				});
 			}
 			const status = await effectiveStatusForTitle(userId, titleId);

@@ -54,6 +54,7 @@ function initialize() {
 	ensureSettingsSchema();
 	ensureWatchHistoryTable();
 	ensureStatusSchema();
+	ensureWatchlistAddedAtColumn();
 	ensureArrWatchlistSyncSchema();
 	ensureTmdbStatusColumn();
 	ensureJellyfinSchema();
@@ -223,6 +224,22 @@ function hasColumn(table: string, column: string) {
 	return columns.some((entry) => entry.name === column);
 }
 
+export function ensureWatchlistAddedAtColumn() {
+	const dbClient = sqlite();
+	const watchlistTable = dbClient
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'watchlist'")
+		.get();
+	if (!watchlistTable) return;
+	if (!hasColumn('watchlist', 'added_at')) {
+		dbClient.exec('ALTER TABLE watchlist ADD COLUMN added_at TEXT');
+	}
+	dbClient.exec(`
+		UPDATE watchlist
+		SET added_at = updated_at
+		WHERE added_at IS NULL OR added_at = ''
+	`);
+}
+
 export function ensureStatusSchema() {
 	const dbClient = sqlite();
 	const userTable = dbClient
@@ -254,6 +271,8 @@ export function ensureStatusSchema() {
 		dbClient.exec('ALTER TABLE watchlist ADD COLUMN manual_status TEXT');
 	}
 
+	ensureWatchlistAddedAtColumn();
+
 	if (watchlistSql.includes("'wanted'") || !watchlistSql.includes("'planned'")) {
 		dbClient.exec('PRAGMA foreign_keys = OFF');
 		dbClient.exec(`
@@ -262,6 +281,7 @@ export function ensureStatusSchema() {
 				title_id INTEGER NOT NULL REFERENCES titles(id) ON DELETE RESTRICT,
 				status TEXT NOT NULL,
 				manual_status TEXT,
+				added_at TEXT NOT NULL,
 				updated_at TEXT NOT NULL,
 				PRIMARY KEY (user_id, title_id),
 				CHECK (status IN ('planned', 'watching', 'watched', 'paused', 'dropped')),
@@ -269,7 +289,7 @@ export function ensureStatusSchema() {
 			)
 		`);
 		dbClient.exec(`
-			INSERT INTO watchlist_new (user_id, title_id, status, manual_status, updated_at)
+			INSERT INTO watchlist_new (user_id, title_id, status, manual_status, added_at, updated_at)
 			SELECT user_id, title_id,
 				CASE WHEN status = 'wanted' THEN 'planned' ELSE status END,
 				CASE
@@ -277,6 +297,7 @@ export function ensureStatusSchema() {
 					WHEN status IN ('paused', 'dropped') THEN status
 					ELSE NULL
 				END,
+				COALESCE(NULLIF(added_at, ''), updated_at),
 				updated_at
 			FROM watchlist
 		`);

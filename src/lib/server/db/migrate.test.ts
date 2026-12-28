@@ -67,6 +67,10 @@ describe('baseline migrations', () => {
 		}[];
 		expect(radarrColumns.some((column) => column.name === 'watchlist_remove_action')).toBe(true);
 		expect(sonarrColumns.some((column) => column.name === 'watchlist_remove_action')).toBe(true);
+		const watchlistColumns = client.prepare('PRAGMA table_info(watchlist)').all() as {
+			name: string;
+		}[];
+		expect(watchlistColumns.some((column) => column.name === 'added_at')).toBe(true);
 		const userColumns = client.prepare('PRAGMA table_info(user)').all() as { name: string }[];
 		expect(userColumns.some((column) => column.name === 'sonarr_watchlist_sync')).toBe(true);
 		expect(userColumns.some((column) => column.name === 'radarr_watchlist_sync')).toBe(true);
@@ -121,6 +125,58 @@ describe('baseline migrations', () => {
 		).toEqual({
 			title: 'Fight Club',
 			tmdb_status: null
+		});
+		client.close();
+	});
+
+	it('backfills watchlist added_at from updated_at for existing rows', () => {
+		const path = tempDbPath();
+		const seeded = new DatabaseSync(path);
+		migrate(drizzle({ client: seeded }), { migrationsFolder });
+		seeded.exec('PRAGMA foreign_keys = OFF');
+		seeded.exec(`
+			CREATE TABLE watchlist_legacy (
+				user_id TEXT NOT NULL,
+				title_id INTEGER NOT NULL,
+				status TEXT NOT NULL,
+				manual_status TEXT,
+				updated_at TEXT NOT NULL,
+				PRIMARY KEY (user_id, title_id)
+			)
+		`);
+		seeded.exec('DROP TABLE watchlist');
+		seeded.exec('ALTER TABLE watchlist_legacy RENAME TO watchlist');
+		seeded.exec(
+			`DELETE FROM __drizzle_migrations
+			 WHERE name = '20261226213729_watchlist_added_at'`
+		);
+		seeded
+			.prepare(
+				`INSERT INTO user (id, name, email, email_verified, created_at, updated_at)
+				 VALUES ('user-1', 'Ralf', 'ralf@example.com', 1, 0, 0)`
+			)
+			.run();
+		seeded
+			.prepare(
+				`INSERT INTO titles (id, kind, tmdb_id, title, genres, metadata_language, updated_at)
+				 VALUES (1, 'movie', 550, 'Fight Club', '[]', 'de', '2026-01-01T00:00:00.000Z')`
+			)
+			.run();
+		seeded
+			.prepare(
+				`INSERT INTO watchlist (user_id, title_id, status, updated_at)
+				 VALUES ('user-1', 1, 'planned', '2026-02-03T04:05:06.000Z')`
+			)
+			.run();
+		seeded.close();
+
+		const client = new DatabaseSync(path);
+		expect(() => migrate(drizzle({ client }), { migrationsFolder })).not.toThrow();
+		expect(
+			client.prepare('SELECT added_at, updated_at FROM watchlist WHERE title_id = 1').get()
+		).toEqual({
+			added_at: '2026-02-03T04:05:06.000Z',
+			updated_at: '2026-02-03T04:05:06.000Z'
 		});
 		client.close();
 	});

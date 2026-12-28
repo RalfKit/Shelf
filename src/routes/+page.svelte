@@ -11,10 +11,28 @@
 	let toggleNotice = $state<string | null>(null);
 	let toggleNoticeOk = $state(true);
 	let recommendationFilter = $state<'all' | 'movie' | 'tv'>('all');
+	let recommendationTabOverride = $state<'rated' | 'watching' | null>(null);
+	let defaultRecommendationTab = $derived(
+		data.ratedRecommendations.length > 0
+			? 'rated'
+			: data.watchingRecommendations.length > 0
+				? 'watching'
+				: 'rated'
+	);
+	let recommendationTab = $derived(recommendationTabOverride ?? defaultRecommendationTab);
+	let activeRecommendations = $derived(
+		recommendationTab === 'rated' ? data.ratedRecommendations : data.watchingRecommendations
+	);
+	let activeSeedTitles = $derived(
+		recommendationTab === 'rated' ? data.ratedSeedTitles : data.watchingSeedTitles
+	);
 	let filteredRecommendations = $derived(
 		recommendationFilter === 'all'
-			? data.recommendations
-			: data.recommendations.filter((card) => card.mediaType === recommendationFilter)
+			? activeRecommendations
+			: activeRecommendations.filter((card) => card.mediaType === recommendationFilter)
+	);
+	let hasRecommendations = $derived(
+		data.ratedRecommendations.length > 0 || data.watchingRecommendations.length > 0
 	);
 
 	function cardId(card: { mediaType: string; tmdbId: number }) {
@@ -23,6 +41,15 @@
 
 	function isListed(card: { mediaType: string; tmdbId: number; watchStatus: string | null }) {
 		return listedOverride[cardId(card)] ?? Boolean(card.watchStatus);
+	}
+
+	function emptyRecommendationMessage() {
+		if (activeRecommendations.length === 0) {
+			return recommendationTab === 'rated'
+				? 'Keine Empfehlungen nach deinen Bewertungen.'
+				: 'Keine Empfehlungen zu zuletzt geschauten Titeln.';
+		}
+		return 'Keine Empfehlungen in dieser Auswahl.';
 	}
 </script>
 
@@ -120,21 +147,46 @@
 		</div>
 		{#if data.watchlist.length === 0}
 			<p class="text-sm opacity-70">
-				Deine Watchlist ist noch leer.
-				<a class="link link-hover" href={resolve('/search')}>Zur Suche</a>
+				{#if data.plannedCount === 0 && data.watchlistCount > 0}
+					Keine geplanten Titel auf deiner Watchlist.
+					<a class="link link-hover" href={resolve('/watchlist')}>Zur Watchlist</a>
+				{:else}
+					Deine Watchlist ist noch leer.
+					<a class="link link-hover" href={resolve('/search')}>Zur Suche</a>
+				{/if}
 			</p>
 		{:else}
 			{@render posterGrid(data.watchlist)}
 		{/if}
 	</section>
 
-	{#if data.recommendations.length > 0}
+	{#if hasRecommendations}
 		<section class="grid gap-3">
 			<div class="divider divider-start text-lg font-semibold">
 				<h2>Für dich empfohlen</h2>
 			</div>
-			{#if data.seedTitles.length > 0}
-				<p class="text-sm opacity-70">Basierend auf {data.seedTitles.join(', ')}</p>
+			<div role="tablist" class="tabs-border tabs" aria-label="Empfehlungsquelle">
+				<button
+					class={['tab', recommendationTab === 'rated' && 'tab-active']}
+					type="button"
+					role="tab"
+					aria-selected={recommendationTab === 'rated'}
+					onclick={() => (recommendationTabOverride = 'rated')}
+				>
+					Nach Bewertungen
+				</button>
+				<button
+					class={['tab', recommendationTab === 'watching' && 'tab-active']}
+					type="button"
+					role="tab"
+					aria-selected={recommendationTab === 'watching'}
+					onclick={() => (recommendationTabOverride = 'watching')}
+				>
+					Zuletzt geschaut
+				</button>
+			</div>
+			{#if activeSeedTitles.length > 0}
+				<p class="text-sm opacity-70">Basierend auf {activeSeedTitles.join(', ')}</p>
 			{/if}
 			<nav
 				class="flex gap-1 overflow-x-auto overflow-y-hidden py-1"
@@ -155,7 +207,7 @@
 				{/each}
 			</nav>
 			{#if filteredRecommendations.length === 0}
-				<p class="text-sm opacity-70">Keine Empfehlungen in dieser Auswahl.</p>
+				<p class="text-sm opacity-70">{emptyRecommendationMessage()}</p>
 			{:else}
 				{@render posterGrid(filteredRecommendations)}
 			{/if}
