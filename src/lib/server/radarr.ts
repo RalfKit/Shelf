@@ -336,6 +336,15 @@ export async function unmonitorRadarrMovie(config: RadarrConnection, movieId: nu
 	}
 }
 
+export async function unmonitorRadarrMovies(config: RadarrConnection, movieIds: number[]) {
+	const ids = [...new Set(movieIds.filter((id) => Number.isInteger(id) && id > 0))];
+	if (ids.length === 0) return;
+	await radarrRequest(config, '/api/v3/movie/editor', {
+		method: 'PUT',
+		body: { movieIds: ids, monitored: false }
+	});
+}
+
 export async function deleteRadarrMovie(config: RadarrConnection, movieId: number) {
 	try {
 		await radarrRequest(config, `/api/v3/movie/${movieId}`, {

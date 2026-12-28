@@ -17,6 +17,7 @@ import {
 	trackAfterWatch,
 	upsertTitle
 } from '#lib/server/catalog.js';
+import { unmonitorWatchedTitles } from '#lib/server/arr-unmonitor.js';
 import { timestampsForChoice } from '#lib/server/watch-dates.js';
 import { getSeasonEpisodes, getTitle, tmdbLanguage, type SeasonEpisode } from '#lib/server/tmdb.js';
 import { error, redirect } from '@sveltejs/kit';
@@ -217,6 +218,15 @@ export const logEpisodesWatched = command(logInput, async (input) => {
 	}));
 
 	await insertEpisodeWatches(user.id, titleId, entries);
+	await unmonitorWatchedTitles(
+		user.id,
+		entries.map((entry) => ({
+			titleId,
+			seasonNumber: entry.seasonNumber,
+			episodeNumber: entry.episodeNumber
+		})),
+		'mark-watched'
+	);
 	const status = await trackAfterWatch(user.id, titleId);
 	return { logged: entries.length, ...status };
 });

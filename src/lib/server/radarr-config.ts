@@ -16,7 +16,12 @@ import {
 	type ConfigSource
 } from './connection-env.js';
 import { db } from './db/index.js';
-import { arrWatchlistRemoveActions, radarrAvailabilityModes, radarrConfig } from './db/schema.js';
+import {
+	arrWatchedActions,
+	arrWatchlistRemoveActions,
+	radarrAvailabilityModes,
+	radarrConfig
+} from './db/schema.js';
 import type { RadarrAvailability, RadarrConnection } from './radarr.js';
 
 export const radarrSyncIntervals = [0, 15, 30, 60] as const;
@@ -46,6 +51,12 @@ export type ArrWatchlistRemoveAction = (typeof arrWatchlistRemoveActions)[number
 
 export function isArrWatchlistRemoveAction(value: string): value is ArrWatchlistRemoveAction {
 	return (arrWatchlistRemoveActions as readonly string[]).includes(value);
+}
+
+export type ArrWatchedAction = (typeof arrWatchedActions)[number];
+
+export function isArrWatchedAction(value: string): value is ArrWatchedAction {
+	return (arrWatchedActions as readonly string[]).includes(value);
 }
 
 export async function radarrConfigRow() {
@@ -108,6 +119,7 @@ export async function radarrAdminView() {
 		qualityProfileId: row.qualityProfileId,
 		minimumAvailability: row.minimumAvailability,
 		watchlistRemoveAction: row.watchlistRemoveAction,
+		watchedAction: row.watchedAction,
 		searchOnAdd: row.searchOnAdd,
 		syncIntervalMinutes: row.syncIntervalMinutes,
 		listToken: row.listToken ?? '',
@@ -128,6 +140,7 @@ export async function saveRadarrSettings(input: {
 	qualityProfileId: number | null;
 	minimumAvailability: RadarrAvailability;
 	watchlistRemoveAction: ArrWatchlistRemoveAction;
+	watchedAction: ArrWatchedAction;
 	searchOnAdd: boolean;
 	syncIntervalMinutes: number;
 }) {
@@ -137,6 +150,7 @@ export async function saveRadarrSettings(input: {
 		qualityProfileId: input.qualityProfileId,
 		minimumAvailability: input.minimumAvailability,
 		watchlistRemoveAction: input.watchlistRemoveAction,
+		watchedAction: input.watchedAction,
 		searchOnAdd: input.searchOnAdd,
 		syncIntervalMinutes: input.syncIntervalMinutes
 	};

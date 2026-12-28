@@ -23,6 +23,7 @@ import {
 	type NetflixUnmatchedRow,
 	type TitleCandidate
 } from '#lib/netflix-activity.js';
+import { unmonitorWatchedTitles } from './arr-unmonitor.js';
 import { metadataLanguageFor, trackAfterWatch, type MetadataLanguage } from './catalog.js';
 import { db, dedupeWatchHistory } from './db/index.js';
 import { titles, watchHistory } from './db/schema.js';
@@ -709,6 +710,15 @@ export async function runNetflixImport(
 	});
 	const updatedUndated = await persistImportedWatchUpdates(historyUpdates, db);
 	await persistImportedWatchInserts(historyInserts, db);
+	await unmonitorWatchedTitles(
+		userId,
+		historyInserts.map((row) => ({
+			titleId: row.titleId,
+			seasonNumber: row.seasonNumber,
+			episodeNumber: row.episodeNumber
+		})),
+		'netflix-import'
+	);
 	netflixJob.setProgress(userId, {
 		processed: historyUpdates.length + historyInserts.length
 	});

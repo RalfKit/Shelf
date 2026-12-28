@@ -22,6 +22,7 @@ import {
 import { computeEffectiveStatus, countWatchProgress } from './status.js';
 import { timestampsForChoice } from './watch-dates.js';
 import { shouldSkipWatchInsert } from './watch-insert.js';
+import { unmonitorWatchedTitles } from './arr-unmonitor.js';
 
 export type { HistoryCursor };
 
@@ -635,6 +636,11 @@ export async function recordMovieWatch(
 		});
 	}
 	await trackAfterWatch(userId, titleId);
+	await unmonitorWatchedTitles(
+		userId,
+		[{ titleId, seasonNumber: null, episodeNumber: null }],
+		'mark-watched'
+	);
 	const summary = await movieWatchSummary(userId, title.tmdbId);
 	const status = await effectiveStatusForTitle(userId, titleId);
 	return { ...summary, ...status };

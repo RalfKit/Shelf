@@ -397,6 +397,7 @@ export function ensureSonarrSchema() {
 			quality_profile_id INTEGER,
 			default_monitor TEXT NOT NULL DEFAULT 'all',
 			watchlist_remove_action TEXT NOT NULL DEFAULT 'none',
+			watched_action TEXT NOT NULL DEFAULT 'none',
 			search_on_add INTEGER NOT NULL DEFAULT 1,
 			sync_interval_minutes INTEGER NOT NULL DEFAULT 30,
 			list_token TEXT,
@@ -407,6 +408,7 @@ export function ensureSonarrSchema() {
 			CHECK (id = 1),
 			CHECK (default_monitor IN ('all', 'future', 'missing', 'firstSeason', 'none')),
 			CHECK (watchlist_remove_action IN ('none', 'unmonitor', 'delete')),
+			CHECK (watched_action IN ('none', 'unmonitor')),
 			CHECK (last_sync_status IN ('idle', 'ok', 'error'))
 		)
 	`);
@@ -432,6 +434,11 @@ export function ensureSonarrSchema() {
 			"ALTER TABLE sonarr_config ADD COLUMN watchlist_remove_action TEXT NOT NULL DEFAULT 'none'"
 		);
 	}
+	if (!hasColumn('sonarr_config', 'watched_action')) {
+		dbClient.exec(
+			"ALTER TABLE sonarr_config ADD COLUMN watched_action TEXT NOT NULL DEFAULT 'none'"
+		);
+	}
 	dbClient
 		.prepare(
 			"INSERT OR IGNORE INTO sonarr_config (id, default_monitor, search_on_add, sync_interval_minutes, last_sync_status) VALUES (1, 'all', 1, 30, 'idle')"
@@ -455,6 +462,7 @@ export function ensureRadarrSchema() {
 			quality_profile_id INTEGER,
 			minimum_availability TEXT NOT NULL DEFAULT 'released',
 			watchlist_remove_action TEXT NOT NULL DEFAULT 'none',
+			watched_action TEXT NOT NULL DEFAULT 'none',
 			search_on_add INTEGER NOT NULL DEFAULT 1,
 			sync_interval_minutes INTEGER NOT NULL DEFAULT 30,
 			list_token TEXT,
@@ -465,6 +473,7 @@ export function ensureRadarrSchema() {
 			CHECK (id = 1),
 			CHECK (minimum_availability IN ('announced', 'inCinemas', 'released')),
 			CHECK (watchlist_remove_action IN ('none', 'unmonitor', 'delete')),
+			CHECK (watched_action IN ('none', 'unmonitor')),
 			CHECK (last_sync_status IN ('idle', 'ok', 'error'))
 		)
 	`);
@@ -485,6 +494,11 @@ export function ensureRadarrSchema() {
 	if (!hasColumn('radarr_config', 'watchlist_remove_action')) {
 		dbClient.exec(
 			"ALTER TABLE radarr_config ADD COLUMN watchlist_remove_action TEXT NOT NULL DEFAULT 'none'"
+		);
+	}
+	if (!hasColumn('radarr_config', 'watched_action')) {
+		dbClient.exec(
+			"ALTER TABLE radarr_config ADD COLUMN watched_action TEXT NOT NULL DEFAULT 'none'"
 		);
 	}
 	dbClient

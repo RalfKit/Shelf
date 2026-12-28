@@ -42,6 +42,14 @@ export type SonarrLookupSeries = Record<string, unknown> & {
 	tmdbId?: number;
 };
 
+export type SonarrEpisode = {
+	id: number;
+	seriesId: number;
+	seasonNumber: number;
+	episodeNumber: number;
+	monitored: boolean;
+};
+
 export type SonarrAddOptions = {
 	rootFolderPath: string;
 	qualityProfileId: number;
@@ -335,6 +343,58 @@ export async function unmonitorSonarrSeries(config: SonarrConnection, seriesId: 
 			return null;
 		throw error;
 	}
+}
+
+function mapEpisode(entry: {
+	id?: number;
+	seriesId?: number;
+	seasonNumber?: number;
+	episodeNumber?: number;
+	monitored?: boolean;
+}): SonarrEpisode | null {
+	const id = positiveId(entry.id);
+	const seriesId = positiveId(entry.seriesId);
+	if (
+		!id ||
+		!seriesId ||
+		typeof entry.seasonNumber !== 'number' ||
+		!Number.isInteger(entry.seasonNumber) ||
+		entry.seasonNumber < 0 ||
+		typeof entry.episodeNumber !== 'number' ||
+		!Number.isInteger(entry.episodeNumber) ||
+		entry.episodeNumber < 0
+	) {
+		return null;
+	}
+	return {
+		id,
+		seriesId,
+		seasonNumber: entry.seasonNumber,
+		episodeNumber: entry.episodeNumber,
+		monitored: entry.monitored === true
+	};
+}
+
+export async function getSonarrEpisodes(
+	config: SonarrConnection,
+	seriesId: number
+): Promise<SonarrEpisode[]> {
+	const rows = await sonarrRequest<Parameters<typeof mapEpisode>[0][]>(config, '/api/v3/episode', {
+		params: { seriesId: String(seriesId) }
+	});
+	return rows.flatMap((row) => {
+		const mapped = mapEpisode(row);
+		return mapped ? [mapped] : [];
+	});
+}
+
+export async function unmonitorSonarrEpisodes(config: SonarrConnection, episodeIds: number[]) {
+	const ids = [...new Set(episodeIds.filter((id) => Number.isInteger(id) && id > 0))];
+	if (ids.length === 0) return;
+	await sonarrRequest(config, '/api/v3/episode/monitor', {
+		method: 'PUT',
+		body: { episodeIds: ids, monitored: false }
+	});
 }
 
 export async function deleteSonarrSeries(config: SonarrConnection, seriesId: number) {

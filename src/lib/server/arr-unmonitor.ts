@@ -1,0 +1,313 @@
+import { and, eq, inArray, ne } from 'drizzle-orm';
+import { db } from './db/index.js';
+import { titles, watchHistory, watchlist } from './db/schema.js';
+import { effectiveRadarrConnection, radarrConfigRow } from './radarr-config.js';
+import {
+	getRadarrMovies,
+	radarrErrorMessage,
+	unmonitorRadarrMovies,
+	type RadarrMovie
+} from './radarr.js';
+import { effectiveSonarrConnection, sonarrConfigRow } from './sonarr-config.js';
+import {
+	getSonarrEpisodes,
+	getSonarrSeries,
+	sonarrErrorMessage,
+	unmonitorSonarrEpisodes,
+	type SonarrSeries
+} from './sonarr.js';
+
+export type WatchedTitleRef = {
+	titleId: number;
+	seasonNumber: number | null;
+	episodeNumber: number | null;
+};
+
+const activeWatchlistStatuses = ['planned', 'watching'] as const;
+
+function warn(action: string, detail: string) {
+	console.warn(`[arr] ${action}: ${detail}`);
+}
+
+function watchKey(titleId: number, seasonNumber: number | null, episodeNumber: number | null) {
+	return `${titleId}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
+}
+
+async function otherUsersNeedMovie(titleId: number, exceptUserId: string) {
+	const others = await db
+		.select({ userId: watchlist.userId })
+		.from(watchlist)
+		.where(
+			and(
+				eq(watchlist.titleId, titleId),
+				ne(watchlist.userId, exceptUserId),
+				inArray(watchlist.status, [...activeWatchlistStatuses])
+			)
+		);
+	for (const other of others) {
+		const [watched] = await db
+			.select({ id: watchHistory.id })
+			.from(watchHistory)
+			.where(and(eq(watchHistory.userId, other.userId), eq(watchHistory.titleId, titleId)))
+			.limit(1);
+		if (!watched) return true;
+	}
+	return false;
+}
+
+async function otherUsersNeedEpisode(
+	titleId: number,
+	exceptUserId: string,
+	seasonNumber: number,
+	episodeNumber: number
+) {
+	const others = await db
+		.select({ userId: watchlist.userId })
+		.from(watchlist)
+		.where(
+			and(
+				eq(watchlist.titleId, titleId),
+				ne(watchlist.userId, exceptUserId),
+				inArray(watchlist.status, [...activeWatchlistStatuses])
+			)
+		);
+	for (const other of others) {
+		const [watched] = await db
+			.select({ id: watchHistory.id })
+			.from(watchHistory)
+			.where(
+				and(
+					eq(watchHistory.userId, other.userId),
+					eq(watchHistory.titleId, titleId),
+					eq(watchHistory.seasonNumber, seasonNumber),
+					eq(watchHistory.episodeNumber, episodeNumber)
+				)
+			)
+			.limit(1);
+		if (!watched) return true;
+	}
+	return false;
+}
+
+async function loadTitles(titleIds: number[]) {
+	const rows = [];
+	for (let index = 0; index < titleIds.length; index += 200) {
+		const chunk = titleIds.slice(index, index + 200);
+		rows.push(
+			...(await db
+				.select({
+					id: titles.id,
+					kind: titles.kind,
+					tmdbId: titles.tmdbId,
+					tvdbId: titles.tvdbId,
+					title: titles.title
+				})
+				.from(titles)
+				.where(inArray(titles.id, chunk)))
+		);
+	}
+	return new Map(rows.map((row) => [row.id, row]));
+}
+
+async function radarrMoviesByTmdb(connection: { url: string; apiKey: string }) {
+	const movies = await getRadarrMovies(connection);
+	return new Map(movies.map((movie) => [movie.tmdbId, movie]));
+}
+
+function matchSonarrSeries(series: SonarrSeries[], tmdbId: number, tvdbId: number | null) {
+	return (
+		series.find((item) => item.tmdbId === tmdbId) ??
+		(tvdbId ? (series.find((item) => item.tvdbId === tvdbId) ?? null) : null)
+	);
+}
+
+async function unmonitorWatchedMovies(
+	userId: string,
+	movies: { titleId: number; tmdbId: number; title: string }[],
+	action: string
+) {
+	if (movies.length === 0) return;
+	const row = await radarrConfigRow();
+	if (row.watchedAction !== 'unmonitor') return;
+	const connection = await effectiveRadarrConnection();
+	if (!connection) return;
+
+	let byTmdb: Map<number, RadarrMovie>;
+	try {
+		byTmdb = await radarrMoviesByTmdb(connection);
+	} catch (cause) {
+		warn(action, `Radarr library lookup failed: ${radarrErrorMessage(cause)}`);
+		return;
+	}
+
+	const pending: RadarrMovie[] = [];
+	const missing: { tmdbId: number; title: string }[] = [];
+	for (const movie of movies) {
+		try {
+			if (await otherUsersNeedMovie(movie.titleId, userId)) continue;
+			const match = byTmdb.get(movie.tmdbId) ?? null;
+			if (!match) {
+				missing.push({ tmdbId: movie.tmdbId, title: movie.title });
+				continue;
+			}
+			if (!match.monitored) continue;
+			pending.push(match);
+		} catch (cause) {
+			warn(
+				action,
+				`Radarr movie tmdb:${movie.tmdbId} (${movie.title}) skipped: ${radarrErrorMessage(cause)}`
+			);
+		}
+	}
+	if (missing.length === 1) {
+		warn(action, `Radarr movie missing tmdb:${missing[0].tmdbId} (${missing[0].title})`);
+	} else if (missing.length > 1) {
+		warn(action, `Radarr missing ${missing.length} watched movies`);
+	}
+
+	if (pending.length === 0) return;
+	try {
+		await unmonitorRadarrMovies(
+			connection,
+			pending.map((movie) => movie.id)
+		);
+	} catch (cause) {
+		const ids = pending.map((movie) => `tmdb:${movie.tmdbId}`).join(', ');
+		warn(action, `Radarr unmonitor failed for ${ids}: ${radarrErrorMessage(cause)}`);
+	}
+}
+
+async function unmonitorWatchedSeries(
+	userId: string,
+	seriesWatches: {
+		titleId: number;
+		tmdbId: number;
+		tvdbId: number | null;
+		title: string;
+		episodes: { seasonNumber: number; episodeNumber: number }[];
+	}[],
+	action: string
+) {
+	if (seriesWatches.length === 0) return;
+	const row = await sonarrConfigRow();
+	if (row.watchedAction !== 'unmonitor') return;
+	const connection = await effectiveSonarrConnection();
+	if (!connection) return;
+
+	let library: SonarrSeries[];
+	try {
+		library = await getSonarrSeries(connection);
+	} catch (cause) {
+		warn(action, `Sonarr library lookup failed: ${sonarrErrorMessage(cause)}`);
+		return;
+	}
+
+	const missing: { tmdbId: number; title: string }[] = [];
+	for (const show of seriesWatches) {
+		try {
+			const match = matchSonarrSeries(library, show.tmdbId, show.tvdbId) ?? null;
+			if (!match) {
+				missing.push({ tmdbId: show.tmdbId, title: show.title });
+				continue;
+			}
+
+			const allowed: { seasonNumber: number; episodeNumber: number }[] = [];
+			for (const episode of show.episodes) {
+				if (
+					await otherUsersNeedEpisode(
+						show.titleId,
+						userId,
+						episode.seasonNumber,
+						episode.episodeNumber
+					)
+				) {
+					continue;
+				}
+				allowed.push(episode);
+			}
+			if (allowed.length === 0) continue;
+
+			const sonarrEpisodes = await getSonarrEpisodes(connection, match.id);
+			const wanted = new Set(
+				allowed.map((episode) => `${episode.seasonNumber}:${episode.episodeNumber}`)
+			);
+			const episodeIds = sonarrEpisodes
+				.filter(
+					(episode) =>
+						episode.monitored && wanted.has(`${episode.seasonNumber}:${episode.episodeNumber}`)
+				)
+				.map((episode) => episode.id);
+			if (episodeIds.length === 0) continue;
+			await unmonitorSonarrEpisodes(connection, episodeIds);
+		} catch (cause) {
+			warn(
+				action,
+				`Sonarr series tmdb:${show.tmdbId} (${show.title}) skipped: ${sonarrErrorMessage(cause)}`
+			);
+		}
+	}
+	if (missing.length === 1) {
+		warn(action, `Sonarr series missing tmdb:${missing[0].tmdbId} (${missing[0].title})`);
+	} else if (missing.length > 1) {
+		warn(action, `Sonarr missing ${missing.length} watched series`);
+	}
+}
+
+async function applyUnmonitor(userId: string, watches: WatchedTitleRef[], action: string) {
+	const unique = new Map<string, WatchedTitleRef>();
+	for (const watch of watches) {
+		unique.set(watchKey(watch.titleId, watch.seasonNumber, watch.episodeNumber), watch);
+	}
+	if (unique.size === 0) return;
+
+	const stored = await loadTitles([...new Set([...unique.values()].map((watch) => watch.titleId))]);
+	const movies: { titleId: number; tmdbId: number; title: string }[] = [];
+	const series = new Map<
+		number,
+		{
+			titleId: number;
+			tmdbId: number;
+			tvdbId: number | null;
+			title: string;
+			episodes: { seasonNumber: number; episodeNumber: number }[];
+		}
+	>();
+
+	for (const watch of unique.values()) {
+		const title = stored.get(watch.titleId);
+		if (!title) continue;
+		if (title.kind === 'movie') {
+			movies.push({ titleId: title.id, tmdbId: title.tmdbId, title: title.title });
+			continue;
+		}
+		if (watch.seasonNumber == null || watch.episodeNumber == null) continue;
+		const current = series.get(title.id) ?? {
+			titleId: title.id,
+			tmdbId: title.tmdbId,
+			tvdbId: title.tvdbId,
+			title: title.title,
+			episodes: []
+		};
+		current.episodes.push({
+			seasonNumber: watch.seasonNumber,
+			episodeNumber: watch.episodeNumber
+		});
+		series.set(title.id, current);
+	}
+
+	await unmonitorWatchedMovies(userId, movies, action);
+	await unmonitorWatchedSeries(userId, [...series.values()], action);
+}
+
+export async function unmonitorWatchedTitles(
+	userId: string,
+	watches: WatchedTitleRef[],
+	action: string
+) {
+	try {
+		await applyUnmonitor(userId, watches, action);
+	} catch (cause) {
+		const message = cause instanceof Error ? cause.message : 'unknown error';
+		warn(action, `unmonitor failed for user ${userId}: ${message}`);
+	}
+}

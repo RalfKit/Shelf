@@ -7,6 +7,7 @@ import {
 	shouldSkipWatchInsert,
 	upsertTitle
 } from './catalog.js';
+import { unmonitorWatchedTitles } from './arr-unmonitor.js';
 import { db, dedupeWatchHistory } from './db/index.js';
 import { ratings, traktUserAuth, watchHistory, watchlist } from './db/schema.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
@@ -364,6 +365,15 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 			}
 			updatedUndated = await persistImportedWatchUpdates(historyUpdates, db);
 			await persistImportedWatchInserts(historyInserts, db);
+			await unmonitorWatchedTitles(
+				userId,
+				historyInserts.map((row) => ({
+					titleId: row.titleId,
+					seasonNumber: row.seasonNumber,
+					episodeNumber: row.episodeNumber
+				})),
+				'trakt-import'
+			);
 		}
 
 		if (options.importWatchlist) {
