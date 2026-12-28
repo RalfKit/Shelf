@@ -41,6 +41,7 @@ import {
 import { sonarrSyncProgress, triggerSonarrSyncInBackground } from '#lib/server/sonarr-sync.js';
 import {
 	effectiveRadarrConnection,
+	isArrWatchedAction,
 	isArrWatchlistRemoveAction,
 	isRadarrAvailability,
 	radarrAdminView,
@@ -305,6 +306,10 @@ export const actions: Actions = {
 		if (!isArrWatchlistRemoveAction(sonarrRemoveAction)) {
 			return fail(400, { message: 'Die Aktion beim Entfernen von der Merkliste ist ungültig.' });
 		}
+		const sonarrWatchedAction = String(form.get('watchedAction') ?? 'none');
+		if (!isArrWatchedAction(sonarrWatchedAction)) {
+			return fail(400, { message: 'Die Aktion für gesehene Folgen ist ungültig.' });
+		}
 		const qualityRaw = String(form.get('qualityProfileId') ?? '');
 		const qualityProfileId = qualityRaw ? Number(qualityRaw) : null;
 		if (
@@ -322,6 +327,7 @@ export const actions: Actions = {
 			qualityProfileId,
 			defaultMonitor: monitor,
 			watchlistRemoveAction: sonarrRemoveAction,
+			watchedAction: sonarrWatchedAction,
 			searchOnAdd: form.get('searchOnAdd') === 'on',
 			syncIntervalMinutes: interval
 		});
@@ -368,6 +374,10 @@ export const actions: Actions = {
 		if (!isArrWatchlistRemoveAction(radarrRemoveAction)) {
 			return fail(400, { message: 'Die Aktion beim Entfernen von der Merkliste ist ungültig.' });
 		}
+		const radarrWatchedAction = String(form.get('watchedAction') ?? 'none');
+		if (!isArrWatchedAction(radarrWatchedAction)) {
+			return fail(400, { message: 'Die Aktion für gesehene Filme ist ungültig.' });
+		}
 		const qualityRaw = String(form.get('qualityProfileId') ?? '');
 		const qualityProfileId = qualityRaw ? Number(qualityRaw) : null;
 		if (
@@ -385,6 +395,7 @@ export const actions: Actions = {
 			qualityProfileId,
 			minimumAvailability: availability,
 			watchlistRemoveAction: radarrRemoveAction,
+			watchedAction: radarrWatchedAction,
 			searchOnAdd: form.get('searchOnAdd') === 'on',
 			syncIntervalMinutes: interval
 		});

@@ -7,12 +7,18 @@ import {
 	lookupRadarrMovieByTmdb,
 	radarrErrorMessage
 } from './radarr.js';
+import {
+	shouldAddMovieUnmonitored,
+	shouldDeferSonarrSearchOnAdd,
+	unmonitorExistingWatchesAfterAdd
+} from './arr-unmonitor.js';
 import { radarrMatchForTitle, upsertRadarrMovie } from './radarr-sync.js';
 import { effectiveSonarrConnection, sonarrConfigRow } from './sonarr-config.js';
 import {
 	addSonarrSeries,
 	getSonarrSeries,
 	lookupSonarrSeriesByTvdb,
+	searchSonarrSeries,
 	sonarrErrorMessage
 } from './sonarr.js';
 import { resolveTvdbId, sonarrMatchForTitle, upsertSonarrSeries } from './sonarr-sync.js';
@@ -75,7 +81,10 @@ export async function addMovieToRadarrLibrary(
 	}
 
 	const existing = await radarrMatchForTitle(tmdbId);
-	if (existing) return { status: 'exists', title: existing.title };
+	if (existing) {
+		await unmonitorExistingWatchesAfterAdd(userId, 'movie', tmdbId);
+		return { status: 'exists', title: existing.title };
+	}
 
 	if (!(await findTitle('movie', tmdbId))) {
 		const language = (await metadataLanguageFor(userId)) ?? 'de';
@@ -98,13 +107,16 @@ export async function addMovieToRadarrLibrary(
 		}
 		if (lookupId(lookup.id)) {
 			const match = await refreshRadarrMovie(tmdbId);
+			await unmonitorExistingWatchesAfterAdd(userId, 'movie', tmdbId);
 			return { status: 'exists', title: match?.title ?? lookup.title ?? 'Der Film' };
 		}
+		const addUnmonitored = await shouldAddMovieUnmonitored(userId, tmdbId);
 		const created = await addRadarrMovie(connection, lookup, {
 			rootFolderPath: row.rootFolderPath,
 			qualityProfileId: row.qualityProfileId,
 			minimumAvailability: row.minimumAvailability,
-			searchForMovie: row.searchOnAdd
+			searchForMovie: addUnmonitored ? false : row.searchOnAdd,
+			monitored: !addUnmonitored
 		});
 		await upsertRadarrMovie(created);
 		return { status: 'added', title: created.title };
@@ -112,6 +124,7 @@ export async function addMovieToRadarrLibrary(
 		if (alreadyAdded(cause)) {
 			try {
 				const match = await refreshRadarrMovie(tmdbId);
+				await unmonitorExistingWatchesAfterAdd(userId, 'movie', tmdbId);
 				return { status: 'exists', title: match?.title ?? 'Der Film' };
 			} catch {
 				return { status: 'exists', title: 'Der Film' };
@@ -133,7 +146,10 @@ export async function addSeriesToSonarrLibrary(
 	}
 
 	const existing = await sonarrMatchForTitle(tmdbId);
-	if (existing) return { status: 'exists', title: existing.title };
+	if (existing) {
+		await unmonitorExistingWatchesAfterAdd(userId, 'series', tmdbId);
+		return { status: 'exists', title: existing.title };
+	}
 
 	let stored = await findTitle('series', tmdbId);
 	if (!stored) {
@@ -167,20 +183,35 @@ export async function addSeriesToSonarrLibrary(
 		}
 		if (lookupId(lookup.id)) {
 			const match = await refreshSonarrSeries(tmdbId, tvdbId);
+			await unmonitorExistingWatchesAfterAdd(userId, 'series', tmdbId);
 			return { status: 'exists', title: match?.title ?? lookup.title ?? 'Die Serie' };
 		}
+		const deferSearch = await shouldDeferSonarrSearchOnAdd(userId, tmdbId);
 		const created = await addSonarrSeries(connection, lookup, {
 			rootFolderPath: row.rootFolderPath,
 			qualityProfileId: row.qualityProfileId,
 			monitor: row.defaultMonitor,
-			searchForMissingEpisodes: row.searchOnAdd
+			searchForMissingEpisodes: deferSearch ? false : row.searchOnAdd
 		});
 		await upsertSonarrSeries(created, tmdbId);
+		if (deferSearch) {
+			await unmonitorExistingWatchesAfterAdd(userId, 'series', tmdbId);
+			if (row.searchOnAdd) {
+				try {
+					await searchSonarrSeries(connection, created.id);
+				} catch (cause) {
+					console.warn(
+						`[arr] watchlist-add: Sonarr search failed for tmdb:${tmdbId}: ${sonarrErrorMessage(cause)}`
+					);
+				}
+			}
+		}
 		return { status: 'added', title: created.title };
 	} catch (cause) {
 		if (alreadyAdded(cause)) {
 			try {
 				const match = await refreshSonarrSeries(tmdbId, tvdbId);
+				await unmonitorExistingWatchesAfterAdd(userId, 'series', tmdbId);
 				return { status: 'exists', title: match?.title ?? 'Die Serie' };
 			} catch {
 				return { status: 'exists', title: 'Die Serie' };

@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { toggleWatchlist } from '#lib/watchlist.remote.js';
-	import type { MediaType } from '#lib/media.js';
+	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
+	import { toggleWatchlist, watchlistTitleHasHistory } from '#lib/watchlist.remote.js';
+	import type { MediaType, WatchStatus } from '#lib/media.js';
 
 	let {
 		mediaType,
 		tmdbId,
 		title,
 		listed,
+		watchStatus = null,
 		fallbackAction,
 		onToggled,
 		onError
@@ -15,12 +17,15 @@
 		tmdbId: number;
 		title: string;
 		listed: boolean;
+		watchStatus?: WatchStatus | string | null;
 		fallbackAction: string;
 		onToggled: (listed: boolean, notice?: string | null, noticeOk?: boolean) => void;
 		onError: (message: string) => void;
 	} = $props();
 
 	let pending = $state(false);
+	let confirmOpen = $state(false);
+	let historyOption = $state(false);
 
 	function errorMessage(cause: unknown) {
 		if (cause && typeof cause === 'object' && 'body' in cause) {
@@ -38,18 +43,38 @@
 		return 'Die Watchlist konnte nicht aktualisiert werden.';
 	}
 
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
+	function needsConfirm() {
+		return listed && watchStatus !== 'planned';
+	}
+
+	async function removeOrToggle(deleteHistory = false) {
 		if (pending) return;
 		pending = true;
 		try {
-			const result = await toggleWatchlist({ mediaType, tmdbId });
+			const result = await toggleWatchlist({ mediaType, tmdbId, deleteHistory });
 			onToggled(result.listed, result.notice, result.noticeOk);
+			confirmOpen = false;
 		} catch (cause) {
 			onError(errorMessage(cause));
 		} finally {
 			pending = false;
 		}
+	}
+
+	async function submit(event: SubmitEvent) {
+		event.preventDefault();
+		if (pending) return;
+		if (needsConfirm()) {
+			historyOption = false;
+			confirmOpen = true;
+			try {
+				historyOption = (await watchlistTitleHasHistory({ mediaType, tmdbId })).hasHistory;
+			} catch {
+				historyOption = true;
+			}
+			return;
+		}
+		await removeOrToggle();
 	}
 </script>
 
@@ -103,3 +128,14 @@
 		{/if}
 	</button>
 </form>
+
+{#if confirmOpen}
+	<ConfirmModal
+		open={true}
+		heading="Von der Merkliste entfernen"
+		message="Bist du sicher, dass du diesen Titel von der Merkliste entfernen möchtest?"
+		{historyOption}
+		onClose={() => (confirmOpen = false)}
+		onConfirm={removeOrToggle}
+	/>
+{/if}

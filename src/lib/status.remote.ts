@@ -13,6 +13,8 @@ import {
 	setManualStatus,
 	titleFromRow
 } from '#lib/server/catalog.js';
+import { radarrTitleState } from '#lib/server/radarr-sync.js';
+import { sonarrTitleState } from '#lib/server/sonarr-sync.js';
 import { getTitle, tmdbLanguage } from '#lib/server/tmdb.js';
 import { error, redirect } from '@sveltejs/kit';
 
@@ -54,18 +56,25 @@ export const setWatchOverride = command(
 		const language = await metadataLanguageFor(locals.user.id);
 		if (!language) error(401, 'Nicht angemeldet');
 
-		const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
-		const stored = remote.ok ? remote.title : null;
-		const fallback = stored ? null : await findTitle(kindFor(mediaType), tmdbId);
-		const title = stored ?? (fallback ? titleFromRow(fallback) : null);
+		const cached = await findTitle(kindFor(mediaType), tmdbId);
+		let title = cached ? titleFromRow(cached) : null;
 		if (!title) {
-			if (!remote.ok && remote.reason === 'missing-key')
-				error(400, 'Die Filmdaten sind noch nicht eingerichtet.');
-			if (!remote.ok && remote.reason === 'not-found')
-				error(404, 'Der Titel wurde nicht gefunden.');
-			error(503, 'Die Filmdaten sind gerade nicht erreichbar.');
+			const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
+			title = remote.ok ? remote.title : null;
+			if (!title) {
+				if (!remote.ok && remote.reason === 'missing-key')
+					error(400, 'Die Filmdaten sind noch nicht eingerichtet.');
+				if (!remote.ok && remote.reason === 'not-found')
+					error(404, 'Der Titel wurde nicht gefunden.');
+				error(503, 'Die Filmdaten sind gerade nicht erreichbar.');
+			}
 		}
 
-		return setManualStatus(locals.user.id, title, language, manualStatus);
+		const status = await setManualStatus(locals.user.id, title, language, manualStatus);
+		return {
+			...status,
+			sonarr: mediaType === 'tv' ? await sonarrTitleState(tmdbId) : null,
+			radarr: mediaType === 'movie' ? await radarrTitleState(tmdbId) : null
+		};
 	}
 );

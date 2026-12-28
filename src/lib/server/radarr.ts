@@ -46,6 +46,7 @@ export type RadarrAddOptions = {
 	qualityProfileId: number;
 	minimumAvailability: RadarrAvailability;
 	searchForMovie: boolean;
+	monitored?: boolean;
 };
 
 function normalizeUrl(url: string) {
@@ -288,7 +289,7 @@ export async function addRadarrMovie(
 			rootFolderPath: options.rootFolderPath,
 			qualityProfileId: options.qualityProfileId,
 			minimumAvailability: options.minimumAvailability,
-			monitored: true,
+			monitored: options.monitored !== false,
 			addOptions: {
 				searchForMovie: options.searchForMovie
 			}
@@ -334,6 +335,34 @@ export async function unmonitorRadarrMovie(config: RadarrConnection, movieId: nu
 			return null;
 		throw error;
 	}
+}
+
+export async function setRadarrMoviesMonitored(
+	config: RadarrConnection,
+	movieIds: number[],
+	monitored: boolean
+) {
+	const ids = [...new Set(movieIds.filter((id) => Number.isInteger(id) && id > 0))];
+	if (ids.length === 0) return;
+	await radarrRequest(config, '/api/v3/movie/editor', {
+		method: 'PUT',
+		body: { movieIds: ids, monitored }
+	});
+}
+
+export async function unmonitorRadarrMovies(config: RadarrConnection, movieIds: number[]) {
+	await setRadarrMoviesMonitored(config, movieIds, false);
+}
+
+export async function monitorRadarrMovies(config: RadarrConnection, movieIds: number[]) {
+	await setRadarrMoviesMonitored(config, movieIds, true);
+}
+
+export async function searchRadarrMovie(config: RadarrConnection, movieId: number) {
+	await radarrRequest(config, '/api/v3/command', {
+		method: 'POST',
+		body: { name: 'MoviesSearch', movieIds: [movieId] }
+	});
 }
 
 export async function deleteRadarrMovie(config: RadarrConnection, movieId: number) {

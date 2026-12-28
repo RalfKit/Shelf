@@ -24,9 +24,15 @@ const sonarrClient = vi.hoisted(() => ({
 	addSonarrSeries: vi.fn(),
 	getSonarrSeries: vi.fn(),
 	lookupSonarrSeriesByTvdb: vi.fn(),
+	searchSonarrSeries: vi.fn(),
 	sonarrErrorMessage: vi.fn((error: unknown) =>
 		error instanceof Error ? error.message : 'Sonarr-Fehler'
 	)
+}));
+const arrUnmonitor = vi.hoisted(() => ({
+	shouldAddMovieUnmonitored: vi.fn(),
+	shouldDeferSonarrSearchOnAdd: vi.fn(),
+	unmonitorExistingWatchesAfterAdd: vi.fn()
 }));
 const sonarrSync = vi.hoisted(() => ({
 	resolveTvdbId: vi.fn(),
@@ -51,6 +57,7 @@ vi.mock('./sonarr.js', () => sonarrClient);
 vi.mock('./sonarr-sync.js', () => sonarrSync);
 vi.mock('./catalog.js', () => catalog);
 vi.mock('./tmdb.js', () => tmdb);
+vi.mock('./arr-unmonitor.js', () => arrUnmonitor);
 
 const { addMovieToRadarrLibrary, addSeriesToSonarrLibrary, autoAddPlannedTitle } =
 	await import('./arr-add.js');
@@ -92,6 +99,10 @@ beforeEach(() => {
 	sonarrSync.sonarrMatchForTitle.mockResolvedValue(null);
 	sonarrSync.resolveTvdbId.mockResolvedValue(100);
 	sonarrClient.lookupSonarrSeriesByTvdb.mockResolvedValue({ title: 'Dark', tvdbId: 100 });
+	arrUnmonitor.shouldAddMovieUnmonitored.mockResolvedValue(false);
+	arrUnmonitor.shouldDeferSonarrSearchOnAdd.mockResolvedValue(false);
+	arrUnmonitor.unmonitorExistingWatchesAfterAdd.mockResolvedValue(undefined);
+	sonarrClient.searchSonarrSeries.mockResolvedValue(undefined);
 	sonarrClient.addSonarrSeries.mockResolvedValue({
 		id: 4,
 		title: 'Dark',
@@ -243,5 +254,48 @@ describe('autoAddPlannedTitle', () => {
 			title: 'Dark'
 		});
 		expect(sonarrClient.addSonarrSeries).not.toHaveBeenCalled();
+		expect(arrUnmonitor.unmonitorExistingWatchesAfterAdd).toHaveBeenCalledWith(
+			'user-1',
+			'series',
+			70523
+		);
+	});
+
+	it('unmonitors already watched episodes after re-adding a series to Sonarr', async () => {
+		arrUnmonitor.shouldDeferSonarrSearchOnAdd.mockResolvedValue(true);
+
+		await expect(addSeriesToSonarrLibrary(70523, 'user-1')).resolves.toEqual({
+			status: 'added',
+			title: 'Dark'
+		});
+
+		expect(sonarrClient.addSonarrSeries).toHaveBeenCalledWith(
+			sonarrConnection,
+			{ title: 'Dark', tvdbId: 100 },
+			expect.objectContaining({ searchForMissingEpisodes: false })
+		);
+		expect(arrUnmonitor.unmonitorExistingWatchesAfterAdd).toHaveBeenCalledWith(
+			'user-1',
+			'series',
+			70523
+		);
+		expect(sonarrClient.searchSonarrSeries).toHaveBeenCalledWith(sonarrConnection, 4);
+		expect(arrUnmonitor.unmonitorExistingWatchesAfterAdd.mock.invocationCallOrder[0]).toBeLessThan(
+			sonarrClient.searchSonarrSeries.mock.invocationCallOrder[0]
+		);
+	});
+
+	it('adds an already watched movie to Radarr unmonitored and without searching', async () => {
+		arrUnmonitor.shouldAddMovieUnmonitored.mockResolvedValue(true);
+
+		await expect(addMovieToRadarrLibrary(438631, 'user-1')).resolves.toEqual({
+			status: 'added',
+			title: 'Dune'
+		});
+		expect(radarrClient.addRadarrMovie).toHaveBeenCalledWith(
+			radarrConnection,
+			{ title: 'Dune', tmdbId: 438631 },
+			expect.objectContaining({ monitored: false, searchForMovie: false })
+		);
 	});
 });

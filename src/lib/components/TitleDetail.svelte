@@ -6,12 +6,13 @@
 	import SeasonAccordion from '#lib/components/SeasonAccordion.svelte';
 	import WatchDateModal from '#lib/components/WatchDateModal.svelte';
 	import WatchHistoryModal from '#lib/components/WatchHistoryModal.svelte';
+	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
 	import WatchlistToggle from '#lib/components/WatchlistToggle.svelte';
 	import { getMovieWatchState, markMovieWatched } from '#lib/history.remote.js';
 	import { setWatchOverride } from '#lib/status.remote.js';
 	import { addSeriesToSonarr } from '#lib/sonarr.remote.js';
 	import { addMovieToRadarr } from '#lib/radarr.remote.js';
-	import { toggleWatchlist } from '#lib/watchlist.remote.js';
+	import { toggleWatchlist, watchlistTitleHasHistory } from '#lib/watchlist.remote.js';
 	import {
 		mediaLabel,
 		ratingScores,
@@ -180,6 +181,8 @@
 	let manualOverride = $state<ManualStatus | null | undefined>(undefined);
 	let listedOverrideLocal = $state<boolean | undefined>(undefined);
 	let statusBusy = $state(false);
+	let confirmRemoveOpen = $state(false);
+	let confirmHistoryOption = $state(false);
 	let shownStatus = $derived(statusOverride === undefined ? watchStatus : statusOverride);
 	let shownManual = $derived(manualOverride === undefined ? manualStatus : manualOverride);
 	let shownListed = $derived(
@@ -220,13 +223,52 @@
 		}
 	}
 
+	async function refreshArrState() {
+		try {
+			await invalidateAll();
+			addedSonarr = null;
+			addedRadarr = null;
+		} catch {
+			// Keep the local status if refreshing Sonarr/Radarr state fails.
+		}
+	}
+
+	async function applyWatchState(status: {
+		watchStatus: WatchStatus | null;
+		manualStatus: ManualStatus | null;
+		listed: boolean;
+	}) {
+		statusOverride = status.watchStatus;
+		manualOverride = status.manualStatus;
+		listedOverrideLocal = status.listed;
+		await refreshArrState();
+	}
+
 	async function toggleListed() {
+		if (!title || statusBusy) return;
+		if (shownListed && shownStatus !== 'planned') {
+			confirmHistoryOption = false;
+			confirmRemoveOpen = true;
+			try {
+				confirmHistoryOption = (
+					await watchlistTitleHasHistory({ mediaType: title.mediaType, tmdbId: title.tmdbId })
+				).hasHistory;
+			} catch {
+				confirmHistoryOption = true;
+			}
+			return;
+		}
+		await removeFromWatchlist();
+	}
+
+	async function removeFromWatchlist(deleteHistory = false) {
 		if (!title || statusBusy) return;
 		statusBusy = true;
 		try {
 			const result = await toggleWatchlist({
 				mediaType: title.mediaType,
-				tmdbId: title.tmdbId
+				tmdbId: title.tmdbId,
+				deleteHistory
 			});
 			listedOverrideLocal = result.listed;
 			if (result.listed) {
@@ -238,13 +280,8 @@
 			toggleError = null;
 			toggleNotice = result.notice ?? null;
 			toggleNoticeOk = result.noticeOk ?? true;
-			try {
-				await invalidateAll();
-				addedSonarr = null;
-				addedRadarr = null;
-			} catch {
-				// Keep the watchlist notice if refreshing Sonarr/Radarr state fails.
-			}
+			confirmRemoveOpen = false;
+			await refreshArrState();
 		} catch (cause) {
 			toggleError =
 				cause instanceof Error && cause.message
@@ -268,6 +305,8 @@
 			statusOverride = result.watchStatus;
 			manualOverride = result.manualStatus;
 			listedOverrideLocal = result.listed;
+			if (result.sonarr) addedSonarr = result.sonarr;
+			if (result.radarr) addedRadarr = result.radarr;
 			toggleError = null;
 			toggleNotice = null;
 		} catch (cause) {
@@ -341,6 +380,9 @@
 		tmdbId={item.tmdbId}
 		title={item.title}
 		listed={isListed(item)}
+		watchStatus={title && item.mediaType === title.mediaType && item.tmdbId === title.tmdbId
+			? shownStatus
+			: (listed[relatedKey(item)] ?? null)}
 		fallbackAction={isListed(item) ? '?/remove' : '?/add'}
 		onToggled={(next, notice, noticeOk) => {
 			listedOverride[id] = next;
@@ -808,9 +850,7 @@
 					{seasonWatched}
 					{episodeWatched}
 					onStatus={(status) => {
-						statusOverride = status.watchStatus;
-						manualOverride = status.manualStatus;
-						listedOverrideLocal = status.listed;
+						void applyWatchState(status);
 					}}
 				/>
 			{/if}
@@ -822,13 +862,35 @@
 					mediaType="movie"
 					tmdbId={title.tmdbId}
 					onClose={() => (movieHistoryOpen = false)}
-					onChanged={(count) => {
+					onChanged={async (count, status) => {
 						seenOverride = {
 							tmdbId: title.tmdbId,
 							count,
-							lastWatchedAt: seenAt
+							lastWatchedAt: status?.lastWatchedAt ?? (count > 0 ? seenAt : null)
 						};
+						if (status) {
+							await applyWatchState(status);
+							return;
+						}
+						const result = await getMovieWatchState({ tmdbId: title.tmdbId });
+						seenOverride = {
+							tmdbId: title.tmdbId,
+							count: result.count,
+							lastWatchedAt: result.lastWatchedAt
+						};
+						await applyWatchState(result);
 					}}
+				/>
+			{/if}
+
+			{#if confirmRemoveOpen}
+				<ConfirmModal
+					open={true}
+					heading="Von der Merkliste entfernen"
+					message="Bist du sicher, dass du diesen Titel von der Merkliste entfernen möchtest?"
+					historyOption={confirmHistoryOption}
+					onClose={() => (confirmRemoveOpen = false)}
+					onConfirm={removeFromWatchlist}
 				/>
 			{/if}
 

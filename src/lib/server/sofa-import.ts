@@ -7,6 +7,7 @@ import {
 	type SofaExport
 } from '#lib/sofa-export.js';
 import { isWatchStatus, type MediaType } from '#lib/media.js';
+import { unmonitorWatchedTitles } from './arr-unmonitor.js';
 import { effectiveStatusForTitle, metadataLanguageFor, trackAfterWatch } from './catalog.js';
 import { db, dedupeWatchHistory } from './db/index.js';
 import { ratings, watchHistory, watchlist } from './db/schema.js';
@@ -44,7 +45,7 @@ export async function sofaImportView(userId: string) {
 	};
 }
 
-async function runSofaImport(userId: string, data: SofaExport, replaceUndated: boolean) {
+export async function runSofaImport(userId: string, data: SofaExport, replaceUndated: boolean) {
 	dedupeWatchHistory();
 	const windowMinutes = await watchDuplicateWindowMinutes();
 	const language = (await metadataLanguageFor(userId)) ?? 'de';
@@ -181,6 +182,15 @@ async function runSofaImport(userId: string, data: SofaExport, replaceUndated: b
 	}
 	const updatedUndated = await persistImportedWatchUpdates(historyUpdates, db);
 	await persistImportedWatchInserts(historyInserts, db);
+	await unmonitorWatchedTitles(
+		userId,
+		historyInserts.map((row) => ({
+			titleId: row.titleId,
+			seasonNumber: row.seasonNumber,
+			episodeNumber: row.episodeNumber
+		})),
+		'sofa-import'
+	);
 
 	sofaJob.setProgress(userId, { phase: 'Watchlist', processed: 0, total: data.library.length });
 	const existingList = await db

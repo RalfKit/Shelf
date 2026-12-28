@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const catalog = vi.hoisted(() => ({
 	clearWatchStatus: vi.fn(),
+	deleteTitleWatchHistory: vi.fn(),
 	listedWatchStatus: vi.fn(),
 	listedWatchStatusByTitleId: vi.fn(),
 	otherUsersHavePlannedTitle: vi.fn(),
@@ -186,7 +187,7 @@ describe('autoRemovePlannedTitle', () => {
 		expect(radarrClient.deleteRadarrMovie.mock.calls[0]?.[0]).toEqual(radarrConnection);
 	});
 
-	it('skips unmonitor and delete when another user still has the title as planned', async () => {
+	it('skips unmonitor and delete when another user still has the title as planned or watching', async () => {
 		catalog.otherUsersHavePlannedTitle.mockResolvedValue(true);
 		radarrConfig.radarrConfigRow.mockResolvedValue({ watchlistRemoveAction: 'delete' });
 		sonarrConfig.sonarrConfigRow.mockResolvedValue({ watchlistRemoveAction: 'unmonitor' });
@@ -263,7 +264,23 @@ describe('autoRemovePlannedTitle', () => {
 		});
 	});
 
-	it('does not touch Radarr when the removed watchlist status was not planned', async () => {
+	it('runs the remove action for watched, watching, paused, and dropped titles', async () => {
+		radarrConfig.radarrConfigRow.mockResolvedValue({ watchlistRemoveAction: 'delete' });
+		for (const previousStatus of ['watched', 'watching', 'paused', 'dropped'] as const) {
+			radarrClient.deleteRadarrMovie.mockClear();
+			await autoRemovePlannedTitle({
+				userId: 'user-1',
+				mediaType: 'movie',
+				tmdbId: 438631,
+				titleId: 11,
+				previousStatus
+			});
+			expect(radarrClient.deleteRadarrMovie).toHaveBeenCalledWith(radarrConnection, 9);
+		}
+	});
+
+	it('still skips Arr changes for non-planned titles when another user is watching', async () => {
+		catalog.otherUsersHavePlannedTitle.mockResolvedValue(true);
 		radarrConfig.radarrConfigRow.mockResolvedValue({ watchlistRemoveAction: 'delete' });
 		await expect(
 			autoRemovePlannedTitle({
@@ -273,7 +290,11 @@ describe('autoRemovePlannedTitle', () => {
 				titleId: 11,
 				previousStatus: 'watched'
 			})
-		).resolves.toBeNull();
+		).resolves.toEqual({
+			notice:
+				'Von der Merkliste entfernt. Der Titel bleibt in Radarr, weil ihn noch jemand auf der Merkliste hat.',
+			noticeOk: true
+		});
 		expect(radarrClient.deleteRadarrMovie).not.toHaveBeenCalled();
 	});
 });
@@ -289,5 +310,14 @@ describe('removeWatchlistTitle', () => {
 			noticeOk: false
 		});
 		expect(catalog.clearWatchStatus).toHaveBeenCalledWith('user-1', 'movie', 438631);
+		expect(catalog.deleteTitleWatchHistory).not.toHaveBeenCalled();
+	});
+
+	it('keeps watch history by default and deletes it only when requested', async () => {
+		await removeWatchlistTitle('user-1', 'movie', 438631);
+		expect(catalog.deleteTitleWatchHistory).not.toHaveBeenCalled();
+
+		await removeWatchlistTitle('user-1', 'movie', 438631, { deleteHistory: true });
+		expect(catalog.deleteTitleWatchHistory).toHaveBeenCalledWith('user-1', 11);
 	});
 });

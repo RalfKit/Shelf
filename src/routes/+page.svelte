@@ -76,6 +76,7 @@
 							tmdbId={card.tmdbId}
 							title={card.title}
 							listed={isListed(card)}
+							watchStatus={card.watchStatus}
 							fallbackAction={isListed(card) ? '?/remove' : '?/add'}
 							onToggled={(listed, notice, noticeOk) => {
 								listedOverride[cardId(card)] = listed;

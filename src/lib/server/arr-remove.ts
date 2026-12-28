@@ -2,6 +2,7 @@ import type { MediaType, TitleKind, WatchStatus } from '#lib/media.js';
 import { mediaTypeFor } from '#lib/media.js';
 import {
 	clearWatchStatus,
+	deleteTitleWatchHistory,
 	listedWatchStatus,
 	listedWatchStatusByTitleId,
 	otherUsersHavePlannedTitle,
@@ -83,7 +84,7 @@ async function applyRadarrRemove(
 	await deleteRadarrMovie(connection, movie.id);
 	await deleteRadarrMovieCache(movie.id);
 	return {
-		notice: `Von der Merkliste entfernt. ${movie.title} wurde aus Radarr entfernt. Vorhandene Dateien auf dem NAS bleiben erhalten.`,
+		notice: `Von der Merkliste entfernt. ${movie.title} wurde aus Radarr entfernt. Vorhandene Dateien bleiben erhalten.`,
 		noticeOk: true
 	};
 }
@@ -114,7 +115,7 @@ async function applySonarrRemove(
 	await deleteSonarrSeries(connection, series.id);
 	await deleteSonarrSeriesCache(series.id);
 	return {
-		notice: `Von der Merkliste entfernt. ${series.title} wurde aus Sonarr entfernt. Vorhandene Dateien auf dem NAS bleiben erhalten.`,
+		notice: `Von der Merkliste entfernt. ${series.title} wurde aus Sonarr entfernt. Vorhandene Dateien bleiben erhalten.`,
 		noticeOk: true
 	};
 }
@@ -126,7 +127,7 @@ export async function autoRemovePlannedTitle(input: {
 	titleId: number;
 	previousStatus: WatchStatus | string | null;
 }): Promise<WatchlistArrNotice | null> {
-	if (input.previousStatus !== 'planned') return null;
+	if (!input.previousStatus) return null;
 	try {
 		if (await otherUsersHavePlannedTitle(input.titleId, input.userId)) {
 			const action =
@@ -158,9 +159,15 @@ export async function autoRemovePlannedTitle(input: {
 	}
 }
 
-export async function removeWatchlistTitle(userId: string, kind: TitleKind, tmdbId: number) {
+export async function removeWatchlistTitle(
+	userId: string,
+	kind: TitleKind,
+	tmdbId: number,
+	options?: { deleteHistory?: boolean }
+) {
 	const listed = await listedWatchStatus(userId, kind, tmdbId);
 	await clearWatchStatus(userId, kind, tmdbId);
+	if (listed && options?.deleteHistory) await deleteTitleWatchHistory(userId, listed.titleId);
 	if (!listed) return null;
 	return autoRemovePlannedTitle({
 		userId,
@@ -171,9 +178,14 @@ export async function removeWatchlistTitle(userId: string, kind: TitleKind, tmdb
 	});
 }
 
-export async function removeWatchlistItem(userId: string, titleId: number) {
+export async function removeWatchlistItem(
+	userId: string,
+	titleId: number,
+	options?: { deleteHistory?: boolean }
+) {
 	const listed = await listedWatchStatusByTitleId(userId, titleId);
 	await removeWatchItem(userId, titleId);
+	if (listed && options?.deleteHistory) await deleteTitleWatchHistory(userId, titleId);
 	if (!listed) return null;
 	return autoRemovePlannedTitle({
 		userId,

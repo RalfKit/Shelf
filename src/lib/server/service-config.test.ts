@@ -104,6 +104,7 @@ describe('service connection reset', () => {
 			qualityProfileId: 4,
 			defaultMonitor: 'all',
 			watchlistRemoveAction: 'unmonitor',
+			watchedAction: 'unmonitor',
 			searchOnAdd: true,
 			syncIntervalMinutes: 60
 		});
@@ -117,6 +118,7 @@ describe('service connection reset', () => {
 			qualityProfileId: 4,
 			defaultMonitor: 'all',
 			watchlistRemoveAction: 'unmonitor',
+			watchedAction: 'unmonitor',
 			searchOnAdd: true,
 			syncIntervalMinutes: 60
 		});
@@ -128,6 +130,7 @@ describe('service connection reset', () => {
 		expect(row.rootFolderPath).toBe('/tv');
 		expect(row.qualityProfileId).toBe(4);
 		expect(row.watchlistRemoveAction).toBe('unmonitor');
+		expect(row.watchedAction).toBe('unmonitor');
 		expect(row.listToken).toBeTruthy();
 
 		const view = await sonarrAdminView();
@@ -158,6 +161,7 @@ describe('service connection reset', () => {
 			qualityProfileId: null,
 			minimumAvailability: 'released',
 			watchlistRemoveAction: 'none',
+			watchedAction: 'none',
 			searchOnAdd: true,
 			syncIntervalMinutes: 15
 		});

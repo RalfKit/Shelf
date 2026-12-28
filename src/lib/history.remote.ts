@@ -4,11 +4,13 @@ import {
 	deleteWatchHistory,
 	effectiveStatusForTitle,
 	findTitle,
+	findTitleById,
 	listDatedAnchors,
 	metadataLanguageFor,
 	movieWatchSummary,
 	recordMovieWatch,
-	titleFromRow
+	titleFromRow,
+	titleState
 } from '#lib/server/catalog.js';
 import { getTitle, tmdbLanguage } from '#lib/server/tmdb.js';
 import { error, redirect } from '@sveltejs/kit';
@@ -115,9 +117,35 @@ export const getDatedHistoryAnchors = command(anchorsInput, async ({ mediaType, 
 	return listDatedAnchors(user.id, stored?.id ?? null);
 });
 
+export const getTitleWatchState = command(anchorsInput, async ({ mediaType, tmdbId }) => {
+	const user = await requireUser();
+	const summary =
+		mediaType === 'movie'
+			? await movieWatchSummary(user.id, tmdbId)
+			: { count: 0, lastWatchedAt: null as string | null };
+	const status = await titleState(user.id, mediaType === 'tv' ? 'series' : 'movie', tmdbId);
+	return {
+		...summary,
+		watchStatus: status.watchStatus,
+		listed: status.listed,
+		manualStatus: status.manualStatus
+	};
+});
+
 export const deleteHistoryEntry = command(historyInput, async ({ id }) => {
 	const user = await requireUser();
 	const deleted = await deleteWatchHistory(user.id, id);
 	if (!deleted) error(404, 'Der Eintrag wurde nicht gefunden.');
-	return { id };
+	const stored = await findTitleById(deleted.titleId);
+	const summary =
+		stored?.kind === 'movie'
+			? await movieWatchSummary(user.id, stored.tmdbId)
+			: { count: 0, lastWatchedAt: null as string | null };
+	return {
+		id,
+		...summary,
+		watchStatus: deleted.watchStatus,
+		listed: deleted.listed,
+		manualStatus: deleted.manualStatus
+	};
 });

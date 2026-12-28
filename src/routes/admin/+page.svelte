@@ -429,7 +429,7 @@
 						? 'aus .env'
 						: 'nicht gesetzt'}.
 			</p>
-			{#key `${form?.saved ?? ''}|${data.sonarr.url}|${data.sonarr.keySource}|${data.sonarr.allowInsecureTls}|${data.sonarr.syncIntervalMinutes}|${data.sonarr.watchlistRemoveAction}`}
+			{#key `${form?.saved ?? ''}|${data.sonarr.url}|${data.sonarr.keySource}|${data.sonarr.allowInsecureTls}|${data.sonarr.syncIntervalMinutes}|${data.sonarr.watchlistRemoveAction}|${data.sonarr.watchedAction}`}
 				<form method="POST" action="?/sonarr" class="grid gap-3" {@attach fromAction(enhance)}>
 					<input type="hidden" name="intent" value="save" />
 					<label class="grid gap-1">
@@ -541,8 +541,22 @@
 									Aus Sonarr entfernen
 								</option>
 							</select>
+							<span class="text-xs opacity-70"> Vorhandene Dateien bleiben erhalten. </span>
+						</label>
+						<label class="grid gap-1">
+							<span class="text-sm font-medium">Wenn Episode/Staffel als gesehen markiert</span>
+							<select class="select w-full max-w-full min-w-0" name="watchedAction">
+								<option value="none" selected={data.sonarr.watchedAction === 'none'}>
+									Nichts tun
+								</option>
+								<option value="unmonitor" selected={data.sonarr.watchedAction === 'unmonitor'}>
+									Gesehene Episoden nicht mehr überwachen
+								</option>
+							</select>
 							<span class="text-xs opacity-70">
-								Vorhandene Dateien auf dem NAS bleiben erhalten
+								Die Serie selbst sowie ungesehene und zukünftige Folgen bleiben überwacht, damit
+								neue Folgen weiter automatisch geladen werden. Hat jemand anderes die Serie noch auf
+								der Merkliste und diese Folge noch nicht gesehen, bleibt sie überwacht.
 							</span>
 						</label>
 						<label class="flex min-w-0 cursor-pointer items-center gap-2">
@@ -699,7 +713,7 @@
 						? 'aus .env'
 						: 'nicht gesetzt'}.
 			</p>
-			{#key `${form?.saved ?? ''}|${data.radarr.url}|${data.radarr.keySource}|${data.radarr.allowInsecureTls}|${data.radarr.syncIntervalMinutes}|${data.radarr.watchlistRemoveAction}`}
+			{#key `${form?.saved ?? ''}|${data.radarr.url}|${data.radarr.keySource}|${data.radarr.allowInsecureTls}|${data.radarr.syncIntervalMinutes}|${data.radarr.watchlistRemoveAction}|${data.radarr.watchedAction}`}
 				<form method="POST" action="?/radarr" class="grid gap-3" {@attach fromAction(enhance)}>
 					<input type="hidden" name="intent" value="save" />
 					<label class="grid gap-1">
@@ -813,8 +827,21 @@
 									Aus Radarr entfernen
 								</option>
 							</select>
+							<span class="text-xs opacity-70"> Vorhandene Dateien bleiben erhalten. </span>
+						</label>
+						<label class="grid gap-1">
+							<span class="text-sm font-medium">Wenn als gesehen markiert</span>
+							<select class="select w-full max-w-full min-w-0" name="watchedAction">
+								<option value="none" selected={data.radarr.watchedAction === 'none'}>
+									Nichts tun
+								</option>
+								<option value="unmonitor" selected={data.radarr.watchedAction === 'unmonitor'}>
+									Auf „Nicht überwacht“ setzen
+								</option>
+							</select>
 							<span class="text-xs opacity-70">
-								Vorhandene Dateien auf dem NAS bleiben erhalten
+								Vorhandene Dateien bleiben erhalten. Hat jemand anderes den Film noch auf der
+								Merkliste und noch nicht gesehen, bleibt er überwacht.
 							</span>
 						</label>
 						<label class="flex min-w-0 cursor-pointer items-center gap-2">

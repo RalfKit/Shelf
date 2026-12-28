@@ -16,8 +16,13 @@ import {
 	type ConfigSource
 } from './connection-env.js';
 import { db } from './db/index.js';
-import { arrWatchlistRemoveActions, sonarrConfig, sonarrMonitorModes } from './db/schema.js';
-import type { ArrWatchlistRemoveAction } from './radarr-config.js';
+import {
+	arrWatchedActions,
+	arrWatchlistRemoveActions,
+	sonarrConfig,
+	sonarrMonitorModes
+} from './db/schema.js';
+import type { ArrWatchedAction, ArrWatchlistRemoveAction } from './radarr-config.js';
 import type { SonarrConnection } from './sonarr.js';
 
 export const sonarrSyncIntervals = [0, 15, 30, 60] as const;
@@ -46,6 +51,10 @@ export function isSonarrMonitor(value: string): value is SonarrMonitor {
 
 export function isArrWatchlistRemoveAction(value: string): value is ArrWatchlistRemoveAction {
 	return (arrWatchlistRemoveActions as readonly string[]).includes(value);
+}
+
+export function isArrWatchedAction(value: string): value is ArrWatchedAction {
+	return (arrWatchedActions as readonly string[]).includes(value);
 }
 
 export async function sonarrConfigRow() {
@@ -108,6 +117,7 @@ export async function sonarrAdminView() {
 		qualityProfileId: row.qualityProfileId,
 		defaultMonitor: row.defaultMonitor,
 		watchlistRemoveAction: row.watchlistRemoveAction,
+		watchedAction: row.watchedAction,
 		searchOnAdd: row.searchOnAdd,
 		syncIntervalMinutes: row.syncIntervalMinutes,
 		listToken: row.listToken ?? '',
@@ -128,6 +138,7 @@ export async function saveSonarrSettings(input: {
 	qualityProfileId: number | null;
 	defaultMonitor: SonarrMonitor;
 	watchlistRemoveAction: ArrWatchlistRemoveAction;
+	watchedAction: ArrWatchedAction;
 	searchOnAdd: boolean;
 	syncIntervalMinutes: number;
 }) {
@@ -137,6 +148,7 @@ export async function saveSonarrSettings(input: {
 		qualityProfileId: input.qualityProfileId,
 		defaultMonitor: input.defaultMonitor,
 		watchlistRemoveAction: input.watchlistRemoveAction,
+		watchedAction: input.watchedAction,
 		searchOnAdd: input.searchOnAdd,
 		syncIntervalMinutes: input.syncIntervalMinutes
 	};

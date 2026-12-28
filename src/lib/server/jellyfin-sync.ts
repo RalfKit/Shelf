@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { kindFor, normalizeHistoryWatchedAt, type MediaType } from '#lib/media.js';
+import { unmonitorWatchedTitles, type WatchedTitleRef } from './arr-unmonitor.js';
 import { findTitle, metadataLanguageFor, trackAfterWatch, upsertTitle } from './catalog.js';
 import { clearJellyfinEpochDates, db, dedupeWatchHistory } from './db/index.js';
 import {
@@ -299,6 +300,7 @@ async function importUser(userId: string, jellyfinUserId: string) {
 	let movies = 0;
 	let episodes = 0;
 	let processed = 0;
+	const newlyWatched: WatchedTitleRef[] = [];
 	setProgress({ phase: 'Verlauf', processed: 0, total: groups.size });
 	for (const items of groups.values()) {
 		const first = items[0];
@@ -363,11 +365,19 @@ async function importUser(userId: string, jellyfinUserId: string) {
 				.values(inserts.slice(index, index + 50))
 				.onConflictDoNothing();
 		}
+		for (const row of inserts) {
+			newlyWatched.push({
+				titleId: row.titleId,
+				seasonNumber: row.seasonNumber,
+				episodeNumber: row.episodeNumber
+			});
+		}
 		await trackAfterWatch(userId, titleId);
 		processed += 1;
 		setProgress({ processed });
 		await yieldLoop();
 	}
+	await unmonitorWatchedTitles(userId, newlyWatched, 'jellyfin-sync');
 	return { movies, episodes };
 }
 
