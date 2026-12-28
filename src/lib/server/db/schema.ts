@@ -211,6 +211,7 @@ export const watchlist = sqliteTable(
 	(table) => [
 		primaryKey({ columns: [table.userId, table.titleId] }),
 		index('watchlist_title_id').on(table.titleId),
+		index('watchlist_user_updated_at').on(table.userId, table.updatedAt),
 		check(
 			'watchlist_status',
 			sql`${table.status} IN ('planned', 'watching', 'watched', 'paused', 'dropped')`
@@ -279,7 +280,8 @@ export const watchHistory = sqliteTable(
 			sql`${table.source} IN ('manual', 'jellyfin', 'import', 'trakt', 'sofa', 'netflix')`
 		),
 		index('watch_history_user_watched_at').on(table.userId, table.watchedAt),
-		index('watch_history_user_title_id').on(table.userId, table.titleId)
+		index('watch_history_user_title_id').on(table.userId, table.titleId),
+		index('watch_history_user_source').on(table.userId, table.source)
 	]
 );
 

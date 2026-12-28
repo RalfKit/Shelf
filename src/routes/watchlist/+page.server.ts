@@ -4,49 +4,35 @@ import {
 	kindFor,
 	mediaTypeFor,
 	positiveId,
-	yearFrom
+	yearFrom,
+	type WatchStatus
 } from '#lib/media.js';
-import { listWatchlist } from '#lib/server/catalog.js';
+import { listWatchlistPage } from '#lib/server/catalog.js';
 import { removeWatchlistItem, removeWatchlistTitle } from '#lib/server/arr-remove.js';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-
-const emptyCounts = {
-	all: 0,
-	planned: 0,
-	watching: 0,
-	watched: 0,
-	paused: 0,
-	dropped: 0
-};
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.user) redirect(303, '/login');
 
 	const requested = url.searchParams.get('status');
-	const status = requested && isWatchStatus(requested) ? requested : 'all';
-	const rows = await listWatchlist(locals.user.id);
-	const counts = { ...emptyCounts };
-	const items = [];
-
-	for (const row of rows) {
-		if (!isWatchStatus(row.status)) continue;
-		counts.all += 1;
-		counts[row.status] += 1;
-		if (status !== 'all' && row.status !== status) continue;
-		const mediaType = mediaTypeFor(row.kind);
-		items.push({
+	const status: WatchStatus | 'all' = requested && isWatchStatus(requested) ? requested : 'all';
+	const page = await listWatchlistPage(locals.user.id, { status });
+	return {
+		status,
+		counts: page.counts,
+		hasMore: page.hasMore,
+		total: page.total,
+		items: page.items.map((row) => ({
 			titleId: row.titleId,
 			tmdbId: row.tmdbId,
-			mediaType,
+			mediaType: mediaTypeFor(row.kind),
 			title: row.title,
 			year: yearFrom(row.releaseDate),
 			posterPath: row.posterPath,
 			status: row.status
-		});
-	}
-
-	return { status, counts, items };
+		}))
+	};
 };
 
 export const actions: Actions = {

@@ -1,8 +1,12 @@
 <script lang="ts">
+	import { snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import WatchlistToggle from '#lib/components/WatchlistToggle.svelte';
-	import { tmdbImage } from '#lib/media.js';
+	import { lcpPosterCount } from '#lib/list-page.js';
+	import { isWatchStatus, tmdbImage, type WatchStatus } from '#lib/media.js';
+	import { untrack } from 'svelte';
+	import { loadMoreWatchlist } from './watchlist.remote.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -10,6 +14,16 @@
 	let toggleError = $state<string | null>(null);
 	let toggleNotice = $state<string | null>(null);
 	let toggleNoticeOk = $state(true);
+
+	type WatchlistItem = (typeof data.items)[number];
+
+	let extra = $state<WatchlistItem[]>([]);
+	let loadError = $state<string | null>(null);
+	let loadingMore = $state(false);
+	let hasMore = $state(untrack(() => data.hasMore));
+	let sentinel = $state<HTMLElement | null>(null);
+
+	let loaded = $derived([...data.items, ...extra]);
 
 	function itemId(item: { mediaType: string; tmdbId: number }) {
 		return `${item.mediaType}-${item.tmdbId}`;
@@ -25,6 +39,68 @@
 	] as const;
 
 	let activeLabel = $derived(tabs.find((tab) => tab.status === data.status)?.label ?? 'Alle');
+	let activeStatus = $derived<WatchStatus | 'all'>(
+		data.status === 'all' || isWatchStatus(data.status) ? data.status : 'all'
+	);
+
+	snapshot({
+		id: 'watchlist-page',
+		capture: () => ({
+			status: activeStatus,
+			extra,
+			hasMore,
+			scrollY: window.scrollY
+		}),
+		restore: (value) => {
+			if (value.status !== activeStatus) return;
+			extra = value.extra;
+			hasMore = value.hasMore;
+			queueMicrotask(() => window.scrollTo(0, value.scrollY));
+		},
+		reset: () => {
+			extra = [];
+			hasMore = data.hasMore;
+			loadError = null;
+		}
+	});
+
+	async function loadMore() {
+		if (!hasMore || loadingMore) return;
+		loadingMore = true;
+		try {
+			const page = await loadMoreWatchlist({ status: activeStatus, offset: loaded.length });
+			const seen = new Set(loaded.map((item) => item.titleId));
+			extra = [...extra, ...page.items.filter((item) => !seen.has(item.titleId))];
+			hasMore = page.hasMore;
+			loadError = null;
+			if (page.hasMore && sentinel) {
+				const rect = sentinel.getBoundingClientRect();
+				if (rect.top < window.innerHeight + 80) queueMicrotask(() => void loadMore());
+			}
+		} catch (cause) {
+			loadError =
+				cause instanceof Error && cause.message
+					? cause.message
+					: 'Weitere Titel konnten nicht geladen werden.';
+		} finally {
+			loadingMore = false;
+		}
+	}
+
+	function observeMore(node: HTMLElement) {
+		sentinel = node;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+			},
+			{ rootMargin: '120px' }
+		);
+		observer.observe(node);
+		return () => {
+			observer.disconnect();
+			if (sentinel === node) sentinel = null;
+		};
+	}
 </script>
 
 <svelte:head>
@@ -72,7 +148,11 @@
 		</p>
 	{/if}
 
-	{#if data.items.length === 0}
+	{#if loadError}
+		<p class="alert alert-error" role="alert"><span>{loadError}</span></p>
+	{/if}
+
+	{#if loaded.length === 0}
 		<div
 			class="rounded-box border border-dashed border-base-300 bg-base-100 px-6 py-16 text-center"
 		>
@@ -87,13 +167,14 @@
 		<ul
 			class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
 		>
-			{#each data.items as item (item.titleId)}
+			{#each loaded as item, index (item.titleId)}
 				<PosterCard
 					tmdbId={item.tmdbId}
 					title={item.title}
 					year={item.year}
 					mediaType={item.mediaType}
 					posterUrl={tmdbImage(item.posterPath, 'w342')}
+					priority={index < lcpPosterCount}
 				>
 					{#snippet action()}
 						<WatchlistToggle
@@ -115,5 +196,21 @@
 				</PosterCard>
 			{/each}
 		</ul>
+		{#if hasMore}
+			<div class="grid justify-items-center gap-3 py-2" {@attach observeMore}>
+				{#if loadingMore}
+					<span class="loading loading-md loading-spinner" aria-label="Weitere Titel werden geladen"
+					></span>
+				{/if}
+				<button
+					class="btn btn-outline btn-sm"
+					type="button"
+					disabled={loadingMore}
+					onclick={() => loadMore()}
+				>
+					Mehr laden
+				</button>
+			</div>
+		{/if}
 	{/if}
 </main>

@@ -5,7 +5,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 import { afterEach, describe, expect, it } from 'vitest';
-import { listWatchHistoryPage, type HistoryCursor } from './history-page.js';
+import {
+	listWatchHistoryPage,
+	listWatchHistorySources,
+	listWatchHistoryTabCounts,
+	type HistoryCursor
+} from './history-page.js';
 
 const migrationsFolder = join(process.cwd(), 'drizzle');
 const tempDirs: string[] = [];
@@ -111,5 +116,60 @@ describe('listWatchHistoryPage', () => {
 		const ids = [...first.items, ...second.items, ...third.items].map((entry) => entry.id);
 		expect(new Set(ids).size).toBe(ids.length);
 		expect(ids).toHaveLength(5);
+	});
+
+	it('filters by source and paginates undated rows separately', async () => {
+		const { client, database } = openHistoryDb();
+		insertEpisode(client, { seasonNumber: 1, episodeNumber: 1 });
+		client
+			.prepare(
+				`INSERT INTO watch_history (user_id, title_id, season_number, episode_number, watched_at, source, created_at)
+				 VALUES ('user-1', 1, 1, 2, ?, 'jellyfin', '2026-01-01T00:00:00.000Z')`
+			)
+			.run(sameDay);
+		client
+			.prepare(
+				`INSERT INTO watch_history (user_id, title_id, season_number, episode_number, watched_at, source, created_at)
+				 VALUES ('user-1', 1, 1, 3, NULL, 'sofa', '2026-01-01T00:00:00.000Z')`
+			)
+			.run();
+		client
+			.prepare(
+				`INSERT INTO watch_history (user_id, title_id, season_number, episode_number, watched_at, source, created_at)
+				 VALUES ('user-1', 1, 1, 4, NULL, 'sofa', '2026-01-01T00:00:00.000Z')`
+			)
+			.run();
+
+		const netflix = await listWatchHistoryPage(database, 'user-1', {
+			limit: 10,
+			source: 'netflix'
+		});
+		expect(netflix.items.map((entry) => entry.episodeNumber)).toEqual([1]);
+		expect(netflix.totalCount).toBe(1);
+
+		const undated = await listWatchHistoryPage(database, 'user-1', {
+			limit: 1,
+			tab: 'undated'
+		});
+		expect(undated.items).toHaveLength(1);
+		expect(undated.hasMore).toBe(true);
+		expect(undated.items[0]?.watchedAt).toBeNull();
+
+		const rest = await listWatchHistoryPage(database, 'user-1', {
+			limit: 1,
+			tab: 'undated',
+			cursor: cursorFrom(undated.items[0]!)
+		});
+		expect(rest.items).toHaveLength(1);
+		expect(rest.hasMore).toBe(false);
+		expect(rest.items[0]?.id).not.toBe(undated.items[0]?.id);
+
+		const counts = await listWatchHistoryTabCounts(database, 'user-1');
+		expect(counts).toEqual({ datedCount: 2, undatedCount: 2 });
+		expect(await listWatchHistorySources(database, 'user-1', 'dated')).toEqual([
+			'jellyfin',
+			'netflix'
+		]);
+		expect(await listWatchHistorySources(database, 'user-1', 'undated')).toEqual(['sofa']);
 	});
 });

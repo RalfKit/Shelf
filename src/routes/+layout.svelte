@@ -34,6 +34,10 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<meta
+		name="description"
+		content="Shelf ist dein selbst gehosteter Streaming-Tracker für Watchlist, Verlauf und Statistiken."
+	/>
 </svelte:head>
 
 <div class="flex min-h-dvh max-w-full flex-col overflow-x-clip bg-base-200">

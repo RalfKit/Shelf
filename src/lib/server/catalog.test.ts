@@ -28,6 +28,7 @@ const {
 	listHighRatings,
 	listRecentlyWatchedTitles,
 	listWatchlist,
+	listWatchlistPage,
 	saveRating,
 	clearWatchStatus,
 	deleteTitleWatchHistory,
@@ -250,6 +251,30 @@ describe('listRecentlyWatchedTitles', () => {
 			'Alter Film',
 			'Alte Serie'
 		]);
+	});
+});
+
+describe('listWatchlistPage', () => {
+	it('returns status counts for the full list and only the requested page of items', async () => {
+		await createUser('user-page');
+		await saveWatchStatus('user-page', movieTitle(1, 'Eins'), 'de', 'planned');
+		await saveWatchStatus('user-page', movieTitle(2, 'Zwei'), 'de', 'planned');
+		await saveWatchStatus('user-page', movieTitle(3, 'Drei'), 'de', 'planned');
+
+		const first = await listWatchlistPage('user-page', { status: 'planned', limit: 1 });
+		expect(first.counts).toMatchObject({ all: 3, planned: 3, watching: 0 });
+		expect(first.items).toHaveLength(1);
+		expect(first.hasMore).toBe(true);
+		expect(first.total).toBe(3);
+
+		const second = await listWatchlistPage('user-page', {
+			status: 'planned',
+			offset: 2,
+			limit: 1
+		});
+		expect(second.items).toHaveLength(1);
+		expect(second.hasMore).toBe(false);
+		expect(second.items[0]?.titleId).not.toBe(first.items[0]?.titleId);
 	});
 });
 

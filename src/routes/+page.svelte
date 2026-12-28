@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import WatchlistToggle from '#lib/components/WatchlistToggle.svelte';
+	import { lcpPosterCount } from '#lib/list-page.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -57,11 +58,11 @@
 	<title>Shelf</title>
 </svelte:head>
 
-{#snippet posterGrid(cards: typeof data.watchlist, withToggle = true)}
+{#snippet posterGrid(cards: typeof data.watchlist, withToggle = true, lcp = false)}
 	<ul
 		class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
 	>
-		{#each cards as card (cardId(card))}
+		{#each cards as card, index (cardId(card))}
 			{#if withToggle}
 				<PosterCard
 					tmdbId={card.tmdbId}
@@ -69,6 +70,7 @@
 					year={card.year}
 					mediaType={card.mediaType}
 					posterUrl={card.posterUrl}
+					priority={lcp && index < lcpPosterCount}
 				>
 					{#snippet action()}
 						<WatchlistToggle
@@ -95,6 +97,7 @@
 					year={card.year}
 					mediaType={card.mediaType}
 					posterUrl={card.posterUrl}
+					priority={lcp && index < lcpPosterCount}
 				/>
 			{/if}
 		{/each}
@@ -133,7 +136,7 @@
 				Titel mit dem Status „Schaue ich“ erscheinen hier, sobald du etwas anschaust.
 			</p>
 		{:else}
-			{@render posterGrid(data.watching, false)}
+			{@render posterGrid(data.watching, false, true)}
 		{/if}
 	</section>
 
@@ -157,7 +160,7 @@
 				{/if}
 			</p>
 		{:else}
-			{@render posterGrid(data.watchlist)}
+			{@render posterGrid(data.watchlist, true, data.watching.length === 0)}
 		{/if}
 	</section>
 

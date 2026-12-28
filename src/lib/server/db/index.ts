@@ -98,6 +98,9 @@ export function ensureWatchHistoryTable() {
 	dbClient.exec(
 		'CREATE INDEX IF NOT EXISTS watch_history_user_title_id ON watch_history (user_id, title_id)'
 	);
+	dbClient.exec(
+		'CREATE INDEX IF NOT EXISTS watch_history_user_source ON watch_history (user_id, source)'
+	);
 	ensureTraktHistorySource();
 	ensureSofaNetflixHistorySource();
 	clearJellyfinEpochDates();
@@ -137,6 +140,9 @@ export function ensureTraktHistorySource() {
 	dbClient.exec(
 		'CREATE INDEX IF NOT EXISTS watch_history_user_title_id ON watch_history (user_id, title_id)'
 	);
+	dbClient.exec(
+		'CREATE INDEX IF NOT EXISTS watch_history_user_source ON watch_history (user_id, source)'
+	);
 	dbClient.exec('PRAGMA foreign_keys = ON');
 }
 
@@ -172,6 +178,9 @@ export function ensureSofaNetflixHistorySource() {
 	);
 	dbClient.exec(
 		'CREATE INDEX IF NOT EXISTS watch_history_user_title_id ON watch_history (user_id, title_id)'
+	);
+	dbClient.exec(
+		'CREATE INDEX IF NOT EXISTS watch_history_user_source ON watch_history (user_id, source)'
 	);
 	dbClient.exec('PRAGMA foreign_keys = ON');
 }
@@ -272,6 +281,9 @@ export function ensureStatusSchema() {
 	}
 
 	ensureWatchlistAddedAtColumn();
+	dbClient.exec(
+		'CREATE INDEX IF NOT EXISTS watchlist_user_updated_at ON watchlist (user_id, updated_at)'
+	);
 
 	if (watchlistSql.includes("'wanted'") || !watchlistSql.includes("'planned'")) {
 		dbClient.exec('PRAGMA foreign_keys = OFF');
@@ -304,6 +316,9 @@ export function ensureStatusSchema() {
 		dbClient.exec('DROP TABLE watchlist');
 		dbClient.exec('ALTER TABLE watchlist_new RENAME TO watchlist');
 		dbClient.exec('CREATE INDEX IF NOT EXISTS watchlist_title_id ON watchlist (title_id)');
+		dbClient.exec(
+			'CREATE INDEX IF NOT EXISTS watchlist_user_updated_at ON watchlist (user_id, updated_at)'
+		);
 		dbClient.exec('PRAGMA foreign_keys = ON');
 	}
 

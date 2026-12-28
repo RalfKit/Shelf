@@ -4,6 +4,7 @@
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import WatchlistToggle from '#lib/components/WatchlistToggle.svelte';
+	import { lcpPosterCount } from '#lib/list-page.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -108,7 +109,7 @@
 		<ul
 			class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
 		>
-			{#each data.results as result (result.mediaType + '-' + result.id)}
+			{#each data.results as result, index (result.mediaType + '-' + result.id)}
 				{const id = $derived(resultId(result))}
 				<PosterCard
 					tmdbId={result.id}
@@ -116,6 +117,7 @@
 					year={result.year}
 					mediaType={result.mediaType}
 					posterUrl={result.posterUrl}
+					priority={index < lcpPosterCount}
 				>
 					{#snippet action()}
 						<WatchlistToggle

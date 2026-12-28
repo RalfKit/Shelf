@@ -143,6 +143,13 @@ export function normalizeHistoryWatchedAt(value: string | null | undefined) {
 	return trimmed;
 }
 
+export const historySources = ['jellyfin', 'sofa', 'netflix', 'trakt', 'manual', 'import'] as const;
+export type HistorySource = (typeof historySources)[number];
+
+export function isHistorySource(value: string): value is HistorySource {
+	return (historySources as readonly string[]).includes(value);
+}
+
 export function historySourceLabel(source: string) {
 	if (source === 'jellyfin') return 'Jellyfin';
 	if (source === 'trakt') return 'Trakt';
@@ -179,8 +186,19 @@ const imageBase = 'https://image.tmdb.org/t/p';
 
 export function tmdbImage(
 	path: string | null | undefined,
-	size: 'w92' | 'w154' | 'w185' | 'w300' | 'w342' | 'w780'
+	size: 'w92' | 'w154' | 'w185' | 'w300' | 'w342' | 'w500' | 'w780'
 ) {
 	if (!path) return null;
 	return `${imageBase}/${size}${path}`;
+}
+
+export const posterGridSizes =
+	'(max-width: 639px) 46vw, (max-width: 767px) 31vw, (max-width: 1023px) 23vw, (max-width: 1279px) 18vw, (max-width: 1535px) 15vw, 11vw';
+
+export function tmdbSrcset(
+	path: string | null | undefined,
+	sizes: Array<'w92' | 'w154' | 'w185' | 'w342' | 'w500'>
+) {
+	if (!path) return null;
+	return sizes.map((size) => `${imageBase}/${size}${path} ${size.slice(1)}w`).join(', ');
 }

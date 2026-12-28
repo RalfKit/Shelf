@@ -17,6 +17,7 @@
 		mediaLabel,
 		ratingScores,
 		tmdbImage,
+		tmdbSrcset,
 		tmdbStatusLabel,
 		watchStatusLabels,
 		type ManualStatus,
@@ -153,6 +154,7 @@
 	});
 
 	let posterUrl = $derived(title ? tmdbImage(title.posterPath, 'w342') : null);
+	let posterSrcset = $derived(title ? tmdbSrcset(title.posterPath, ['w342', 'w500']) : null);
 	let releaseStatus = $derived(title ? tmdbStatusLabel(title.tmdbStatus) : null);
 	let backdropUrl = $derived(title ? tmdbImage(title.backdropPath, 'w780') : null);
 	let showOriginal = $derived(
@@ -441,7 +443,13 @@
 							<img
 								class="aspect-2/3 w-full object-cover"
 								src={posterUrl}
+								srcset={posterSrcset}
+								sizes="(max-width: 639px) 144px, (max-width: 767px) 192px, 224px"
 								alt=""
+								width="342"
+								height="513"
+								fetchpriority="high"
+								decoding="sync"
 								draggable="false"
 							/>
 						{:else}
@@ -677,7 +685,7 @@
 									>
 										Von Merkliste entfernen
 									</button>
-									{#if shownManual === 'paused' || shownManual === 'dropped'}
+									{#if shownManual === 'paused' || shownManual === 'dropped' || shownStatus === 'paused' || shownStatus === 'dropped'}
 										<button
 											class="btn btn-outline btn-sm"
 											type="button"
@@ -686,7 +694,8 @@
 										>
 											Fortsetzen
 										</button>
-									{:else}
+									{/if}
+									{#if shownStatus !== 'paused' && shownStatus !== 'dropped' && shownManual !== 'paused' && shownManual !== 'dropped'}
 										<button
 											class="btn btn-outline btn-sm"
 											type="button"
@@ -696,14 +705,16 @@
 											Pausieren
 										</button>
 									{/if}
-									<button
-										class="btn btn-outline btn-sm"
-										type="button"
-										disabled={statusBusy || shownManual === 'dropped'}
-										onclick={() => applyOverride('dropped')}
-									>
-										Abbrechen
-									</button>
+									{#if shownStatus !== 'dropped' && shownManual !== 'dropped'}
+										<button
+											class="btn btn-outline btn-sm"
+											type="button"
+											disabled={statusBusy}
+											onclick={() => applyOverride('dropped')}
+										>
+											Abbrechen
+										</button>
+									{/if}
 								{:else}
 									<button
 										class="btn btn-primary btn-sm"
