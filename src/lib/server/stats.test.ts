@@ -70,7 +70,7 @@ afterEach(() => {
 describe('loadWatchStats', () => {
 	it('returns an empty snapshot when the user has no watch history', async () => {
 		const { database } = openStatsDb();
-		const stats = await loadWatchStats(database, 'user-1', '12m', now);
+		const stats = await loadWatchStats(database, 'user-1', { view: 'months', year: '12m' }, now);
 		expect(stats.hasHistory).toBe(false);
 		expect(stats.totals.watchCount).toBe(0);
 		expect(stats.genres).toEqual([]);
@@ -119,7 +119,7 @@ describe('loadWatchStats', () => {
 			watchedAt: '2026-06-04T20:00:00.000Z'
 		});
 
-		const stats = await loadWatchStats(database, 'user-1', '12m', now);
+		const stats = await loadWatchStats(database, 'user-1', { view: 'months', year: '12m' }, now);
 		expect(stats.totals).toMatchObject({
 			watchCount: 5,
 			movieWatchCount: 3,
@@ -147,17 +147,22 @@ describe('loadWatchStats', () => {
 		insertWatch(client, { titleId: 1, watchedAt: '2026-06-10T18:00:00.000Z' });
 		insertWatch(client, { titleId: 1, watchedAt: null });
 
-		const stats = await loadWatchStats(database, 'user-1', '12m', now);
-		expect(stats.totals.watchCount).toBe(2);
-		expect(stats.totals.rewatchCount).toBe(1);
-		expect(stats.totals.watchedMinutes).toBe(200);
+		const stats = await loadWatchStats(database, 'user-1', { view: 'months', year: '12m' }, now);
+		expect(stats.totals.watchCount).toBe(1);
+		expect(stats.totals.rewatchCount).toBe(0);
+		expect(stats.totals.watchedMinutes).toBe(100);
 		expect(stats.totals.undatedCount).toBe(1);
 		expect(stats.totals.timelineExcludedCount).toBe(1);
-		expect(stats.genres).toEqual([{ name: 'Komödie', watchCount: 2, minutes: 200 }]);
+		expect(stats.genres).toEqual([{ name: 'Komödie', watchCount: 1, minutes: 100 }]);
 
 		const june = stats.timeline.find((bucket) => bucket.key === '2026-06');
 		expect(june).toMatchObject({ watchCount: 1, minutes: 100 });
 		expect(stats.timeline.reduce((sum, bucket) => sum + bucket.watchCount, 0)).toBe(1);
+
+		const allYears = await loadWatchStats(database, 'user-1', { view: 'years', year: '12m' }, now);
+		expect(allYears.totals.watchCount).toBe(2);
+		expect(allYears.totals.rewatchCount).toBe(1);
+		expect(allYears.genres).toEqual([{ name: 'Komödie', watchCount: 2, minutes: 200 }]);
 	});
 
 	it('prefers stored episode runtime over the series default', async () => {
@@ -195,12 +200,12 @@ describe('loadWatchStats', () => {
 			watchedAt: '2026-04-02T20:00:00.000Z'
 		});
 
-		const stats = await loadWatchStats(database, 'user-1', '12m', now);
+		const stats = await loadWatchStats(database, 'user-1', { view: 'months', year: '12m' }, now);
 		expect(stats.totals.episodeMinutes).toBe(62 + 45);
 		expect(stats.totals.missingRuntimeCount).toBe(0);
 	});
 
-	it('groups all-time activity by year when the history spans more than 12 months', async () => {
+	it('shows every dated year in year view and keeps undated watches in the totals', async () => {
 		const { client, database } = openStatsDb();
 		insertTitle(client, {
 			id: 1,
@@ -210,12 +215,73 @@ describe('loadWatchStats', () => {
 			runtimeMinutes: 90,
 			genres: ['Drama']
 		});
+		insertWatch(client, { titleId: 1, watchedAt: '2023-03-10T20:00:00.000Z' });
 		insertWatch(client, { titleId: 1, watchedAt: '2025-01-10T20:00:00.000Z' });
 		insertWatch(client, { titleId: 1, watchedAt: '2026-06-10T20:00:00.000Z' });
+		insertWatch(client, { titleId: 1, watchedAt: null });
 
-		const stats = await loadWatchStats(database, 'user-1', 'all', now);
+		const stats = await loadWatchStats(database, 'user-1', { view: 'years', year: '12m' }, now);
 		expect(stats.timelineGrain).toBe('year');
-		expect(stats.timeline.map((bucket) => bucket.key)).toEqual(['2025', '2026']);
-		expect(stats.timeline.map((bucket) => bucket.watchCount)).toEqual([1, 1]);
+		expect(stats.availableYears).toEqual([2023, 2025, 2026]);
+		expect(stats.timeline.map((bucket) => bucket.key)).toEqual(['2023', '2024', '2025', '2026']);
+		expect(stats.timeline.map((bucket) => bucket.watchCount)).toEqual([1, 0, 1, 1]);
+		expect(stats.totals.watchCount).toBe(4);
+		expect(stats.totals.timelineExcludedCount).toBe(1);
+		expect(stats.periodLabel).toBe('Alle Jahre');
+	});
+
+	it('filters totals, genres, and months to the selected calendar year', async () => {
+		const { client, database } = openStatsDb();
+		insertTitle(client, {
+			id: 1,
+			kind: 'movie',
+			tmdbId: 11,
+			title: 'Film A',
+			runtimeMinutes: 90,
+			genres: ['Drama']
+		});
+		insertTitle(client, {
+			id: 2,
+			kind: 'movie',
+			tmdbId: 12,
+			title: 'Film B',
+			runtimeMinutes: 110,
+			genres: ['Komödie']
+		});
+		insertWatch(client, { titleId: 1, watchedAt: '2024-02-10T20:00:00.000Z' });
+		insertWatch(client, { titleId: 2, watchedAt: '2025-08-10T20:00:00.000Z' });
+		insertWatch(client, { titleId: 1, watchedAt: null });
+
+		const stats = await loadWatchStats(database, 'user-1', { view: 'months', year: 2024 }, now);
+		expect(stats.periodLabel).toBe('Jahr 2024');
+		expect(stats.timelineGrain).toBe('month');
+		expect(stats.timeline).toHaveLength(12);
+		expect(stats.timeline.find((bucket) => bucket.key === '2024-02')).toMatchObject({
+			watchCount: 1,
+			minutes: 90
+		});
+		expect(stats.totals.watchCount).toBe(1);
+		expect(stats.totals.watchedMinutes).toBe(90);
+		expect(stats.genres).toEqual([{ name: 'Drama', watchCount: 1, minutes: 90 }]);
+		expect(stats.totals.timelineExcludedCount).toBe(1);
+	});
+
+	it('places unix timestamps on the timeline instead of dropping them as undated', async () => {
+		const { client, database } = openStatsDb();
+		insertTitle(client, {
+			id: 1,
+			kind: 'movie',
+			tmdbId: 11,
+			title: 'Film A',
+			runtimeMinutes: 90,
+			genres: ['Drama']
+		});
+		insertWatch(client, { titleId: 1, watchedAt: '1717272900' });
+		insertWatch(client, { titleId: 1, watchedAt: '2026-06-10T20:00:00.000Z' });
+
+		const stats = await loadWatchStats(database, 'user-1', { view: 'years', year: '12m' }, now);
+		expect(stats.availableYears).toEqual([2024, 2026]);
+		expect(stats.timeline.find((bucket) => bucket.key === '2024')).toMatchObject({ watchCount: 1 });
+		expect(stats.totals.timelineExcludedCount).toBe(0);
 	});
 });

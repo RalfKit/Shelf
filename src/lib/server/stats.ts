@@ -1,13 +1,13 @@
 import {
 	addUtcMonths,
 	formatMonthLabel,
-	formatMonthYearLabel,
 	monthKey,
 	monthKeysBetween,
+	statsPeriodLabel,
 	yearKeysBetween,
-	type StatsPeriod
+	type StatsSelection
 } from '#lib/stats.js';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import { episodes, seasons, titles, watchHistory } from './db/schema.js';
 
@@ -27,7 +27,9 @@ export type TimelineBucket = {
 };
 
 export type WatchStats = {
-	period: StatsPeriod;
+	selection: StatsSelection;
+	periodLabel: string;
+	availableYears: number[];
 	hasHistory: boolean;
 	totals: {
 		watchCount: number;
@@ -47,8 +49,6 @@ export type WatchStats = {
 	timelineGrain: 'month' | 'year';
 };
 
-const datedWatchSql = sql`${watchHistory.watchedAt} IS NOT NULL AND ${watchHistory.watchedAt} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]*'`;
-
 const runtimeMinutesSql = sql<number | null>`
 	CASE
 		WHEN ${titles.kind} = 'movie' THEN
@@ -62,6 +62,33 @@ const runtimeMinutesSql = sql<number | null>`
 function asInt(value: unknown) {
 	const number = typeof value === 'number' ? value : Number(value ?? 0);
 	return Number.isFinite(number) ? number : 0;
+}
+
+function monthKeySql(column: SQL | SQLWrapper) {
+	return sql<string | null>`CASE
+		WHEN ${column} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]*' THEN substr(${column}, 1, 7)
+		WHEN ${column} NOT GLOB '*[^0-9]*'
+			AND length(${column}) IN (10, 13)
+			AND CAST(${column} AS INTEGER) > 86400
+		THEN strftime(
+			'%Y-%m',
+			datetime(
+				CASE
+					WHEN length(${column}) = 13 THEN CAST(${column} AS INTEGER) / 1000
+					ELSE CAST(${column} AS INTEGER)
+				END,
+				'unixepoch'
+			)
+		)
+		ELSE NULL
+	END`;
+}
+
+function yearKeySql(column: SQL | SQLWrapper) {
+	return sql<string | null>`CASE
+		WHEN ${monthKeySql(column)} IS NOT NULL THEN substr(${monthKeySql(column)}, 1, 4)
+		ELSE NULL
+	END`;
 }
 
 function joinedWatches(database: StatsDatabase, userId: string) {
@@ -89,8 +116,19 @@ function joinedWatches(database: StatsDatabase, userId: string) {
 		.as('watches');
 }
 
-async function loadTotals(database: StatsDatabase, userId: string) {
+function rangeFilters(watchedAt: SQL | SQLWrapper, range: { from: string; to: string } | null) {
+	if (!range) return [];
+	const month = monthKeySql(watchedAt);
+	return [sql`${month} IS NOT NULL`, sql`${month} >= ${range.from}`, sql`${month} <= ${range.to}`];
+}
+
+async function loadTotals(
+	database: StatsDatabase,
+	userId: string,
+	range: { from: string; to: string } | null
+) {
 	const watches = joinedWatches(database, userId);
+	const month = monthKeySql(watches.watchedAt);
 	const [row] = await database
 		.select({
 			watchCount: sql<number>`count(*)`,
@@ -103,9 +141,10 @@ async function loadTotals(database: StatsDatabase, userId: string) {
 			episodeMinutes: sql<number>`coalesce(sum(case when ${watches.kind} = 'series' then ${watches.runtimeMinutes} else 0 end), 0)`,
 			missingRuntimeCount: sql<number>`coalesce(sum(case when ${watches.runtimeMinutes} is null then 1 else 0 end), 0)`,
 			undatedCount: sql<number>`coalesce(sum(case when ${watches.watchedAt} is null then 1 else 0 end), 0)`,
-			timelineExcludedCount: sql<number>`coalesce(sum(case when ${watches.watchedAt} is null or ${watches.watchedAt} not glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]*' then 1 else 0 end), 0)`
+			timelineExcludedCount: sql<number>`coalesce(sum(case when ${month} is null then 1 else 0 end), 0)`
 		})
-		.from(watches);
+		.from(watches)
+		.where(range ? and(...rangeFilters(watches.watchedAt, range)) : undefined);
 
 	const watchCount = asInt(row?.watchCount);
 	const uniqueItems = asInt(row?.uniqueItems);
@@ -124,7 +163,16 @@ async function loadTotals(database: StatsDatabase, userId: string) {
 	};
 }
 
-async function loadGenres(database: StatsDatabase, userId: string) {
+async function loadGenres(
+	database: StatsDatabase,
+	userId: string,
+	range: { from: string; to: string } | null
+) {
+	const month = monthKeySql(sql`watch_history.watched_at`);
+	const rangeSql = range
+		? sql`AND ${month} IS NOT NULL AND ${month} >= ${range.from} AND ${month} <= ${range.to}`
+		: sql``;
+
 	const rows = (await database.all(sql`
 		SELECT
 			trim(genre.value) AS name,
@@ -152,6 +200,7 @@ async function loadGenres(database: StatsDatabase, userId: string) {
 		WHERE watch_history.user_id = ${userId}
 			AND typeof(genre.value) = 'text'
 			AND trim(genre.value) != ''
+			${rangeSql}
 		GROUP BY trim(genre.value)
 		ORDER BY watch_count DESC, minutes DESC, name ASC
 		LIMIT 10
@@ -168,122 +217,111 @@ async function loadTimelineRows(
 	database: StatsDatabase,
 	userId: string,
 	grain: 'month' | 'year',
-	fromKey: string | null
+	range: { from: string; to: string } | null
 ) {
 	const watches = joinedWatches(database, userId);
+	const key = grain === 'month' ? monthKeySql(watches.watchedAt) : yearKeySql(watches.watchedAt);
 	const filters = [
-		sql`${watches.watchedAt} IS NOT NULL`,
-		sql`${watches.watchedAt} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]*'`
+		sql`${monthKeySql(watches.watchedAt)} IS NOT NULL`,
+		...rangeFilters(watches.watchedAt, range)
 	];
-	if (fromKey) {
-		filters.push(
-			grain === 'month'
-				? sql`substr(${watches.watchedAt}, 1, 7) >= ${fromKey}`
-				: sql`substr(${watches.watchedAt}, 1, 4) >= ${fromKey}`
-		);
-	}
 
 	return database
 		.select({
-			key:
-				grain === 'month'
-					? sql<string>`substr(${watches.watchedAt}, 1, 7)`
-					: sql<string>`substr(${watches.watchedAt}, 1, 4)`,
+			key: sql<string>`${key}`,
 			watchCount: sql<number>`count(*)`,
 			minutes: sql<number>`coalesce(sum(${watches.runtimeMinutes}), 0)`
 		})
 		.from(watches)
 		.where(and(...filters))
-		.groupBy(
-			grain === 'month'
-				? sql`substr(${watches.watchedAt}, 1, 7)`
-				: sql`substr(${watches.watchedAt}, 1, 4)`
-		)
-		.orderBy(
-			grain === 'month'
-				? sql`substr(${watches.watchedAt}, 1, 7)`
-				: sql`substr(${watches.watchedAt}, 1, 4)`
-		);
+		.groupBy(key)
+		.orderBy(key);
 }
 
-async function earliestDatedKey(database: StatsDatabase, userId: string, grain: 'month' | 'year') {
-	const [row] = await database
-		.select({
-			key:
-				grain === 'month'
-					? sql<string | null>`min(substr(${watchHistory.watchedAt}, 1, 7))`
-					: sql<string | null>`min(substr(${watchHistory.watchedAt}, 1, 4))`
-		})
+async function loadAvailableYears(database: StatsDatabase, userId: string) {
+	const year = yearKeySql(watchHistory.watchedAt);
+	const rows = await database
+		.select({ year: sql<string>`${year}` })
 		.from(watchHistory)
-		.where(and(eq(watchHistory.userId, userId), datedWatchSql));
-	return row?.key ?? null;
+		.where(and(eq(watchHistory.userId, userId), sql`${year} IS NOT NULL`))
+		.groupBy(year)
+		.orderBy(year);
+	return rows.map((row) => Number(row.year)).filter((value) => Number.isInteger(value));
 }
 
 function fillTimeline(
 	keys: string[],
 	rows: { key: string; watchCount: number; minutes: number }[],
-	grain: 'month' | 'year',
-	compactMonths: boolean
+	grain: 'month' | 'year'
 ): TimelineBucket[] {
 	const byKey = new Map(rows.map((row) => [row.key, row]));
 	return keys.map((key) => {
 		const row = byKey.get(key);
 		return {
 			key,
-			label:
-				grain === 'year' ? key : compactMonths ? formatMonthLabel(key) : formatMonthYearLabel(key),
+			label: grain === 'year' ? key : formatMonthLabel(key),
 			watchCount: asInt(row?.watchCount),
 			minutes: asInt(row?.minutes)
 		};
 	});
 }
 
+function selectedRange(selection: StatsSelection, now: Date): { from: string; to: string } | null {
+	if (selection.view === 'years') return null;
+	if (selection.year === '12m') {
+		const start = addUtcMonths(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), -11);
+		return { from: monthKey(start), to: monthKey(now) };
+	}
+	return { from: `${selection.year}-01`, to: `${selection.year}-12` };
+}
+
 export async function loadWatchStats(
 	database: StatsDatabase,
 	userId: string,
-	period: StatsPeriod,
+	selection: StatsSelection,
 	now = new Date()
 ): Promise<WatchStats> {
-	const totals = await loadTotals(database, userId);
-	const genres = totals.watchCount === 0 ? [] : await loadGenres(database, userId);
+	const availableYears = await loadAvailableYears(database, userId);
+	const resolved: StatsSelection =
+		selection.view === 'months' &&
+		selection.year !== '12m' &&
+		availableYears.length > 0 &&
+		!availableYears.includes(selection.year)
+			? { view: 'months', year: availableYears.at(-1) ?? '12m' }
+			: selection;
 
-	let timelineGrain: 'month' | 'year' = period === 'years' ? 'year' : 'month';
+	const range = selectedRange(resolved, now);
+	const historyTotals = await loadTotals(database, userId, null);
+	const totals = range ? await loadTotals(database, userId, range) : historyTotals;
+	const genres = totals.watchCount === 0 ? [] : await loadGenres(database, userId, range);
+
+	const timelineGrain = resolved.view === 'years' ? 'year' : 'month';
 	let keys: string[] = [];
-	let fromKey: string | null = null;
-
-	if (period === '12m') {
-		const start = addUtcMonths(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), -11);
-		fromKey = monthKey(start);
-		keys = monthKeysBetween(fromKey, monthKey(now));
-	} else if (period === 'years') {
-		const startYear = Number(
-			(await earliestDatedKey(database, userId, 'year')) ?? now.getUTCFullYear()
-		);
-		keys = yearKeysBetween(startYear, now.getUTCFullYear());
-	} else {
-		const startMonth = await earliestDatedKey(database, userId, 'month');
-		if (startMonth) {
-			const span = monthKeysBetween(startMonth, monthKey(now));
-			if (span.length > 12) {
-				timelineGrain = 'year';
-				keys = yearKeysBetween(Number(startMonth.slice(0, 4)), now.getUTCFullYear());
-			} else {
-				keys = span;
-			}
+	if (timelineGrain === 'year') {
+		if (availableYears.length > 0) {
+			const startYear = availableYears[0] ?? now.getUTCFullYear();
+			const endYear = Math.max(availableYears.at(-1) ?? startYear, now.getUTCFullYear());
+			keys = yearKeysBetween(startYear, endYear);
 		}
+	} else if (range) {
+		keys = monthKeysBetween(range.from, range.to);
 	}
 
 	const timelineRows =
-		keys.length === 0
-			? []
-			: await loadTimelineRows(database, userId, timelineGrain, period === '12m' ? fromKey : null);
+		keys.length === 0 ? [] : await loadTimelineRows(database, userId, timelineGrain, range);
 
 	return {
-		period,
-		hasHistory: totals.watchCount > 0,
-		totals,
+		selection: resolved,
+		periodLabel: statsPeriodLabel(resolved),
+		availableYears,
+		hasHistory: historyTotals.watchCount > 0,
+		totals: {
+			...totals,
+			undatedCount: historyTotals.undatedCount,
+			timelineExcludedCount: historyTotals.timelineExcludedCount
+		},
 		genres,
-		timeline: fillTimeline(keys, timelineRows, timelineGrain, timelineGrain === 'month'),
+		timeline: fillTimeline(keys, timelineRows, timelineGrain),
 		timelineGrain
 	};
 }

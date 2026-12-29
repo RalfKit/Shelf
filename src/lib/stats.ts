@@ -1,14 +1,54 @@
-export const statsPeriods = ['12m', 'years', 'all'] as const;
-export type StatsPeriod = (typeof statsPeriods)[number];
+export const statsViews = ['months', 'years'] as const;
+export type StatsView = (typeof statsViews)[number];
 
-export const statsPeriodLabels: Record<StatsPeriod, string> = {
-	'12m': 'Letzte 12 Monate',
-	years: 'Nach Jahren',
-	all: 'Gesamter Zeitraum'
+export type StatsSelection = {
+	view: StatsView;
+	year: '12m' | number;
 };
 
-export function parseStatsPeriod(value: string | null | undefined): StatsPeriod {
-	return statsPeriods.includes(value as StatsPeriod) ? (value as StatsPeriod) : '12m';
+export function parseStatsSelection(params: URLSearchParams): StatsSelection {
+	const viewParam = params.get('view');
+	const yearParam = params.get('year');
+	const periodParam = params.get('period');
+
+	if (viewParam === 'years' || (!viewParam && (periodParam === 'years' || periodParam === 'all'))) {
+		return { view: 'years', year: '12m' };
+	}
+
+	if (yearParam === '12m' || periodParam === '12m' || (!yearParam && !periodParam)) {
+		return { view: 'months', year: '12m' };
+	}
+
+	if (yearParam && /^[1-9]\d{3}$/.test(yearParam)) {
+		return { view: 'months', year: Number(yearParam) };
+	}
+
+	return { view: 'months', year: '12m' };
+}
+
+export function statsSearchParams(selection: StatsSelection) {
+	const params = new URLSearchParams();
+	if (selection.view === 'years') {
+		params.set('view', 'years');
+		return params;
+	}
+	if (selection.year !== '12m') {
+		params.set('view', 'months');
+		params.set('year', String(selection.year));
+	}
+	return params;
+}
+
+export function statsHref(selection: StatsSelection) {
+	const params = statsSearchParams(selection);
+	const query = params.toString();
+	return query ? `/stats?${query}` : '/stats';
+}
+
+export function statsPeriodLabel(selection: StatsSelection) {
+	if (selection.view === 'years') return 'Alle Jahre';
+	if (selection.year === '12m') return 'Letzte 12 Monate';
+	return `Jahr ${selection.year}`;
 }
 
 export function formatCount(value: number) {
