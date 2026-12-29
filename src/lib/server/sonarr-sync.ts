@@ -434,6 +434,7 @@ export function startSonarrScheduler() {
 		void maybeSync();
 	}, 60_000);
 	syncGlobal.shelfSonarrTimer.unref?.();
+	void maybeSync();
 }
 
 export async function plannedSonarrList() {

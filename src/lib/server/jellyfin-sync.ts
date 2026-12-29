@@ -573,4 +573,5 @@ export function startJellyfinScheduler() {
 		void maybeSync();
 	}, 60_000);
 	syncGlobal.shelfJellyfinTimer.unref?.();
+	void maybeSync();
 }

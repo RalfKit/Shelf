@@ -358,6 +358,7 @@ export function startRadarrScheduler() {
 		void maybeSync();
 	}, 60_000);
 	syncGlobal.shelfRadarrTimer.unref?.();
+	void maybeSync();
 }
 
 export async function plannedRadarrList() {
