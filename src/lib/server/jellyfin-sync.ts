@@ -19,6 +19,7 @@ import {
 	testJellyfinConnection,
 	type JellyfinPlayedItem
 } from './jellyfin.js';
+import { formatDuration, logError, logInfo, logWarn, withLogContext } from './log.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
 import {
@@ -197,16 +198,28 @@ async function importLibraryWatchlist(userId: string, jellyfinUserId: string) {
 	});
 	setProgress({ phase: 'Bibliothek laden', processed: 0, total: missing.length });
 	let hydrated = 0;
-	await mapPool(missing, 4, async (item) => {
-		try {
-			await ensureTitle(item.mediaType, item.tmdbId, language, stored);
-		} catch {
-			// skip titles TMDB cannot hydrate
-		}
-		hydrated += 1;
-		setProgress({ processed: hydrated });
-		await yieldLoop();
+	const hydrateFailures: string[] = [];
+	await withLogContext({ quietRequests: true }, async () => {
+		await mapPool(missing, 4, async (item) => {
+			try {
+				const id = await ensureTitle(item.mediaType, item.tmdbId, language, stored);
+				if (!id) hydrateFailures.push(`TMDB ${item.tmdbId}`);
+			} catch {
+				hydrateFailures.push(`TMDB ${item.tmdbId}`);
+			}
+			hydrated += 1;
+			setProgress({ processed: hydrated });
+			await yieldLoop();
+		});
 	});
+	if (hydrateFailures.length === 1) {
+		logWarn('tmdb', `Jellyfin-Sync: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+	} else if (hydrateFailures.length > 1) {
+		logWarn(
+			'tmdb',
+			`Jellyfin-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+		);
+	}
 
 	const existing = await db
 		.select({ titleId: watchlist.titleId })
@@ -266,16 +279,28 @@ async function importUser(userId: string, jellyfinUserId: string) {
 		});
 	setProgress({ phase: 'Titel laden', processed: 0, total: missing.length });
 	let hydrated = 0;
-	await mapPool(missing, 4, async (item) => {
-		try {
-			await ensureTitle(item.mediaType, item.tmdbId, language, stored);
-		} catch {
-			// skip titles TMDB cannot hydrate
-		}
-		hydrated += 1;
-		setProgress({ processed: hydrated });
-		await yieldLoop();
+	const hydrateFailures: string[] = [];
+	await withLogContext({ quietRequests: true }, async () => {
+		await mapPool(missing, 4, async (item) => {
+			try {
+				const id = await ensureTitle(item.mediaType, item.tmdbId, language, stored);
+				if (!id) hydrateFailures.push(`TMDB ${item.tmdbId}`);
+			} catch {
+				hydrateFailures.push(`TMDB ${item.tmdbId}`);
+			}
+			hydrated += 1;
+			setProgress({ processed: hydrated });
+			await yieldLoop();
+		});
 	});
+	if (hydrateFailures.length === 1) {
+		logWarn('tmdb', `Jellyfin-Sync: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+	} else if (hydrateFailures.length > 1) {
+		logWarn(
+			'tmdb',
+			`Jellyfin-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+		);
+	}
 
 	const windowMinutes = await watchDuplicateWindowMinutes();
 	const historyRows = await db
@@ -387,6 +412,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 		return { ok: false, summary: '', error: 'Jellyfin ist nicht eingerichtet.' };
 	}
 
+	const started = Date.now();
 	try {
 		clearJellyfinEpochDates();
 		dedupeWatchHistory();
@@ -422,9 +448,13 @@ async function runSync(userId?: string): Promise<SyncResult> {
 				lastSyncError: null
 			})
 			.where(eq(jellyfinConfig.id, 1));
+		if (movies > 0 || episodes > 0 || watchlistAdded > 0) {
+			logInfo('jellyfin', `Sync: ${summary} (${formatDuration(Date.now() - started)})`);
+		}
 		return { ok: true, summary };
 	} catch (cause) {
 		const message = jellyfinErrorMessage(cause);
+		logError('jellyfin', `Sync fehlgeschlagen: ${message}`, cause);
 		await db
 			.update(jellyfinConfig)
 			.set({
@@ -446,7 +476,9 @@ export async function syncJellyfin(options?: { userId?: string }) {
 		total: 0,
 		startedAt: stamp()
 	});
-	const pending = runSync(options?.userId).finally(() => {
+	const pending = withLogContext({ action: 'Sync', quietRequests: true }, () =>
+		runSync(options?.userId)
+	).finally(() => {
 		syncGlobal.shelfJellyfinSync = undefined;
 		setProgress({ ...idleProgress });
 	});

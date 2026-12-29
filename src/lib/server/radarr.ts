@@ -1,4 +1,11 @@
 import https from 'node:https';
+import {
+	normalizeRequestError,
+	requestTimeoutMs,
+	serviceErrorMessage,
+	timeoutError
+} from './http-error.js';
+import { logRequestFailure } from './log.js';
 
 export type RadarrConnection = {
 	url: string;
@@ -61,45 +68,12 @@ function radarrHeaders(apiKey: string) {
 	};
 }
 
-function causeChain(error: unknown) {
-	const parts: string[] = [];
-	const seen = new Set<unknown>();
-	let current: unknown = error;
-	while (current && typeof current === 'object' && !seen.has(current)) {
-		seen.add(current);
-		const entry = current as {
-			code?: string;
-			message?: string;
-			errno?: number;
-			hostname?: string;
-			port?: number;
-			cause?: unknown;
-		};
-		const bits = [entry.code, entry.message, entry.errno, entry.hostname, entry.port]
-			.filter((value) => value !== undefined && value !== '')
-			.map(String);
-		if (bits.length > 0) parts.push(bits.join(' '));
-		current = entry.cause;
-	}
-	return parts;
-}
-
 export function radarrErrorMessage(error: unknown) {
-	if (error instanceof Error && error.message.startsWith('Radarr-Anfrage fehlgeschlagen:')) {
-		return error.message;
-	}
-	console.error('[radarr]', error);
-	const chain = causeChain(error);
-	const detail = chain.find((part) => part !== 'fetch failed') ?? chain[0] ?? 'Unbekannter Fehler';
-	const tls = /CERT|TLS|SSL|UNABLE_TO_VERIFY|SELF_SIGNED|ALTNAME/i.test(chain.join(' '));
-	const hint = tls
-		? ' Lokale/selbstsignierte Zertifikate erlauben, oder NODE_OPTIONS=--use-system-ca bzw. NODE_EXTRA_CA_CERTS setzen.'
-		: '';
-	return `Radarr-Anfrage fehlgeschlagen: ${detail}.${hint}`;
+	return serviceErrorMessage('Radarr', error);
 }
 
-function requestTimeout(config: RadarrConnection) {
-	return config.timeoutMs && config.timeoutMs > 0 ? config.timeoutMs : 20000;
+function requestTimeout(config: RadarrConnection, fallback = 20000) {
+	return requestTimeoutMs(config.timeoutMs, fallback);
 }
 
 function insecureRequest(
@@ -141,7 +115,7 @@ function insecureRequest(
 		);
 		request.on('timeout', () => {
 			request.destroy();
-			reject(new Error('Zeitüberschreitung bei der Radarr-Anfrage.'));
+			reject(timeoutError(timeoutMs));
 		});
 		request.on('error', reject);
 		if (body) request.write(body);
@@ -156,6 +130,7 @@ async function radarrRequest<T>(
 		method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
 		params?: Record<string, string>;
 		body?: unknown;
+		timeoutMs?: number;
 	}
 ) {
 	const url = new URL(`${normalizeUrl(config.url)}${path}`);
@@ -163,10 +138,10 @@ async function radarrRequest<T>(
 		url.searchParams.set(key, value);
 	const method = options?.method ?? 'GET';
 	const payload = options?.body === undefined ? undefined : JSON.stringify(options.body);
+	const timeoutMs = options?.timeoutMs ?? requestTimeout(config);
 	try {
 		let status = 0;
 		let body = '';
-		const timeoutMs = requestTimeout(config);
 		if (config.allowInsecureTls && url.protocol === 'https:') {
 			const response = await insecureRequest(url, config.apiKey, timeoutMs, method, payload);
 			status = response.status;
@@ -192,8 +167,14 @@ async function radarrRequest<T>(
 		}
 		return (body ? JSON.parse(body) : null) as T;
 	} catch (error) {
-		if (error instanceof Error && error.message.startsWith('Radarr antwortete')) throw error;
-		throw new Error(radarrErrorMessage(error), { cause: error });
+		const normalized = normalizeRequestError(error, timeoutMs);
+		if (!(normalized instanceof Error && 'status' in normalized && normalized.status === 404)) {
+			logRequestFailure('radarr', normalized, { timeoutMs, fallbackAction: 'Anfrage' });
+		}
+		if (normalized instanceof Error && normalized.message.startsWith('Radarr antwortete')) {
+			throw normalized;
+		}
+		throw new Error(radarrErrorMessage(normalized), { cause: error });
 	}
 }
 
@@ -259,7 +240,9 @@ export async function getRadarrQualityProfiles(
 }
 
 export async function getRadarrMovies(config: RadarrConnection): Promise<RadarrMovie[]> {
-	const rows = await radarrRequest<Parameters<typeof mapMovie>[0][]>(config, '/api/v3/movie');
+	const rows = await radarrRequest<Parameters<typeof mapMovie>[0][]>(config, '/api/v3/movie', {
+		timeoutMs: requestTimeout(config, 60000)
+	});
 	return rows.flatMap((row) => {
 		const mapped = mapMovie(row);
 		return mapped ? [mapped] : [];

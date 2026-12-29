@@ -16,20 +16,21 @@ On a NAS, Jellyfin, Sonarr, and Radarr can be reached over HTTP by container nam
 
 ## Configuration
 
-| Variable                            | Required | Description                                                          |
-| ----------------------------------- | -------- | -------------------------------------------------------------------- |
-| `DATABASE_URL`                      | yes      | Path to the SQLite file; in the container, `/data/shelf.sqlite`      |
-| `BETTER_AUTH_SECRET`                | yes      | Long random secret for sessions                                      |
-| `BETTER_AUTH_URL`                   | yes      | Public origin; locally `http://localhost:5173`                       |
-| `ORIGIN`                            | yes      | Same origin as `BETTER_AUTH_URL`, so forms are allowed in production |
-| `TMDB_API_KEY`                      | no       | TMDB v3 API key or v4 Read Access Token for search                   |
-| `JELLYFIN_URL` / `JELLYFIN_API_KEY` | no       | Jellyfin URL and API key                                             |
-| `JELLYFIN_ALLOW_INSECURE_TLS`       | no       | `true` to allow self-signed Jellyfin certificates                    |
-| `SONARR_URL` / `SONARR_API_KEY`     | no       | Sonarr URL and API key                                               |
-| `SONARR_ALLOW_INSECURE_TLS`         | no       | `true` to allow self-signed Sonarr certificates                      |
-| `RADARR_URL` / `RADARR_API_KEY`     | no       | Radarr URL and API key                                               |
-| `RADARR_ALLOW_INSECURE_TLS`         | no       | `true` to allow self-signed Radarr certificates                      |
-| `TRAKT_CLIENT_ID`                   | no       | Trakt.tv client ID for import                                        |
+| Variable                            | Required | Description                                                             |
+| ----------------------------------- | -------- | ----------------------------------------------------------------------- |
+| `DATABASE_URL`                      | yes      | Path to the SQLite file; in the container, `/data/shelf.sqlite`         |
+| `BETTER_AUTH_SECRET`                | yes      | Long random secret for sessions                                         |
+| `BETTER_AUTH_URL`                   | yes      | Public origin; locally `http://localhost:5173`                          |
+| `ORIGIN`                            | yes      | Same origin as `BETTER_AUTH_URL`, so forms are allowed in production    |
+| `TMDB_API_KEY`                      | no       | TMDB v3 API key or v4 Read Access Token for search                      |
+| `JELLYFIN_URL` / `JELLYFIN_API_KEY` | no       | Jellyfin URL and API key                                                |
+| `JELLYFIN_ALLOW_INSECURE_TLS`       | no       | `true` to allow self-signed Jellyfin certificates                       |
+| `SONARR_URL` / `SONARR_API_KEY`     | no       | Sonarr URL and API key                                                  |
+| `SONARR_ALLOW_INSECURE_TLS`         | no       | `true` to allow self-signed Sonarr certificates                         |
+| `RADARR_URL` / `RADARR_API_KEY`     | no       | Radarr URL and API key                                                  |
+| `RADARR_ALLOW_INSECURE_TLS`         | no       | `true` to allow self-signed Radarr certificates                         |
+| `TRAKT_CLIENT_ID`                   | no       | Trakt.tv client ID for import                                           |
+| `LOG_LEVEL`                         | no       | Console log level: `debug`, `info`, `warn`, or `error` (default `info`) |
 
 For local development, create a `.env` from `.env.example`. Behind the reverse proxy, `BETTER_AUTH_URL` and `ORIGIN` are the HTTPS address.
 

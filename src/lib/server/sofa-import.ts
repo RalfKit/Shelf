@@ -10,7 +10,8 @@ import { isWatchStatus, type MediaType } from '#lib/media.js';
 import { unmonitorWatchedTitles } from './arr-unmonitor.js';
 import { effectiveStatusForTitle, metadataLanguageFor, trackAfterWatch } from './catalog.js';
 import { db, dedupeWatchHistory } from './db/index.js';
-import { ratings, watchHistory, watchlist } from './db/schema.js';
+import { ratings, user, watchHistory, watchlist } from './db/schema.js';
+import { formatDuration, logError, logInfo, logWarn, withLogContext } from './log.js';
 import { fileImportStatusView, saveFileImportStatus } from './file-import-status.js';
 import { createImportJob, mapPool, stamp, yieldLoop } from './file-import.js';
 import {
@@ -45,7 +46,24 @@ export async function sofaImportView(userId: string) {
 	};
 }
 
+async function importUserLabel(userId: string) {
+	const [row] = await db.select({ name: user.name }).from(user).where(eq(user.id, userId)).limit(1);
+	return row?.name || userId;
+}
+
 export async function runSofaImport(userId: string, data: SofaExport, replaceUndated: boolean) {
+	return withLogContext({ action: 'Sofa-Import', user: userId }, () =>
+		runSofaImportInner(userId, data, replaceUndated)
+	);
+}
+
+async function runSofaImportInner(userId: string, data: SofaExport, replaceUndated: boolean) {
+	const started = Date.now();
+	const userLabel = await importUserLabel(userId);
+	logInfo(
+		'sofa',
+		`Import gestartet (Benutzer ${userLabel}, ${data.movieWatches.length} Filme, ${data.episodeWatches.length} Folgen)`
+	);
 	dedupeWatchHistory();
 	const windowMinutes = await watchDuplicateWindowMinutes();
 	const language = (await metadataLanguageFor(userId)) ?? 'de';
@@ -63,16 +81,28 @@ export async function runSofaImport(userId: string, data: SofaExport, replaceUnd
 	const missing = [...needed.values()];
 	sofaJob.setProgress(userId, { phase: 'Titel laden', processed: 0, total: missing.length });
 	let hydrated = 0;
-	await mapPool(missing, 4, async (item) => {
-		try {
-			await ensureImportedTitle(item.mediaType, item.tmdbId, language, stored);
-		} catch {
-			// skip titles TMDB cannot hydrate
-		}
-		hydrated += 1;
-		sofaJob.setProgress(userId, { processed: hydrated });
-		await yieldLoop();
+	const hydrateFailures: string[] = [];
+	await withLogContext({ quietRequests: true }, async () => {
+		await mapPool(missing, 4, async (item) => {
+			try {
+				const id = await ensureImportedTitle(item.mediaType, item.tmdbId, language, stored);
+				if (!id) hydrateFailures.push(`TMDB ${item.tmdbId}`);
+			} catch {
+				hydrateFailures.push(`TMDB ${item.tmdbId}`);
+			}
+			hydrated += 1;
+			sofaJob.setProgress(userId, { processed: hydrated });
+			await yieldLoop();
+		});
 	});
+	if (hydrateFailures.length === 1) {
+		logWarn('tmdb', `Sofa-Import: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+	} else if (hydrateFailures.length > 1) {
+		logWarn(
+			'tmdb',
+			`Sofa-Import: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+		);
+	}
 
 	const titleIds = new Map<string, number>();
 	for (const item of needed.values()) {
@@ -297,6 +327,18 @@ export async function runSofaImport(userId: string, data: SofaExport, replaceUnd
 		db
 	);
 	sofaJob.setProgress(userId, { lastImportAt, summary, error: null });
+	const failed = errors.length;
+	logInfo(
+		'sofa',
+		`Import abgeschlossen (Benutzer ${userLabel}): ${summary}, ${failed} fehlgeschlagen (${formatDuration(Date.now() - started)})`
+	);
+	if (failed === 1) logWarn('sofa', `Import: ${errors[0]}`);
+	else if (failed > 1) {
+		logWarn(
+			'sofa',
+			`Import: ${failed} Einträge fehlgeschlagen, z. B. ${errors.slice(0, 3).join('; ')}`
+		);
+	}
 	return { ok: true, summary, errors, unmatched: [] as string[] };
 }
 
@@ -311,6 +353,7 @@ export function triggerSofaImportInBackground(
 		} catch (cause) {
 			const message =
 				cause instanceof Error ? cause.message : 'Der Sofa-Import ist fehlgeschlagen.';
+			logError('sofa', `Import fehlgeschlagen (Benutzer ${userId}): ${message}`, cause);
 			const lastImportAt = await saveFileImportStatus(
 				userId,
 				'sofa',

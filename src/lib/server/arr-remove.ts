@@ -30,6 +30,7 @@ import {
 	upsertSonarrSeries
 } from './sonarr-sync.js';
 import type { WatchlistArrNotice } from './arr-add.js';
+import { withLogContext } from './log.js';
 
 type RemoveAction = 'none' | 'unmonitor' | 'delete';
 
@@ -128,6 +129,23 @@ export async function autoRemovePlannedTitle(input: {
 	previousStatus: WatchStatus | string | null;
 }): Promise<WatchlistArrNotice | null> {
 	if (!input.previousStatus) return null;
+	return withLogContext(
+		{
+			action: input.mediaType === 'movie' ? 'Film entfernen' : 'Serie entfernen',
+			tmdbId: input.tmdbId,
+			user: input.userId
+		},
+		() => autoRemovePlannedTitleInner(input)
+	);
+}
+
+async function autoRemovePlannedTitleInner(input: {
+	userId: string;
+	mediaType: MediaType;
+	tmdbId: number;
+	titleId: number;
+	previousStatus: WatchStatus | string | null;
+}): Promise<WatchlistArrNotice | null> {
 	try {
 		if (await otherUsersHavePlannedTitle(input.titleId, input.userId)) {
 			const action =

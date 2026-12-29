@@ -9,7 +9,8 @@ import {
 } from './catalog.js';
 import { unmonitorWatchedTitles } from './arr-unmonitor.js';
 import { db, dedupeWatchHistory } from './db/index.js';
-import { ratings, traktUserAuth, watchHistory, watchlist } from './db/schema.js';
+import { ratings, traktUserAuth, user, watchHistory, watchlist } from './db/schema.js';
+import { formatDuration, logError, logInfo, logWarn, withLogContext } from './log.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
 import {
 	historyKey,
@@ -164,8 +165,25 @@ function shouldSkipHistory(
 }
 
 async function runImport(userId: string, options: TraktImportOptions): Promise<ImportResult> {
+	return withLogContext({ action: 'Trakt-Import', user: userId }, () =>
+		runImportInner(userId, options)
+	);
+}
+
+async function runImportInner(userId: string, options: TraktImportOptions): Promise<ImportResult> {
+	const started = Date.now();
+	const [person] = await db
+		.select({ name: user.name })
+		.from(user)
+		.where(eq(user.id, userId))
+		.limit(1);
+	const userLabel = person?.name || userId;
+	logInfo('trakt', `Import gestartet (Benutzer ${userLabel})`);
 	const session = await ensureFreshTraktToken(userId);
-	if (!session) return { ok: false, summary: '', error: 'Trakt ist nicht verbunden.' };
+	if (!session) {
+		logError('trakt', `Import fehlgeschlagen (Benutzer ${userLabel}): Trakt ist nicht verbunden.`);
+		return { ok: false, summary: '', error: 'Trakt ist nicht verbunden.' };
+	}
 
 	const counts = {
 		history: 0,
@@ -246,24 +264,36 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 			for (const row of ratingShows) remember('tv', positiveTmdb(row.show?.ids?.tmdb));
 		}
 
-		const missing = [];
+		const missing: { mediaType: 'movie' | 'tv'; tmdbId: number }[] = [];
 		for (const item of needed.values()) {
 			const stored = await findTitle(item.mediaType === 'tv' ? 'series' : 'movie', item.tmdbId);
 			if (!stored) missing.push(item);
 		}
 		setProgress(userId, { phase: 'Titel laden', processed: 0, total: missing.length });
 		let hydrated = 0;
-		await mapPool(missing, 4, async (item) => {
-			try {
-				const remote = await getTitle(item.mediaType, item.tmdbId, tmdbLanguage(language));
-				if (remote.ok) await upsertTitle(remote.title, language);
-			} catch {
-				// skip titles TMDB cannot hydrate
-			}
-			hydrated += 1;
-			setProgress(userId, { processed: hydrated });
-			await yieldLoop();
+		const hydrateFailures: string[] = [];
+		await withLogContext({ quietRequests: true }, async () => {
+			await mapPool(missing, 4, async (item) => {
+				try {
+					const remote = await getTitle(item.mediaType, item.tmdbId, tmdbLanguage(language));
+					if (remote.ok) await upsertTitle(remote.title, language);
+					else if (remote.reason !== 'missing-key') hydrateFailures.push(`TMDB ${item.tmdbId}`);
+				} catch {
+					hydrateFailures.push(`TMDB ${item.tmdbId}`);
+				}
+				hydrated += 1;
+				setProgress(userId, { processed: hydrated });
+				await yieldLoop();
+			});
 		});
+		if (hydrateFailures.length === 1) {
+			logWarn('tmdb', `Trakt-Import: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+		} else if (hydrateFailures.length > 1) {
+			logWarn(
+				'tmdb',
+				`Trakt-Import: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+			);
+		}
 
 		const titleIds = new Map<string, number>();
 		for (const item of needed.values()) {
@@ -490,9 +520,14 @@ async function runImport(userId: string, options: TraktImportOptions): Promise<I
 			})
 			.where(eq(traktUserAuth.userId, userId));
 		setProgress(userId, { summary, error: null });
+		logInfo(
+			'trakt',
+			`Import abgeschlossen (Benutzer ${userLabel}): ${summary} (${formatDuration(Date.now() - started)})`
+		);
 		return { ok: true, summary };
 	} catch (cause) {
 		const message = traktErrorMessage(cause);
+		logError('trakt', `Import fehlgeschlagen (Benutzer ${userLabel}): ${message}`, cause);
 		await db
 			.update(traktUserAuth)
 			.set({
