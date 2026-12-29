@@ -27,7 +27,10 @@ export type SearchHit = {
 	voteCount: number;
 };
 
-type TmdbFailure = 'missing-key' | 'not-found' | 'unavailable';
+type TmdbFailure = 'missing-key' | 'not-found' | 'unavailable' | 'rate-limited';
+
+export type TmdbResult<T> =
+	{ ok: true; title: T } | { ok: false; reason: TmdbFailure; retryAfterMs?: number };
 
 type TmdbItem = {
 	id?: number;
@@ -80,6 +83,12 @@ type TmdbRelated = {
 	first_air_date?: string;
 };
 
+type TmdbTranslation = {
+	iso_639_1?: string;
+	iso_3166_1?: string;
+	data?: { title?: string; name?: string };
+};
+
 type TmdbTitle = {
 	id?: number;
 	title?: string;
@@ -103,6 +112,7 @@ type TmdbTitle = {
 	videos?: { results?: TmdbVideo[] };
 	recommendations?: { results?: TmdbRelated[] };
 	similar?: { results?: TmdbRelated[] };
+	translations?: { translations?: TmdbTranslation[] };
 };
 
 type TmdbCollection = {
@@ -145,10 +155,24 @@ function toHit(item: TmdbItem, fallback: 'movie' | 'tv' | null): SearchHit | nul
 	};
 }
 
+function retryAfterMs(response: Response) {
+	const header = response.headers.get('retry-after')?.trim();
+	if (!header) return 60_000;
+	const seconds = Number(header);
+	if (Number.isFinite(seconds) && seconds >= 0) {
+		return Math.min(Math.max(seconds, 1) * 1000, 15 * 60_000);
+	}
+	const date = Date.parse(header);
+	if (!Number.isNaN(date)) return Math.min(Math.max(date - Date.now(), 1000), 15 * 60_000);
+	return 60_000;
+}
+
 async function tmdbGet(
 	path: string,
 	params: Record<string, string>
-): Promise<{ ok: true; body: unknown } | { ok: false; reason: TmdbFailure }> {
+): Promise<
+	{ ok: true; body: unknown } | { ok: false; reason: TmdbFailure; retryAfterMs?: number }
+> {
 	const apiKey = TMDB_API_KEY;
 	if (!apiKey) return { ok: false, reason: 'missing-key' };
 
@@ -161,6 +185,13 @@ async function tmdbGet(
 	try {
 		const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
 		if (response.status === 404) return { ok: false, reason: 'not-found' };
+		if (response.status === 429) {
+			const waitMs = retryAfterMs(response);
+			const error = new Error(`TMDB antwortete mit 429`) as Error & { status: number };
+			error.status = 429;
+			logRequestFailure('tmdb', error, { timeoutMs: 10000, fallbackAction: 'Titel laden' });
+			return { ok: false, reason: 'rate-limited', retryAfterMs: waitMs };
+		}
 		if (!response.ok) {
 			const error = new Error(`TMDB antwortete mit ${response.status}`) as Error & {
 				status: number;
@@ -334,6 +365,48 @@ function textOrNull(value: string | undefined) {
 	return text ? text : null;
 }
 
+function languageCode(language: string) {
+	return language.trim().slice(0, 2).toLowerCase();
+}
+
+function translationTitle(
+	translations: TmdbTranslation[] | undefined,
+	mediaType: MediaType,
+	iso639: string
+) {
+	const matches = (translations ?? []).filter((entry) => entry.iso_639_1 === iso639);
+	const ranked =
+		iso639 === 'en'
+			? [...matches].sort((a, b) => Number(b.iso_3166_1 === 'US') - Number(a.iso_3166_1 === 'US'))
+			: matches;
+	for (const entry of ranked) {
+		const title = textOrNull(mediaType === 'movie' ? entry.data?.title : entry.data?.name);
+		if (title) return title;
+	}
+	return null;
+}
+
+/** Prefer the configured language, then English, then TMDB's localized/original title. */
+export function preferredTmdbTitle(input: {
+	mediaType: MediaType;
+	language: string;
+	localized: string | null;
+	original: string | null;
+	translations?: TmdbTranslation[];
+}) {
+	const requested = languageCode(input.language);
+	const fromRequested = translationTitle(input.translations, input.mediaType, requested);
+	if (fromRequested) return fromRequested;
+	if (input.localized && input.original && input.localized !== input.original) {
+		return input.localized;
+	}
+	if (requested !== 'en') {
+		const english = translationTitle(input.translations, input.mediaType, 'en');
+		if (english) return english;
+	}
+	return input.localized ?? input.original;
+}
+
 function positiveMinutes(value: number | null | undefined) {
 	return typeof value === 'number' && Number.isFinite(value) && value > 0
 		? Math.round(value)
@@ -505,8 +578,20 @@ export async function getTitle(
 	tmdbId: number,
 	language: string,
 	extras = false
-): Promise<{ ok: true; title: TitleInfo } | { ok: false; reason: TmdbFailure }> {
+): Promise<TmdbResult<TitleInfo>> {
 	return withLogContext({ tmdbId }, () => loadTitle(mediaType, tmdbId, language, extras));
+}
+
+async function englishTitleFallback(
+	path: string,
+	mediaType: MediaType
+): Promise<{ title: string | null; retryAfterMs?: number; reason?: TmdbFailure }> {
+	const response = await tmdbGet(path, { language: 'en-US' });
+	if (!response.ok) {
+		return { title: null, reason: response.reason, retryAfterMs: response.retryAfterMs };
+	}
+	const body = response.body as TmdbTitle;
+	return { title: textOrNull(mediaType === 'movie' ? body.title : body.name) };
 }
 
 async function loadTitle(
@@ -514,22 +599,46 @@ async function loadTitle(
 	tmdbId: number,
 	language: string,
 	extras: boolean
-): Promise<{ ok: true; title: TitleInfo } | { ok: false; reason: TmdbFailure }> {
+): Promise<TmdbResult<TitleInfo>> {
 	const path = mediaType === 'movie' ? `movie/${tmdbId}` : `tv/${tmdbId}`;
-	const params: Record<string, string> = { language };
+	const params: Record<string, string> = {
+		language,
+		append_to_response: extras
+			? 'credits,videos,recommendations,similar,translations'
+			: 'translations'
+	};
 	if (extras) {
-		params.append_to_response = 'credits,videos,recommendations,similar';
 		params.include_video_language = language.startsWith('de') ? 'de,en,null' : 'en,null';
 	}
 	const response = await tmdbGet(path, params);
 	if (!response.ok) return response;
 
 	const body = response.body as TmdbTitle;
-	const title = textOrNull(mediaType === 'movie' ? body.title : body.name);
+	const localized = textOrNull(mediaType === 'movie' ? body.title : body.name);
+	const original = textOrNull(mediaType === 'movie' ? body.original_title : body.original_name);
+	let title = preferredTmdbTitle({
+		mediaType,
+		language,
+		localized,
+		original,
+		translations: body.translations?.translations
+	});
+	if (
+		title &&
+		original &&
+		title === original &&
+		languageCode(language) !== 'en' &&
+		!translationTitle(body.translations?.translations, mediaType, 'en')
+	) {
+		const english = await englishTitleFallback(path, mediaType);
+		if (english.reason === 'rate-limited') {
+			return { ok: false, reason: 'rate-limited', retryAfterMs: english.retryAfterMs };
+		}
+		if (english.title) title = english.title;
+	}
 	if (!title) return { ok: false, reason: 'not-found' };
 
 	const releaseDate = textOrNull(mediaType === 'movie' ? body.release_date : body.first_air_date);
-	const original = textOrNull(mediaType === 'movie' ? body.original_title : body.original_name);
 	const runtime =
 		mediaType === 'movie'
 			? positiveMinutes(body.runtime)

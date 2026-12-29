@@ -14,9 +14,11 @@ import {
 	ensureStatusSchema,
 	ensureWatchlistAddedAtColumn,
 	ensureThemeColumn,
+	ensureTmdbRefreshSchema,
 	ensureTmdbStatusColumn,
 	ensureWatchHistoryTable
 } from '#lib/server/db/index.js';
+import { startTmdbRefreshScheduler } from '#lib/server/tmdb-refresh.js';
 import { startJellyfinScheduler } from '#lib/server/jellyfin-sync.js';
 import { effectiveJellyfinConnection } from '#lib/server/jellyfin-config.js';
 import { jellyfinErrorMessage, testJellyfinConnection } from '#lib/server/jellyfin.js';
@@ -111,6 +113,7 @@ export const init: ServerInit = () => {
 	ensureStatusSchema();
 	ensureWatchlistAddedAtColumn();
 	ensureTmdbStatusColumn();
+	ensureTmdbRefreshSchema();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
 	ensureRadarrSchema();
@@ -119,6 +122,7 @@ export const init: ServerInit = () => {
 	startJellyfinScheduler();
 	startSonarrScheduler();
 	startRadarrScheduler();
+	startTmdbRefreshScheduler();
 	checkJellyfinOnStartup();
 	checkSonarrOnStartup();
 	checkRadarrOnStartup();

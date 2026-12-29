@@ -162,6 +162,7 @@ export function titleFromRow(row: typeof titles.$inferSelect): TitleInfo {
 }
 
 export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) {
+	const now = stamp();
 	const values = {
 		kind: kindFor(title.mediaType),
 		tmdbId: title.tmdbId,
@@ -176,7 +177,8 @@ export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) 
 		backdropPath: title.backdropPath,
 		genres: title.genres,
 		metadataLanguage: language,
-		updatedAt: stamp()
+		metadataRefreshedAt: now,
+		updatedAt: now
 	};
 	await db
 		.insert(titles)
@@ -195,6 +197,7 @@ export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) 
 				backdropPath: values.backdropPath,
 				genres: values.genres,
 				metadataLanguage: values.metadataLanguage,
+				metadataRefreshedAt: values.metadataRefreshedAt,
 				updatedAt: values.updatedAt
 			}
 		});
@@ -906,6 +909,16 @@ async function persistEffectiveWatchStatus(userId: string, titleId: number) {
 			.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
 	}
 	return status;
+}
+
+export async function persistWatchStatusesForTitle(titleId: number) {
+	const listed = await db
+		.select({ userId: watchlist.userId })
+		.from(watchlist)
+		.where(eq(watchlist.titleId, titleId));
+	for (const row of listed) {
+		await persistEffectiveWatchStatus(row.userId, titleId);
+	}
 }
 
 export async function deleteWatchHistory(userId: string, id: number) {

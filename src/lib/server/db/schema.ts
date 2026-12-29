@@ -152,6 +152,7 @@ export const titles = sqliteTable(
 			.notNull()
 			.default(sql`'[]'`),
 		metadataLanguage: text('metadata_language').notNull().default('de'),
+		metadataRefreshedAt: text('metadata_refreshed_at'),
 		updatedAt: text('updated_at').notNull()
 	},
 	(table) => [
@@ -316,7 +317,10 @@ export const settings = sqliteTable(
 		sonarrRootFolder: text('sonarr_root_folder'),
 		radarrRootFolder: text('radarr_root_folder'),
 		openRegistration: integer('open_registration', { mode: 'boolean' }).notNull().default(false),
-		watchDuplicateWindowMinutes: integer('watch_duplicate_window_minutes').notNull().default(30)
+		watchDuplicateWindowMinutes: integer('watch_duplicate_window_minutes').notNull().default(30),
+		tmdbRefreshActiveDays: integer('tmdb_refresh_active_days').notNull().default(14),
+		tmdbRefreshEndedDays: integer('tmdb_refresh_ended_days').notNull().default(90),
+		tmdbRefreshOtherDays: integer('tmdb_refresh_other_days').notNull().default(45)
 	},
 	(table) => [check('settings_singleton', sql`${table.id} = 1`)]
 );
