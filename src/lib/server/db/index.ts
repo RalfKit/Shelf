@@ -383,6 +383,28 @@ export function ensureJellyfinSchema() {
 			CHECK (media_type IN ('movie', 'tv'))
 		)
 	`);
+	dbClient.exec(`
+		CREATE TABLE IF NOT EXISTS jellyfin_handled_plays (
+			user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+			title_id INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
+			season_number INTEGER,
+			episode_number INTEGER,
+			last_played_at TEXT,
+			handled_at TEXT NOT NULL
+		)
+	`);
+	dbClient.exec(
+		'CREATE INDEX IF NOT EXISTS jellyfin_handled_plays_user_id ON jellyfin_handled_plays (user_id)'
+	);
+	dbClient.exec(`
+		CREATE UNIQUE INDEX IF NOT EXISTS jellyfin_handled_plays_item
+		ON jellyfin_handled_plays (
+			user_id,
+			title_id,
+			COALESCE(season_number, -1),
+			COALESCE(episode_number, -1)
+		)
+	`);
 	dbClient
 		.prepare(
 			'INSERT OR IGNORE INTO jellyfin_config (id, sync_interval_minutes, last_sync_status) VALUES (1, 15, ?)'

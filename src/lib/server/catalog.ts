@@ -26,6 +26,7 @@ import {
 import { computeEffectiveStatus, countWatchProgress } from './status.js';
 import { timestampsForChoice } from './watch-dates.js';
 import { shouldSkipWatchInsert } from './watch-insert.js';
+import { rememberJellyfinHandledPlay } from './jellyfin-handled.js';
 import {
 	remonitorAfterHistoryDelete,
 	syncArrForWatchStatusChange,
@@ -367,9 +368,31 @@ export async function titleHasWatchHistory(userId: string, kind: TitleKind, tmdb
 }
 
 export async function deleteTitleWatchHistory(userId: string, titleId: number) {
+	const jellyfinRows = await db
+		.select({
+			seasonNumber: watchHistory.seasonNumber,
+			episodeNumber: watchHistory.episodeNumber,
+			watchedAt: watchHistory.watchedAt
+		})
+		.from(watchHistory)
+		.where(
+			and(
+				eq(watchHistory.userId, userId),
+				eq(watchHistory.titleId, titleId),
+				eq(watchHistory.source, 'jellyfin')
+			)
+		);
 	await db
 		.delete(watchHistory)
 		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.titleId, titleId)));
+	for (const row of jellyfinRows) {
+		await rememberJellyfinHandledPlay(userId, {
+			titleId,
+			seasonNumber: row.seasonNumber,
+			episodeNumber: row.episodeNumber,
+			lastPlayedAt: row.watchedAt
+		});
+	}
 }
 
 export async function saveRating(
@@ -891,7 +914,9 @@ export async function deleteWatchHistory(userId: string, id: number) {
 			id: watchHistory.id,
 			titleId: watchHistory.titleId,
 			seasonNumber: watchHistory.seasonNumber,
-			episodeNumber: watchHistory.episodeNumber
+			episodeNumber: watchHistory.episodeNumber,
+			watchedAt: watchHistory.watchedAt,
+			source: watchHistory.source
 		})
 		.from(watchHistory)
 		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.id, id)))
@@ -900,6 +925,14 @@ export async function deleteWatchHistory(userId: string, id: number) {
 	await db
 		.delete(watchHistory)
 		.where(and(eq(watchHistory.userId, userId), eq(watchHistory.id, id)));
+	if (row.source === 'jellyfin') {
+		await rememberJellyfinHandledPlay(userId, {
+			titleId: row.titleId,
+			seasonNumber: row.seasonNumber,
+			episodeNumber: row.episodeNumber,
+			lastPlayedAt: row.watchedAt
+		});
+	}
 	const status = await persistEffectiveWatchStatus(userId, row.titleId);
 	await remonitorAfterHistoryDelete(
 		userId,

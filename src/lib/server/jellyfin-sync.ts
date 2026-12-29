@@ -22,8 +22,15 @@ import {
 import { getTitle, tmdbLanguage } from './tmdb.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
 import {
+	jellyfinHandledPlayKey,
+	loadJellyfinHandledPlays,
+	rememberJellyfinHandledPlay
+} from './jellyfin-handled.js';
+import {
 	alreadyImportedWatch,
+	jellyfinPlayAlreadyHandled,
 	nearbyJellyfinWatch,
+	shouldAdvanceJellyfinHandledPlay,
 	type WatchHistoryMatch
 } from './watch-insert.js';
 
@@ -241,7 +248,7 @@ async function importLibraryWatchlist(userId: string, jellyfinUserId: string) {
 
 async function importUser(userId: string, jellyfinUserId: string) {
 	const connection = await effectiveJellyfinConnection();
-	if (!connection) return { movies: 0, episodes: 0 };
+	if (!connection) return { movies: 0, episodes: 0, skippedDeleted: 0 };
 	const language = (await metadataLanguageFor(userId)) ?? 'de';
 	const played = await getJellyfinPlayedItems(connection, jellyfinUserId);
 	const groups = new Map<string, JellyfinPlayedItem[]>();
@@ -296,9 +303,11 @@ async function importUser(userId: string, jellyfinUserId: string) {
 		list.push({ id: row.id, watchedAt: row.watchedAt, source: row.source });
 		history.set(key, list);
 	}
+	const handledPlays = await loadJellyfinHandledPlays(userId);
 
 	let movies = 0;
 	let episodes = 0;
+	let skippedDeleted = 0;
 	let processed = 0;
 	const newlyWatched: WatchedTitleRef[] = [];
 	setProgress({ phase: 'Verlauf', processed: 0, total: groups.size });
@@ -325,6 +334,8 @@ async function importUser(userId: string, jellyfinUserId: string) {
 			const key = historyKey(titleId, item.seasonNumber, item.episodeNumber);
 			const existing = history.get(key) ?? [];
 			const watchedAt = normalizeHistoryWatchedAt(item.lastPlayedAt);
+			const handledKey = jellyfinHandledPlayKey(titleId, item.seasonNumber, item.episodeNumber);
+			const handled = handledPlays.get(handledKey);
 			if (alreadyImportedWatch(existing, watchedAt, windowMinutes)) {
 				if (watchedAt) {
 					const nearby = nearbyJellyfinWatch(existing, watchedAt, windowMinutes);
@@ -340,6 +351,27 @@ async function importUser(userId: string, jellyfinUserId: string) {
 						nearby.watchedAt = watchedAt;
 					}
 				}
+				if (
+					existing.some((row) => row.source === 'jellyfin') &&
+					(!handled || shouldAdvanceJellyfinHandledPlay(handled.lastPlayedAt, watchedAt))
+				) {
+					await rememberJellyfinHandledPlay(userId, {
+						titleId,
+						seasonNumber: item.seasonNumber,
+						episodeNumber: item.episodeNumber,
+						lastPlayedAt: watchedAt
+					});
+					handledPlays.set(handledKey, {
+						titleId,
+						seasonNumber: item.seasonNumber,
+						episodeNumber: item.episodeNumber,
+						lastPlayedAt: watchedAt
+					});
+				}
+				continue;
+			}
+			if (jellyfinPlayAlreadyHandled(handled, watchedAt, windowMinutes)) {
+				skippedDeleted += 1;
 				continue;
 			}
 			if (!watchedAt && existing.some((row) => row.watchedAt == null)) continue;
@@ -366,6 +398,18 @@ async function importUser(userId: string, jellyfinUserId: string) {
 				.onConflictDoNothing();
 		}
 		for (const row of inserts) {
+			await rememberJellyfinHandledPlay(userId, {
+				titleId: row.titleId,
+				seasonNumber: row.seasonNumber,
+				episodeNumber: row.episodeNumber,
+				lastPlayedAt: row.watchedAt
+			});
+			handledPlays.set(jellyfinHandledPlayKey(row.titleId, row.seasonNumber, row.episodeNumber), {
+				titleId: row.titleId,
+				seasonNumber: row.seasonNumber,
+				episodeNumber: row.episodeNumber,
+				lastPlayedAt: row.watchedAt
+			});
 			newlyWatched.push({
 				titleId: row.titleId,
 				seasonNumber: row.seasonNumber,
@@ -378,7 +422,7 @@ async function importUser(userId: string, jellyfinUserId: string) {
 		await yieldLoop();
 	}
 	await unmonitorWatchedTitles(userId, newlyWatched, 'jellyfin-sync');
-	return { movies, episodes };
+	return { movies, episodes, skippedDeleted };
 }
 
 async function runSync(userId?: string): Promise<SyncResult> {
@@ -404,15 +448,22 @@ async function runSync(userId?: string): Promise<SyncResult> {
 		let movies = 0;
 		let episodes = 0;
 		let watchlistAdded = 0;
+		let skippedDeleted = 0;
 		for (const person of mapped) {
 			if (!person.jellyfinUserId) continue;
 			watchlistAdded += await importLibraryWatchlist(person.id, person.jellyfinUserId);
 			const imported = await importUser(person.id, person.jellyfinUserId);
 			movies += imported.movies;
 			episodes += imported.episodes;
+			skippedDeleted += imported.skippedDeleted;
 		}
 		dedupeWatchHistory();
-		const summary = `${libraryCount} Bibliothekstitel, ${movies} neue Filme, ${episodes} neue Folgen, ${watchlistAdded} neu auf der Watchlist`;
+		const summary = `${libraryCount} Bibliothekstitel, ${movies} neue Filme, ${episodes} neue Folgen, ${watchlistAdded} neu auf der Watchlist${
+			skippedDeleted > 0 ? `, ${skippedDeleted} gelöschte übersprungen` : ''
+		}`;
+		if (skippedDeleted > 0) {
+			console.log(`[jellyfin] ${skippedDeleted} gelöschte Sichtungen nicht erneut übernommen`);
+		}
 		await db
 			.update(jellyfinConfig)
 			.set({

@@ -362,6 +362,23 @@ export const jellyfinLibrary = sqliteTable(
 	]
 );
 
+export const jellyfinHandledPlays = sqliteTable(
+	'jellyfin_handled_plays',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		titleId: integer('title_id')
+			.notNull()
+			.references(() => titles.id, { onDelete: 'cascade' }),
+		seasonNumber: integer('season_number'),
+		episodeNumber: integer('episode_number'),
+		lastPlayedAt: text('last_played_at'),
+		handledAt: text('handled_at').notNull()
+	},
+	(table) => [index('jellyfin_handled_plays_user_id').on(table.userId)]
+);
+
 export const sonarrMonitorModes = ['all', 'future', 'missing', 'firstSeason', 'none'] as const;
 export const sonarrSyncStatuses = ['idle', 'ok', 'error'] as const;
 export const arrWatchlistRemoveActions = ['none', 'unmonitor', 'delete'] as const;

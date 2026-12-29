@@ -43,6 +43,7 @@ describe('baseline migrations', () => {
 				'watchlist',
 				'settings',
 				'jellyfin_config',
+				'jellyfin_handled_plays',
 				'sonarr_config',
 				'radarr_config',
 				'trakt_config',
