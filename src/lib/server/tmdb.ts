@@ -11,6 +11,7 @@ import {
 	type TitleInfo,
 	type TitleVideo
 } from '#lib/media.js';
+import { parseTrailingSearchYear } from '#lib/search-query.js';
 
 export type MediaFilter = 'all' | 'movie' | 'tv';
 
@@ -276,10 +277,28 @@ export async function weeklyTrending(
 export async function searchTmdb(
 	query: string,
 	type: MediaFilter,
-	language: string
+	language: string,
+	year?: string | null
 ): Promise<{ results: SearchHit[] } | { error: string }> {
+	if (type === 'all' && year) {
+		const [movies, shows] = await Promise.all([
+			searchTmdb(query, 'movie', language, year),
+			searchTmdb(query, 'tv', language, year)
+		]);
+		if ('error' in movies) return movies;
+		if ('error' in shows) return shows;
+		return {
+			results: [...movies.results, ...shows.results].sort(
+				(a, b) => b.popularity - a.popularity || b.voteCount - a.voteCount
+			)
+		};
+	}
+
 	const endpoint = type === 'all' ? 'search/multi' : `search/${type}`;
-	const response = await tmdbGet(endpoint, { query, language, include_adult: 'false' });
+	const params: Record<string, string> = { query, language, include_adult: 'false' };
+	if (year && type === 'movie') params.primary_release_year = year;
+	if (year && type === 'tv') params.first_air_date_year = year;
+	const response = await tmdbGet(endpoint, params);
 	if (!response.ok) {
 		if (response.reason === 'missing-key') return { error: 'missing-key' };
 		return { error: 'Die Suche ist gerade nicht erreichbar.' };
@@ -291,6 +310,23 @@ export async function searchTmdb(
 		.map((item) => toHit(item, fallback))
 		.filter((item): item is SearchHit => item !== null);
 	return { results };
+}
+
+export async function searchTmdbQuery(
+	query: string,
+	type: MediaFilter,
+	language: string
+): Promise<{ results: SearchHit[] } | { error: string }> {
+	const parsed = parseTrailingSearchYear(query);
+	if (!parsed) return searchTmdb(query, type, language);
+
+	const byYear = await searchTmdb(parsed.title, type, language, parsed.year);
+	if ('error' in byYear || byYear.results.length > 0) return byYear;
+
+	const byTitle = await searchTmdb(parsed.title, type, language);
+	if ('error' in byTitle || byTitle.results.length > 0) return byTitle;
+
+	return searchTmdb(query, type, language);
 }
 
 function textOrNull(value: string | undefined) {

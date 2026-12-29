@@ -5,7 +5,7 @@ import { removeWatchlistTitle } from '#lib/server/arr-remove.js';
 import {
 	getTitle,
 	mediaFilter,
-	searchTmdb,
+	searchTmdbQuery,
 	tmdbConfigured,
 	tmdbLanguage,
 	type SearchHit
@@ -40,7 +40,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!tmdbConfigured()) return empty;
 	if (!q) return { ...empty, configured: true };
 
-	const found = await searchTmdb(q, type, tmdbLanguage(language));
+	const found = await searchTmdbQuery(q, type, tmdbLanguage(language));
 	if ('error' in found) {
 		if (found.error === 'missing-key') return empty;
 		return { q, type, configured: true, results: [] as ListedHit[], error: found.error };
