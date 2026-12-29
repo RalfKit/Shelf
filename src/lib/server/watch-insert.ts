@@ -60,6 +60,32 @@ export function alreadyImportedWatch(
 	return false;
 }
 
+export function jellyfinPlayAlreadyHandled(
+	handled: { lastPlayedAt: string | null } | null | undefined,
+	lastPlayedAt: string | null,
+	windowMinutes: number
+) {
+	if (!handled) return false;
+	if (!lastPlayedAt) return true;
+	if (!handled.lastPlayedAt) return false;
+	if (handled.lastPlayedAt === lastPlayedAt) return true;
+	if (watchTimestampsWithinWindow(handled.lastPlayedAt, lastPlayedAt, windowMinutes)) return true;
+	const incoming = new Date(lastPlayedAt).getTime();
+	const previous = new Date(handled.lastPlayedAt).getTime();
+	if (Number.isNaN(incoming) || Number.isNaN(previous)) return true;
+	return incoming <= previous;
+}
+
+export function shouldAdvanceJellyfinHandledPlay(current: string | null, incoming: string | null) {
+	if (incoming == null) return current == null;
+	if (current == null) return true;
+	if (current === incoming) return false;
+	const next = new Date(incoming).getTime();
+	const previous = new Date(current).getTime();
+	if (Number.isNaN(next) || Number.isNaN(previous)) return incoming !== current;
+	return next > previous;
+}
+
 export function watchedOnCalendarDay(watchedAt: string | null, day: string) {
 	if (!watchedAt) return false;
 	if (watchedAt.slice(0, 10) === day) return true;
