@@ -130,7 +130,7 @@
 									‹
 								</span>
 							{/if}
-							<label class="join-item">
+							<label class="join-item border-0">
 								<span class="sr-only">Jahr</span>
 								<select
 									class="select join-item select-sm"
