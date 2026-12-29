@@ -421,6 +421,37 @@ export async function clearRating(userId: string, kind: TitleKind, tmdbId: numbe
 	await db.delete(ratings).where(and(eq(ratings.userId, userId), eq(ratings.titleId, stored.id)));
 }
 
+export async function storedTitleCards(hits: { mediaType: MediaType; id: number }[]) {
+	const movieIds = hits.filter((hit) => hit.mediaType === 'movie').map((hit) => hit.id);
+	const seriesIds = hits.filter((hit) => hit.mediaType === 'tv').map((hit) => hit.id);
+	const filters = [];
+	if (movieIds.length > 0)
+		filters.push(and(eq(titles.kind, 'movie'), inArray(titles.tmdbId, movieIds)));
+	if (seriesIds.length > 0)
+		filters.push(and(eq(titles.kind, 'series'), inArray(titles.tmdbId, seriesIds)));
+
+	const stored = new Map<string, { title: string; posterPath: string | null }>();
+	if (filters.length === 0) return stored;
+
+	const kindFilter = filters.length === 1 ? filters[0] : or(...filters);
+	const rows = await db
+		.select({
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			title: titles.title,
+			posterPath: titles.posterPath
+		})
+		.from(titles)
+		.where(kindFilter);
+	for (const row of rows) {
+		stored.set(`${mediaTypeFor(row.kind)}-${row.tmdbId}`, {
+			title: row.title,
+			posterPath: row.posterPath
+		});
+	}
+	return stored;
+}
+
 export async function watchStatusesFor(
 	userId: string,
 	hits: { mediaType: MediaType; id: number }[]
