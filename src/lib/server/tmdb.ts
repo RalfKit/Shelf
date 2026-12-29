@@ -47,6 +47,7 @@ type TmdbItem = {
 type TmdbGenre = { name?: string };
 
 type TmdbSeason = {
+	id?: number;
 	season_number?: number;
 	name?: string;
 	episode_count?: number;
@@ -178,6 +179,7 @@ async function tmdbGet(
 }
 
 export type SeasonEpisode = {
+	tmdbId: number | null;
 	episodeNumber: number;
 	name: string;
 	overview: string | null;
@@ -190,13 +192,26 @@ export async function getSeasonEpisodes(
 	tvId: number,
 	seasonNumber: number,
 	language: string
-): Promise<{ ok: true; episodes: SeasonEpisode[] } | { ok: false; reason: TmdbFailure }> {
+): Promise<
+	| {
+			ok: true;
+			seasonTmdbId: number | null;
+			name: string | null;
+			airDate: string | null;
+			episodes: SeasonEpisode[];
+	  }
+	| { ok: false; reason: TmdbFailure }
+> {
 	const response = await withLogContext({ tmdbId: tvId }, () =>
 		tmdbGet(`tv/${tvId}/season/${seasonNumber}`, { language })
 	);
 	if (!response.ok) return response;
 	const body = response.body as {
+		id?: number;
+		name?: string;
+		air_date?: string | null;
 		episodes?: {
+			id?: number;
 			episode_number?: number;
 			name?: string;
 			overview?: string;
@@ -214,6 +229,7 @@ export async function getSeasonEpisodes(
 			const name = episode.name?.trim() || `Folge ${episode.episode_number}`;
 			return [
 				{
+					tmdbId: typeof episode.id === 'number' && episode.id > 0 ? episode.id : null,
 					episodeNumber: episode.episode_number,
 					name,
 					overview: episode.overview?.trim() || null,
@@ -227,7 +243,13 @@ export async function getSeasonEpisodes(
 			];
 		})
 		.sort((a, b) => a.episodeNumber - b.episodeNumber);
-	return { ok: true, episodes };
+	return {
+		ok: true,
+		seasonTmdbId: typeof body.id === 'number' && body.id > 0 ? body.id : null,
+		name: textOrNull(body.name),
+		airDate: body.air_date?.trim() || null,
+		episodes
+	};
 }
 
 export async function findTmdbIdByTvdb(tvdbId: number) {

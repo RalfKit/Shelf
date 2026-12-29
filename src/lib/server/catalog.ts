@@ -24,6 +24,11 @@ import {
 	type HistoryTab
 } from './history-page.js';
 import { computeEffectiveStatus, countWatchProgress } from './status.js';
+import {
+	ensureSeriesEpisodesCached,
+	ensureSeriesEpisodesCachedMany,
+	seriesProgressForTitles
+} from './series-episodes.js';
 import { timestampsForChoice } from './watch-dates.js';
 import { shouldSkipWatchInsert } from './watch-insert.js';
 import { rememberJellyfinHandledPlay } from './jellyfin-handled.js';
@@ -211,6 +216,7 @@ async function historyStatsFor(userId: string, titleIds: number[]) {
 			movieWatchCount: number;
 			distinctRegularEpisodes: number;
 			latestDatedWatchedAt: string | null;
+			episodeCount: number | null;
 		}
 	>();
 	if (titleIds.length === 0) return stats;
@@ -231,8 +237,33 @@ async function historyStatsFor(userId: string, titleIds: number[]) {
 		list.push(row);
 		grouped.set(row.titleId, list);
 	}
-	for (const [titleId, titleRows] of grouped) {
-		stats.set(titleId, countWatchProgress(titleRows));
+
+	const titleRows = await db
+		.select({
+			id: titles.id,
+			kind: titles.kind,
+			episodeCount: titles.episodeCount
+		})
+		.from(titles)
+		.where(inArray(titles.id, titleIds));
+	const seriesIds = titleRows.filter((row) => row.kind === 'series').map((row) => row.id);
+	if (seriesIds.length > 0) {
+		await ensureSeriesEpisodesCachedMany(seriesIds);
+	}
+	const fallbackCounts = new Map(titleRows.map((row) => [row.id, row.episodeCount]));
+	const seriesStats = await seriesProgressForTitles(seriesIds, rows, fallbackCounts);
+
+	for (const titleId of titleIds) {
+		const titleRowsForId = grouped.get(titleId) ?? [];
+		const series = seriesStats.get(titleId);
+		if (series) {
+			stats.set(titleId, series);
+			continue;
+		}
+		stats.set(titleId, {
+			...countWatchProgress(titleRowsForId),
+			episodeCount: fallbackCounts.get(titleId) ?? null
+		});
 	}
 	return stats;
 }
@@ -247,6 +278,7 @@ export async function effectiveStatusForTitle(userId: string, titleId: number) {
 		.from(watchlist)
 		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
 		.limit(1);
+	if (title.kind === 'series') await ensureSeriesEpisodesCached(titleId);
 	const stats = (await historyStatsFor(userId, [titleId])).get(titleId);
 	const manualStatus =
 		listed?.manualStatus && isManualStatus(listed.manualStatus) ? listed.manualStatus : null;
@@ -254,7 +286,7 @@ export async function effectiveStatusForTitle(userId: string, titleId: number) {
 		kind: title.kind,
 		onWatchlist: Boolean(listed),
 		manualStatus,
-		episodeCount: title.episodeCount,
+		episodeCount: stats?.episodeCount ?? title.episodeCount,
 		movieWatchCount: stats?.movieWatchCount ?? 0,
 		distinctRegularEpisodes: stats?.distinctRegularEpisodes ?? 0,
 		latestDatedWatchedAt: stats?.latestDatedWatchedAt ?? null,
@@ -456,7 +488,7 @@ export async function watchStatusesFor(
 			kind: row.kind,
 			onWatchlist: true,
 			manualStatus: row.manualStatus && isManualStatus(row.manualStatus) ? row.manualStatus : null,
-			episodeCount: row.episodeCount,
+			episodeCount: stats.get(row.titleId)?.episodeCount ?? row.episodeCount,
 			movieWatchCount: stats.get(row.titleId)?.movieWatchCount ?? 0,
 			distinctRegularEpisodes: stats.get(row.titleId)?.distinctRegularEpisodes ?? 0,
 			latestDatedWatchedAt: stats.get(row.titleId)?.latestDatedWatchedAt ?? null,
@@ -534,7 +566,7 @@ export async function listWatchlist(userId: string) {
 			kind: row.kind,
 			onWatchlist: true,
 			manualStatus: row.manualStatus && isManualStatus(row.manualStatus) ? row.manualStatus : null,
-			episodeCount: row.episodeCount,
+			episodeCount: stats.get(row.titleId)?.episodeCount ?? row.episodeCount,
 			movieWatchCount: stats.get(row.titleId)?.movieWatchCount ?? 0,
 			distinctRegularEpisodes: stats.get(row.titleId)?.distinctRegularEpisodes ?? 0,
 			latestDatedWatchedAt: stats.get(row.titleId)?.latestDatedWatchedAt ?? null,

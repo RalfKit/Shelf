@@ -15,6 +15,7 @@ import {
 	ensureWatchlistAddedAtColumn,
 	ensureThemeColumn,
 	ensureTmdbStatusColumn,
+	ensureEpisodesCachedAtColumn,
 	ensureWatchHistoryTable
 } from '#lib/server/db/index.js';
 import { startJellyfinScheduler } from '#lib/server/jellyfin-sync.js';
@@ -111,6 +112,7 @@ export const init: ServerInit = () => {
 	ensureStatusSchema();
 	ensureWatchlistAddedAtColumn();
 	ensureTmdbStatusColumn();
+	ensureEpisodesCachedAtColumn();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
 	ensureRadarrSchema();

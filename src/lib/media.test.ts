@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { jellyfinPlayedAt } from './server/jellyfin.js';
 import {
+	episodeHasAired,
 	historySourceBadgeClass,
 	historySourceLabel,
 	isHistorySource,
@@ -97,6 +98,15 @@ describe('tmdbStatusLabel', () => {
 describe('jellyfinPlayedAt', () => {
 	it('keeps a real Jellyfin last-played timestamp', () => {
 		expect(jellyfinPlayedAt('2024-06-01T20:15:00.000Z')).toBe('2024-06-01T20:15:00.000Z');
+	});
+
+	it('counts an episode as aired only when air_date is today or earlier', () => {
+		const today = new Date(2026, 11, 29, 15, 0, 0);
+		expect(episodeHasAired('2026-12-29', today)).toBe(true);
+		expect(episodeHasAired('2026-12-28', today)).toBe(true);
+		expect(episodeHasAired('2026-12-30', today)).toBe(false);
+		expect(episodeHasAired(null, today)).toBe(false);
+		expect(episodeHasAired('', today)).toBe(false);
 	});
 
 	it('drops Jellyfin placeholder dates at or before 1970-01-02', () => {

@@ -57,6 +57,7 @@ function initialize() {
 	ensureWatchlistAddedAtColumn();
 	ensureArrWatchlistSyncSchema();
 	ensureTmdbStatusColumn();
+	ensureEpisodesCachedAtColumn();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
 	ensureRadarrSchema();
@@ -616,6 +617,15 @@ export function ensureTmdbStatusColumn() {
 		.get();
 	if (!titlesTable || hasColumn('titles', 'tmdb_status')) return;
 	dbClient.exec('ALTER TABLE titles ADD COLUMN tmdb_status TEXT');
+}
+
+export function ensureEpisodesCachedAtColumn() {
+	const dbClient = sqlite();
+	const titlesTable = dbClient
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'titles'")
+		.get();
+	if (!titlesTable || hasColumn('titles', 'episodes_cached_at')) return;
+	dbClient.exec('ALTER TABLE titles ADD COLUMN episodes_cached_at TEXT');
 }
 
 export function ensureThemeColumn() {

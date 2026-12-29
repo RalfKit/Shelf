@@ -54,6 +54,7 @@ describe('baseline migrations', () => {
 		expect(client.prepare('SELECT 1 AS ok').get()).toEqual({ ok: 1 });
 		const titleColumns = client.prepare('PRAGMA table_info(titles)').all() as { name: string }[];
 		expect(titleColumns.some((column) => column.name === 'tmdb_status')).toBe(true);
+		expect(titleColumns.some((column) => column.name === 'episodes_cached_at')).toBe(true);
 		const settingsColumns = client.prepare('PRAGMA table_info(settings)').all() as {
 			name: string;
 		}[];
@@ -94,6 +95,9 @@ describe('baseline migrations', () => {
 		if (titleColumns.some((column) => column.name === 'tmdb_status')) {
 			seeded.exec('ALTER TABLE titles DROP COLUMN tmdb_status');
 		}
+		if (titleColumns.some((column) => column.name === 'episodes_cached_at')) {
+			seeded.exec('ALTER TABLE titles DROP COLUMN episodes_cached_at');
+		}
 		seeded.close();
 
 		const client = new DatabaseSync(path);
@@ -110,6 +114,7 @@ describe('baseline migrations', () => {
 		const seeded = new DatabaseSync(path);
 		migrate(drizzle({ client: seeded }), { migrationsFolder });
 		seeded.exec('ALTER TABLE titles DROP COLUMN tmdb_status');
+		seeded.exec('ALTER TABLE titles DROP COLUMN episodes_cached_at');
 		seeded.exec(
 			`DELETE FROM __drizzle_migrations
 			 WHERE id >= (

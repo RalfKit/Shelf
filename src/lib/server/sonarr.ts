@@ -55,6 +55,8 @@ export type SonarrEpisode = {
 	seasonNumber: number;
 	episodeNumber: number;
 	monitored: boolean;
+	airDate: string | null;
+	title: string | null;
 };
 
 export type SonarrAddOptions = {
@@ -389,6 +391,9 @@ function mapEpisode(entry: {
 	seasonNumber?: number;
 	episodeNumber?: number;
 	monitored?: boolean;
+	airDate?: string | null;
+	airDateUtc?: string | null;
+	title?: string | null;
 }): SonarrEpisode | null {
 	const id = positiveId(entry.id);
 	const seriesId = positiveId(entry.seriesId);
@@ -404,12 +409,15 @@ function mapEpisode(entry: {
 	) {
 		return null;
 	}
+	const airDate = entry.airDate?.trim() || entry.airDateUtc?.trim().slice(0, 10) || null;
 	return {
 		id,
 		seriesId,
 		seasonNumber: entry.seasonNumber,
 		episodeNumber: entry.episodeNumber,
-		monitored: entry.monitored === true
+		monitored: entry.monitored === true,
+		airDate,
+		title: entry.title?.trim() || null
 	};
 }
 
