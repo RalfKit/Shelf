@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
@@ -12,6 +13,12 @@
 	let toggleError = $state<string | null>(null);
 	let toggleNotice = $state<string | null>(null);
 	let toggleNoticeOk = $state(true);
+
+	beforeNavigate(() => {
+		toggleError = null;
+		toggleNotice = null;
+		toggleNoticeOk = true;
+	});
 
 	const filters = [
 		{ type: 'all', label: 'Alle' },

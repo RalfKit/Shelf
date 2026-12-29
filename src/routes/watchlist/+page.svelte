@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { snapshot } from '$app/navigation';
+	import { beforeNavigate, snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import WatchlistToggle from '#lib/components/WatchlistToggle.svelte';
@@ -14,6 +14,12 @@
 	let toggleError = $state<string | null>(null);
 	let toggleNotice = $state<string | null>(null);
 	let toggleNoticeOk = $state(true);
+
+	beforeNavigate(() => {
+		toggleError = null;
+		toggleNotice = null;
+		toggleNoticeOk = true;
+	});
 
 	type WatchlistItem = (typeof data.items)[number];
 
