@@ -36,9 +36,25 @@ export type SeasonInfo = {
 	seasonNumber: number;
 	name: string | null;
 	episodeCount: number;
+	airedEpisodeCount?: number;
 	year: string | null;
 	posterPath: string | null;
 };
+
+export function calendarDate(now = new Date()) {
+	const year = now.getFullYear();
+	const month = String(now.getMonth() + 1).padStart(2, '0');
+	const day = String(now.getDate()).padStart(2, '0');
+	return `${year}-${month}-${day}`;
+}
+
+/** Episodes without a valid air date count as not aired. */
+export function episodeHasAired(airDate: string | null | undefined, now = new Date()) {
+	if (!airDate) return false;
+	const date = airDate.slice(0, 10);
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+	return date <= calendarDate(now);
+}
 
 export type CastMember = {
 	id: number;

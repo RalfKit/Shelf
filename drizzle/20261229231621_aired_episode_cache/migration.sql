@@ -1,0 +1,1 @@
+ALTER TABLE `titles` ADD `episodes_cached_at` text;

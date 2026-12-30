@@ -133,6 +133,7 @@ export async function autoRemovePlannedTitle(input: {
 		{
 			action: input.mediaType === 'movie' ? 'Film entfernen' : 'Serie entfernen',
 			tmdbId: input.tmdbId,
+			mediaType: input.mediaType,
 			user: input.userId
 		},
 		() => autoRemovePlannedTitleInner(input)

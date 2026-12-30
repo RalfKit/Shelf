@@ -1,5 +1,5 @@
 import { TMDB_API_KEY } from '$app/env/private';
-import { normalizeRequestError } from './http-error.js';
+import { normalizeRequestError, shortRequestFailure } from './http-error.js';
 import { logRequestFailure, withLogContext } from './log.js';
 import {
 	yearFrom,
@@ -47,6 +47,7 @@ type TmdbItem = {
 type TmdbGenre = { name?: string };
 
 type TmdbSeason = {
+	id?: number;
 	season_number?: number;
 	name?: string;
 	episode_count?: number;
@@ -148,9 +149,9 @@ function toHit(item: TmdbItem, fallback: 'movie' | 'tv' | null): SearchHit | nul
 async function tmdbGet(
 	path: string,
 	params: Record<string, string>
-): Promise<{ ok: true; body: unknown } | { ok: false; reason: TmdbFailure }> {
+): Promise<{ ok: true; body: unknown } | { ok: false; reason: TmdbFailure; detail: string }> {
 	const apiKey = TMDB_API_KEY;
-	if (!apiKey) return { ok: false, reason: 'missing-key' };
+	if (!apiKey) return { ok: false, reason: 'missing-key', detail: 'TMDB ist nicht eingerichtet' };
 
 	const url = new URL(`https://api.themoviedb.org/3/${path}`);
 	for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
@@ -160,24 +161,29 @@ async function tmdbGet(
 
 	try {
 		const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
-		if (response.status === 404) return { ok: false, reason: 'not-found' };
+		if (response.status === 404) return { ok: false, reason: 'not-found', detail: 'HTTP 404' };
 		if (!response.ok) {
 			const error = new Error(`TMDB antwortete mit ${response.status}`) as Error & {
 				status: number;
 			};
 			error.status = response.status;
 			logRequestFailure('tmdb', error, { timeoutMs: 10000, fallbackAction: 'Titel laden' });
-			return { ok: false, reason: 'unavailable' };
+			return { ok: false, reason: 'unavailable', detail: `HTTP ${response.status}` };
 		}
 		return { ok: true, body: await response.json() };
 	} catch (error) {
 		const normalized = normalizeRequestError(error, 10000);
 		logRequestFailure('tmdb', normalized, { timeoutMs: 10000, fallbackAction: 'Titel laden' });
-		return { ok: false, reason: 'unavailable' };
+		return {
+			ok: false,
+			reason: 'unavailable',
+			detail: shortRequestFailure(normalized, 10000)
+		};
 	}
 }
 
 export type SeasonEpisode = {
+	tmdbId: number | null;
 	episodeNumber: number;
 	name: string;
 	overview: string | null;
@@ -190,13 +196,26 @@ export async function getSeasonEpisodes(
 	tvId: number,
 	seasonNumber: number,
 	language: string
-): Promise<{ ok: true; episodes: SeasonEpisode[] } | { ok: false; reason: TmdbFailure }> {
-	const response = await withLogContext({ tmdbId: tvId }, () =>
+): Promise<
+	| {
+			ok: true;
+			seasonTmdbId: number | null;
+			name: string | null;
+			airDate: string | null;
+			episodes: SeasonEpisode[];
+	  }
+	| { ok: false; reason: TmdbFailure; detail: string }
+> {
+	const response = await withLogContext({ tmdbId: tvId, mediaType: 'tv' }, () =>
 		tmdbGet(`tv/${tvId}/season/${seasonNumber}`, { language })
 	);
 	if (!response.ok) return response;
 	const body = response.body as {
+		id?: number;
+		name?: string;
+		air_date?: string | null;
 		episodes?: {
+			id?: number;
 			episode_number?: number;
 			name?: string;
 			overview?: string;
@@ -214,6 +233,7 @@ export async function getSeasonEpisodes(
 			const name = episode.name?.trim() || `Folge ${episode.episode_number}`;
 			return [
 				{
+					tmdbId: typeof episode.id === 'number' && episode.id > 0 ? episode.id : null,
 					episodeNumber: episode.episode_number,
 					name,
 					overview: episode.overview?.trim() || null,
@@ -227,7 +247,13 @@ export async function getSeasonEpisodes(
 			];
 		})
 		.sort((a, b) => a.episodeNumber - b.episodeNumber);
-	return { ok: true, episodes };
+	return {
+		ok: true,
+		seasonTmdbId: typeof body.id === 'number' && body.id > 0 ? body.id : null,
+		name: textOrNull(body.name),
+		airDate: body.air_date?.trim() || null,
+		episodes
+	};
 }
 
 export async function findTmdbIdByTvdb(tvdbId: number) {
@@ -505,8 +531,10 @@ export async function getTitle(
 	tmdbId: number,
 	language: string,
 	extras = false
-): Promise<{ ok: true; title: TitleInfo } | { ok: false; reason: TmdbFailure }> {
-	return withLogContext({ tmdbId }, () => loadTitle(mediaType, tmdbId, language, extras));
+): Promise<{ ok: true; title: TitleInfo } | { ok: false; reason: TmdbFailure; detail: string }> {
+	return withLogContext({ tmdbId, mediaType }, () =>
+		loadTitle(mediaType, tmdbId, language, extras)
+	);
 }
 
 async function loadTitle(
@@ -514,7 +542,7 @@ async function loadTitle(
 	tmdbId: number,
 	language: string,
 	extras: boolean
-): Promise<{ ok: true; title: TitleInfo } | { ok: false; reason: TmdbFailure }> {
+): Promise<{ ok: true; title: TitleInfo } | { ok: false; reason: TmdbFailure; detail: string }> {
 	const path = mediaType === 'movie' ? `movie/${tmdbId}` : `tv/${tmdbId}`;
 	const params: Record<string, string> = { language };
 	if (extras) {
@@ -526,7 +554,7 @@ async function loadTitle(
 
 	const body = response.body as TmdbTitle;
 	const title = textOrNull(mediaType === 'movie' ? body.title : body.name);
-	if (!title) return { ok: false, reason: 'not-found' };
+	if (!title) return { ok: false, reason: 'not-found', detail: 'HTTP 404' };
 
 	const releaseDate = textOrNull(mediaType === 'movie' ? body.release_date : body.first_air_date);
 	const original = textOrNull(mediaType === 'movie' ? body.original_title : body.original_name);

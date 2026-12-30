@@ -65,7 +65,7 @@
 			{/if}
 		</div>
 		<div class="p-2 sm:p-3">
-			<h2 class="line-clamp-2 text-sm leading-tight font-semibold sm:text-base">
+			<h2 class="line-clamp-2 text-sm leading-tight font-semibold sm:text-base" {title}>
 				{title}
 			</h2>
 			<p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs opacity-70 sm:text-sm">

@@ -10,7 +10,14 @@ import {
 import { unmonitorWatchedTitles } from './arr-unmonitor.js';
 import { db, dedupeWatchHistory } from './db/index.js';
 import { ratings, traktUserAuth, user, watchHistory, watchlist } from './db/schema.js';
-import { formatDuration, logError, logInfo, logWarn, withLogContext } from './log.js';
+import {
+	formatDuration,
+	logError,
+	logInfo,
+	logWarn,
+	tmdbLoadFailure,
+	withLogContext
+} from './log.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
 import {
 	historyKey,
@@ -277,9 +284,13 @@ async function runImportInner(userId: string, options: TraktImportOptions): Prom
 				try {
 					const remote = await getTitle(item.mediaType, item.tmdbId, tmdbLanguage(language));
 					if (remote.ok) await upsertTitle(remote.title, language);
-					else if (remote.reason !== 'missing-key') hydrateFailures.push(`TMDB ${item.tmdbId}`);
+					else if (remote.reason !== 'missing-key') {
+						hydrateFailures.push(tmdbLoadFailure(item.mediaType, item.tmdbId, null, remote.detail));
+					}
 				} catch {
-					hydrateFailures.push(`TMDB ${item.tmdbId}`);
+					hydrateFailures.push(
+						tmdbLoadFailure(item.mediaType, item.tmdbId, null, 'nicht erreichbar')
+					);
 				}
 				hydrated += 1;
 				setProgress(userId, { processed: hydrated });
@@ -287,11 +298,11 @@ async function runImportInner(userId: string, options: TraktImportOptions): Prom
 			});
 		});
 		if (hydrateFailures.length === 1) {
-			logWarn('tmdb', `Trakt-Import: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+			logWarn('tmdb', `Trakt-Import: ${hydrateFailures[0]}`);
 		} else if (hydrateFailures.length > 1) {
 			logWarn(
 				'tmdb',
-				`Trakt-Import: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+				`Trakt-Import: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join('; ')}`
 			);
 		}
 

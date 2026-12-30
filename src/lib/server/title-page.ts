@@ -23,6 +23,7 @@ import {
 	upsertTitle,
 	watchStatusesFor
 } from './catalog.js';
+import { airedEpisodeCountsBySeason, ensureSeriesEpisodesCached } from './series-episodes.js';
 import { autoAddPlannedTitle } from './arr-add.js';
 import { removeWatchlistTitle } from './arr-remove.js';
 import { jellyfinLibraryLink } from './jellyfin-sync.js';
@@ -96,6 +97,12 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 	if (resolved.title.episodeCount !== null || mediaType === 'movie') {
 		await upsertTitle(resolved.title, language);
 	}
+	if (mediaType === 'tv') {
+		const storedSeries = await findTitle('series', tmdbId);
+		if (storedSeries) {
+			await ensureSeriesEpisodesCached(storedSeries.id, { force: true, language });
+		}
+	}
 	const state = await titleState(current.id, kindFor(mediaType), tmdbId);
 	const history =
 		mediaType === 'movie'
@@ -116,6 +123,7 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		: resolved.title.similar;
 	const seasonWatched: Record<number, number> = {};
 	const episodeWatched: Record<string, number> = {};
+	let seasons = resolved.title.seasons;
 	if (mediaType === 'tv') {
 		const stored = await findTitle('series', tmdbId);
 		if (stored) {
@@ -129,12 +137,17 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 				seen.add(key);
 				seasonWatched[row.seasonNumber] = (seasonWatched[row.seasonNumber] ?? 0) + 1;
 			}
+			const airedBySeason = await airedEpisodeCountsBySeason(stored.id);
+			seasons = resolved.title.seasons.map((season) => ({
+				...season,
+				airedEpisodeCount: airedBySeason[season.seasonNumber] ?? 0
+			}));
 		}
 	}
 	return {
 		configured: true,
 		unavailable: null,
-		title: { ...resolved.title, similar },
+		title: { ...resolved.title, similar, seasons },
 		listed: Object.fromEntries(statuses),
 		watchCount: history.count,
 		lastWatchedAt: history.lastWatchedAt,
