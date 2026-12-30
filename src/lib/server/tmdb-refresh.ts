@@ -8,7 +8,7 @@ import { ensureSeriesEpisodesCached, seriesEpisodeCacheBusy } from './series-epi
 import { tmdbRefreshIntervals, type TmdbRefreshIntervals } from './settings.js';
 import { getTitle, tmdbConfigured, tmdbLanguage } from './tmdb.js';
 
-export const tmdbRefreshBatchSize = 4;
+export const tmdbRefreshBatchSize = 10;
 export const tmdbRefreshDelayMs = 400;
 const tickMs = 60_000;
 
