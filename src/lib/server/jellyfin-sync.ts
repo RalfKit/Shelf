@@ -19,7 +19,7 @@ import {
 	testJellyfinConnection,
 	type JellyfinPlayedItem
 } from './jellyfin.js';
-import { formatDuration, logError, logInfo, logWarn, withLogContext } from './log.js';
+import { createRunLogger, logError, logWarn, tmdbLoadFailure, withLogContext } from './log.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
 import {
@@ -181,13 +181,15 @@ async function ensureTitle(
 ) {
 	const key = titleKey(mediaType, tmdbId);
 	const existing = stored.get(key);
-	if (existing && (mediaType === 'movie' || existing.episodeCount !== null)) return existing.id;
+	if (existing && (mediaType === 'movie' || existing.episodeCount !== null)) {
+		return { id: existing.id, detail: null };
+	}
 	const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language));
-	if (!remote.ok) return existing?.id ?? null;
+	if (!remote.ok) return { id: existing?.id ?? null, detail: remote.detail };
 	const id = await upsertTitle(remote.title, language);
 	const saved = await findTitle(kindFor(mediaType), tmdbId);
 	if (saved) stored.set(key, saved);
-	return id;
+	return { id, detail: null };
 }
 
 async function importLibraryWatchlist(userId: string, jellyfinUserId: string) {
@@ -209,10 +211,22 @@ async function importLibraryWatchlist(userId: string, jellyfinUserId: string) {
 	await withLogContext({ quietRequests: true }, async () => {
 		await mapPool(missing, 4, async (item) => {
 			try {
-				const id = await ensureTitle(item.mediaType, item.tmdbId, language, stored);
-				if (!id) hydrateFailures.push(`TMDB ${item.tmdbId}`);
+				const ensured = await ensureTitle(item.mediaType, item.tmdbId, language, stored);
+				if (!ensured.id) {
+					const storedTitle = stored.get(titleKey(item.mediaType, item.tmdbId))?.title;
+					hydrateFailures.push(
+						tmdbLoadFailure(
+							item.mediaType,
+							item.tmdbId,
+							storedTitle,
+							ensured.detail ?? 'nicht gefunden oder nicht erreichbar'
+						)
+					);
+				}
 			} catch {
-				hydrateFailures.push(`TMDB ${item.tmdbId}`);
+				hydrateFailures.push(
+					tmdbLoadFailure(item.mediaType, item.tmdbId, null, 'nicht erreichbar')
+				);
 			}
 			hydrated += 1;
 			setProgress({ processed: hydrated });
@@ -220,11 +234,11 @@ async function importLibraryWatchlist(userId: string, jellyfinUserId: string) {
 		});
 	});
 	if (hydrateFailures.length === 1) {
-		logWarn('tmdb', `Jellyfin-Sync: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+		logWarn('tmdb', `Jellyfin-Sync: ${hydrateFailures[0]}`);
 	} else if (hydrateFailures.length > 1) {
 		logWarn(
 			'tmdb',
-			`Jellyfin-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+			`Jellyfin-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join('; ')}`
 		);
 	}
 
@@ -290,10 +304,22 @@ async function importUser(userId: string, jellyfinUserId: string) {
 	await withLogContext({ quietRequests: true }, async () => {
 		await mapPool(missing, 4, async (item) => {
 			try {
-				const id = await ensureTitle(item.mediaType, item.tmdbId, language, stored);
-				if (!id) hydrateFailures.push(`TMDB ${item.tmdbId}`);
+				const ensured = await ensureTitle(item.mediaType, item.tmdbId, language, stored);
+				if (!ensured.id) {
+					const storedTitle = stored.get(titleKey(item.mediaType, item.tmdbId))?.title;
+					hydrateFailures.push(
+						tmdbLoadFailure(
+							item.mediaType,
+							item.tmdbId,
+							storedTitle,
+							ensured.detail ?? 'nicht gefunden oder nicht erreichbar'
+						)
+					);
+				}
 			} catch {
-				hydrateFailures.push(`TMDB ${item.tmdbId}`);
+				hydrateFailures.push(
+					tmdbLoadFailure(item.mediaType, item.tmdbId, null, 'nicht erreichbar')
+				);
 			}
 			hydrated += 1;
 			setProgress({ processed: hydrated });
@@ -301,11 +327,11 @@ async function importUser(userId: string, jellyfinUserId: string) {
 		});
 	});
 	if (hydrateFailures.length === 1) {
-		logWarn('tmdb', `Jellyfin-Sync: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+		logWarn('tmdb', `Jellyfin-Sync: ${hydrateFailures[0]}`);
 	} else if (hydrateFailures.length > 1) {
 		logWarn(
 			'tmdb',
-			`Jellyfin-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+			`Jellyfin-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join('; ')}`
 		);
 	}
 
@@ -338,7 +364,7 @@ async function importUser(userId: string, jellyfinUserId: string) {
 	setProgress({ phase: 'Verlauf', processed: 0, total: groups.size });
 	for (const items of groups.values()) {
 		const first = items[0];
-		const titleId = await ensureTitle(first.mediaType, first.tmdbId, language, stored);
+		const titleId = (await ensureTitle(first.mediaType, first.tmdbId, language, stored)).id;
 		if (!titleId) {
 			processed += 1;
 			setProgress({ processed });
@@ -456,7 +482,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 		return { ok: false, summary: '', error: 'Jellyfin ist nicht eingerichtet.' };
 	}
 
-	const started = Date.now();
+	const runLog = createRunLogger('jellyfin', 'Sync');
 	try {
 		clearJellyfinEpochDates();
 		dedupeWatchHistory();
@@ -467,6 +493,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 			.set({ serverId: info.id, serverName: info.name })
 			.where(eq(jellyfinConfig.id, 1));
 		const libraryCount = await refreshLibrary(info.id);
+		runLog.start(libraryCount);
 		const people = await db.select({ id: user.id, jellyfinUserId: user.jellyfinUserId }).from(user);
 		const mapped = people.filter(
 			(person) => person.jellyfinUserId && (!userId || person.id === userId)
@@ -499,9 +526,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 				lastSyncError: null
 			})
 			.where(eq(jellyfinConfig.id, 1));
-		if (movies > 0 || episodes > 0 || watchlistAdded > 0) {
-			logInfo('jellyfin', `Sync: ${summary} (${formatDuration(Date.now() - started)})`);
-		}
+		runLog.done(summary);
 		return { ok: true, summary };
 	} catch (cause) {
 		const message = jellyfinErrorMessage(cause);
@@ -573,5 +598,7 @@ export function startJellyfinScheduler() {
 		void maybeSync();
 	}, 60_000);
 	syncGlobal.shelfJellyfinTimer.unref?.();
-	void maybeSync();
+	setImmediate(() => {
+		void maybeSync();
+	});
 }

@@ -9,7 +9,7 @@ import {
 	testRadarrConnection,
 	type RadarrMovie
 } from './radarr.js';
-import { formatDuration, logError, logInfo, logWarn, withLogContext } from './log.js';
+import { createRunLogger, logError, logWarn, tmdbLoadFailure, withLogContext } from './log.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 
 type SyncResult = {
@@ -158,9 +158,13 @@ export async function importRadarrWatchlist() {
 			try {
 				const remote = await getTitle('movie', tmdbId, tmdbLanguage(language));
 				if (remote.ok) await upsertTitle(remote.title, language);
-				else if (remote.reason !== 'missing-key') hydrateFailures.push(`TMDB ${tmdbId}`);
+				else if (remote.reason !== 'missing-key') {
+					hydrateFailures.push(tmdbLoadFailure('movie', tmdbId, unique.get(tmdbId), remote.detail));
+				}
 			} catch {
-				hydrateFailures.push(`TMDB ${tmdbId}`);
+				hydrateFailures.push(
+					tmdbLoadFailure('movie', tmdbId, unique.get(tmdbId), 'nicht erreichbar')
+				);
 			}
 			hydrated += 1;
 			setProgress({ processed: hydrated });
@@ -168,11 +172,11 @@ export async function importRadarrWatchlist() {
 		});
 	});
 	if (hydrateFailures.length === 1) {
-		logWarn('tmdb', `Watchlist-Sync: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+		logWarn('tmdb', `Watchlist-Sync: ${hydrateFailures[0]}`);
 	} else if (hydrateFailures.length > 1) {
 		logWarn(
 			'tmdb',
-			`Watchlist-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+			`Watchlist-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join('; ')}`
 		);
 	}
 
@@ -233,14 +237,13 @@ async function runSync(): Promise<SyncResult> {
 	const connection = await effectiveRadarrConnection();
 	if (!connection) return { ok: false, summary: '', error: 'Radarr ist nicht eingerichtet.' };
 
-	const started = Date.now();
-	const previousCount = (await db.select({ radarrId: radarrMovies.radarrId }).from(radarrMovies))
-		.length;
+	const runLog = createRunLogger('radarr', 'Sync');
 
 	try {
 		setProgress({ phase: 'Verbindung', processed: 0, total: 0 });
 		await testRadarrConnection(connection);
 		const movies = await getRadarrMovies(connection);
+		runLog.start(movies.length);
 		setProgress({ phase: 'Bibliothek', processed: 0, total: movies.length });
 		const keep = new Set(movies.map((item) => item.id));
 		for (let index = 0; index < movies.length; index += 50) {
@@ -275,6 +278,7 @@ async function runSync(): Promise<SyncResult> {
 					}
 				});
 			setProgress({ processed: Math.min(index + chunk.length, movies.length) });
+			runLog.progress(Math.min(index + chunk.length, movies.length), movies.length, 'Bibliothek');
 			await yieldLoop();
 		}
 		const existing = await db.select({ radarrId: radarrMovies.radarrId }).from(radarrMovies);
@@ -296,9 +300,7 @@ async function runSync(): Promise<SyncResult> {
 				lastSyncError: null
 			})
 			.where(eq(radarrConfig.id, 1));
-		if (watchlistAdded > 0 || stale.length > 0 || movies.length !== previousCount) {
-			logInfo('radarr', `Sync: ${summary} (${formatDuration(Date.now() - started)})`);
-		}
+		runLog.done(summary);
 		return { ok: true, summary };
 	} catch (cause) {
 		const message = radarrErrorMessage(cause);
@@ -358,7 +360,9 @@ export function startRadarrScheduler() {
 		void maybeSync();
 	}, 60_000);
 	syncGlobal.shelfRadarrTimer.unref?.();
-	void maybeSync();
+	setImmediate(() => {
+		void maybeSync();
+	});
 }
 
 export async function plannedRadarrList() {

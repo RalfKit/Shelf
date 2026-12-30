@@ -24,11 +24,7 @@ import {
 	type HistoryTab
 } from './history-page.js';
 import { computeEffectiveStatus, countWatchProgress } from './status.js';
-import {
-	ensureSeriesEpisodesCached,
-	ensureSeriesEpisodesCachedMany,
-	seriesProgressForTitles
-} from './series-episodes.js';
+import { seriesProgressForTitles } from './series-episodes.js';
 import { timestampsForChoice } from './watch-dates.js';
 import { shouldSkipWatchInsert } from './watch-insert.js';
 import { rememberJellyfinHandledPlay } from './jellyfin-handled.js';
@@ -247,9 +243,6 @@ async function historyStatsFor(userId: string, titleIds: number[]) {
 		.from(titles)
 		.where(inArray(titles.id, titleIds));
 	const seriesIds = titleRows.filter((row) => row.kind === 'series').map((row) => row.id);
-	if (seriesIds.length > 0) {
-		await ensureSeriesEpisodesCachedMany(seriesIds);
-	}
 	const fallbackCounts = new Map(titleRows.map((row) => [row.id, row.episodeCount]));
 	const seriesStats = await seriesProgressForTitles(seriesIds, rows, fallbackCounts);
 
@@ -278,7 +271,6 @@ export async function effectiveStatusForTitle(userId: string, titleId: number) {
 		.from(watchlist)
 		.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)))
 		.limit(1);
-	if (title.kind === 'series') await ensureSeriesEpisodesCached(titleId);
 	const stats = (await historyStatsFor(userId, [titleId])).get(titleId);
 	const manualStatus =
 		listed?.manualStatus && isManualStatus(listed.manualStatus) ? listed.manualStatus : null;

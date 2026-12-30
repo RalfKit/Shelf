@@ -76,7 +76,7 @@ export async function addMovieToRadarrLibrary(
 ): Promise<ArrAddResult> {
 	const stored = await findTitle('movie', tmdbId);
 	return withLogContext(
-		{ action: 'Film hinzufügen', tmdbId, title: stored?.title, user: userId },
+		{ action: 'Film hinzufügen', tmdbId, mediaType: 'movie', title: stored?.title, user: userId },
 		() => addMovieToRadarrLibraryInner(tmdbId, userId)
 	);
 }
@@ -149,7 +149,13 @@ export async function addSeriesToSonarrLibrary(
 ): Promise<ArrAddResult> {
 	const storedTitle = await findTitle('series', tmdbId);
 	return withLogContext(
-		{ action: 'Serie hinzufügen', tmdbId, title: storedTitle?.title, user: userId },
+		{
+			action: 'Serie hinzufügen',
+			tmdbId,
+			mediaType: 'tv',
+			title: storedTitle?.title,
+			user: userId
+		},
 		() => addSeriesToSonarrLibraryInner(tmdbId, userId)
 	);
 }
@@ -222,7 +228,7 @@ async function addSeriesToSonarrLibraryInner(
 				} catch (cause) {
 					logWarn(
 						'sonarr',
-						`Watchlist: Suche starten fehlgeschlagen (TMDB ${tmdbId}): ${sonarrErrorMessage(cause)}`
+						`Watchlist: Serie „${created.title}“ (TMDB ${tmdbId}) Suche starten fehlgeschlagen: ${sonarrErrorMessage(cause)}`
 					);
 				}
 			}

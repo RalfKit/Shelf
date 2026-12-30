@@ -7,6 +7,7 @@ export type LogContext = {
 	action?: string;
 	title?: string;
 	tmdbId?: number;
+	mediaType?: 'movie' | 'tv' | 'series';
 	user?: string;
 	quietRequests?: boolean;
 };
@@ -101,12 +102,71 @@ export function withLogContext<T>(patch: LogContext, fn: () => Promise<T>): Prom
 	);
 }
 
+export function tmdbKindLabel(mediaType: 'movie' | 'tv' | 'series' | null | undefined) {
+	if (mediaType === 'movie') return 'Film';
+	if (mediaType === 'tv' || mediaType === 'series') return 'Serie';
+	return null;
+}
+
+export function tmdbSubject(
+	mediaType: 'movie' | 'tv' | 'series',
+	tmdbId: number,
+	title?: string | null
+) {
+	const kind = tmdbKindLabel(mediaType) ?? 'Titel';
+	const name = title?.trim();
+	return name ? `${kind} „${name}“ (TMDB ${tmdbId})` : `${kind} (TMDB ${tmdbId})`;
+}
+
+export function tmdbLoadFailure(
+	mediaType: 'movie' | 'tv' | 'series',
+	tmdbId: number,
+	title: string | null | undefined,
+	detail: string
+) {
+	return `${tmdbSubject(mediaType, tmdbId, title)} laden fehlgeschlagen: ${detail}`;
+}
+
 export function formatSubject(context: LogContext = logContext()) {
 	const parts: string[] = [];
-	if (context.title) parts.push(`„${context.title}“`);
-	if (context.tmdbId) parts.push(`TMDB ${context.tmdbId}`);
+	if (context.tmdbId && context.mediaType) {
+		parts.push(tmdbSubject(context.mediaType, context.tmdbId, context.title));
+	} else {
+		const kind = tmdbKindLabel(context.mediaType);
+		if (kind && context.title) parts.push(`${kind} „${context.title}“`);
+		else if (context.title) parts.push(`„${context.title}“`);
+		else if (kind) parts.push(kind);
+		if (context.tmdbId) parts.push(`TMDB ${context.tmdbId}`);
+	}
 	if (context.user) parts.push(`Benutzer ${context.user}`);
 	return parts.join(', ');
+}
+
+export function createRunLogger(service: string, name: string) {
+	const started = Date.now();
+	let lastProgressAt = started;
+	let announced = false;
+	return {
+		start(total: number) {
+			if (total < 25) return;
+			announced = true;
+			logInfo(service, `${name} gestartet (${total})`);
+		},
+		progress(processed: number, total: number, phase?: string) {
+			if (!announced && total < 25) return;
+			const now = Date.now();
+			if (now - lastProgressAt < 60_000) return;
+			lastProgressAt = now;
+			announced = true;
+			logInfo(
+				service,
+				`${name}: ${processed}/${total}${phase ? ` (${phase})` : ''} (${formatDuration(now - started)})`
+			);
+		},
+		done(summary: string) {
+			logInfo(service, `${name}: ${summary} (${formatDuration(Date.now() - started)})`);
+		}
+	};
 }
 
 export function formatDuration(ms: number) {

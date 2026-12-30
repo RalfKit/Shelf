@@ -29,12 +29,15 @@ describe('server logging', () => {
 
 	it('writes contextual timeout failures without a stack', async () => {
 		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-		await withLogContext({ action: 'Film hinzufügen', title: 'Dune', tmdbId: 438631 }, async () => {
-			logRequestFailure('radarr', timeoutError(10000), { timeoutMs: 10000 });
-		});
+		await withLogContext(
+			{ action: 'Film hinzufügen', title: 'Dune', tmdbId: 438631, mediaType: 'movie' },
+			async () => {
+				logRequestFailure('radarr', timeoutError(10000), { timeoutMs: 10000 });
+			}
+		);
 		expect(error).toHaveBeenCalledOnce();
 		expect(error.mock.calls[0]).toEqual([
-			'[radarr] Film hinzufügen fehlgeschlagen („Dune“, TMDB 438631): Timeout nach 10s'
+			'[radarr] Film hinzufügen fehlgeschlagen (Film „Dune“ (TMDB 438631)): Timeout nach 10s'
 		]);
 	});
 

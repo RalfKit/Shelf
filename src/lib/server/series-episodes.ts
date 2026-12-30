@@ -1,11 +1,19 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { episodeHasAired } from '#lib/media.js';
 import { db } from './db/index.js';
-import { episodes, seasons, sonarrSeries, titles } from './db/schema.js';
+import { episodes, seasons, sonarrSeries, titles, watchlist } from './db/schema.js';
+import { createRunLogger, tmdbLoadFailure } from './log.js';
 import { effectiveSonarrConnection } from './sonarr-config.js';
 import { getSonarrEpisodes } from './sonarr.js';
-import { getSeasonEpisodes, getTitle, tmdbLanguage } from './tmdb.js';
+import { getSeasonEpisodes, getTitle, tmdbConfigured, tmdbLanguage } from './tmdb.js';
 import { airedWatchProgress, type WatchHistoryProgressRow } from './status.js';
+
+type CacheGlobal = typeof globalThis & { shelfEpisodeCache?: Promise<void> };
+const cacheGlobal = globalThis as CacheGlobal;
+
+function yieldLoop() {
+	return new Promise<void>((resolve) => setImmediate(resolve));
+}
 
 type CachedEpisode = {
 	seasonNumber: number;
@@ -122,6 +130,7 @@ async function cacheFromTmdb(titleId: number, tmdbId: number, language: string) 
 				runtimeMinutes: episode.runtimeMinutes,
 				stillPath: episode.stillPath
 			});
+			await yieldLoop();
 		}
 	}
 	return remote.title.seasons.length > 0;
@@ -164,6 +173,7 @@ async function cacheFromSonarr(titleId: number, tmdbId: number) {
 				runtimeMinutes: null,
 				stillPath: null
 			});
+			await yieldLoop();
 		}
 	}
 	return true;
@@ -201,21 +211,56 @@ export async function ensureSeriesEpisodesCached(
 	return true;
 }
 
-export async function ensureSeriesEpisodesCachedMany(
-	titleIds: number[],
-	language?: string,
-	limit = 3
-) {
-	const unique = [...new Set(titleIds)];
-	let index = 0;
-	async function worker() {
-		while (index < unique.length) {
-			const titleId = unique[index];
-			index += 1;
-			if (titleId) await ensureSeriesEpisodesCached(titleId, { language });
+async function refreshMissingSeriesEpisodeCaches() {
+	const rows = await db
+		.select({
+			id: titles.id,
+			tmdbId: titles.tmdbId,
+			title: titles.title,
+			updatedAt: titles.updatedAt,
+			episodesCachedAt: titles.episodesCachedAt,
+			metadataLanguage: titles.metadataLanguage
+		})
+		.from(watchlist)
+		.innerJoin(titles, eq(titles.id, watchlist.titleId))
+		.where(eq(titles.kind, 'series'));
+	const unique = new Map<number, (typeof rows)[number]>();
+	for (const row of rows) unique.set(row.id, row);
+	const stale = [...unique.values()].filter((row) => !cacheIsFresh(row));
+	if (stale.length === 0) return;
+	if (!tmdbConfigured() && !(await effectiveSonarrConnection())) return;
+
+	const log = createRunLogger('tmdb', 'Folgen-Cache');
+	log.start(stale.length);
+	let processed = 0;
+	const failures: string[] = [];
+	for (const row of stale) {
+		const ok = await ensureSeriesEpisodesCached(row.id, { language: row.metadataLanguage });
+		if (!ok) {
+			failures.push(tmdbLoadFailure('tv', row.tmdbId, row.title, 'nicht erreichbar'));
 		}
+		processed += 1;
+		log.progress(processed, stale.length);
+		await yieldLoop();
 	}
-	await Promise.all(Array.from({ length: Math.min(limit, unique.length) }, () => worker()));
+	if (failures.length === 1) {
+		log.done(`1 Serie ohne Folgendaten, ${failures[0]}`);
+	} else if (failures.length > 1) {
+		log.done(
+			`${stale.length} Serien, ${failures.length} ohne Folgendaten, z. B. ${failures.slice(0, 3).join('; ')}`
+		);
+	} else {
+		log.done(`${stale.length} Serien`);
+	}
+}
+
+export function startSeriesEpisodeCacheRefresh() {
+	if (cacheGlobal.shelfEpisodeCache) return;
+	cacheGlobal.shelfEpisodeCache = refreshMissingSeriesEpisodeCaches()
+		.catch(() => undefined)
+		.finally(() => {
+			cacheGlobal.shelfEpisodeCache = undefined;
+		});
 }
 
 async function cachedEpisodesFor(titleIds: number[]) {

@@ -15,7 +15,7 @@ import {
 	testSonarrConnection,
 	type SonarrSeries
 } from './sonarr.js';
-import { formatDuration, logError, logInfo, logWarn, withLogContext } from './log.js';
+import { createRunLogger, logError, logWarn, tmdbLoadFailure, withLogContext } from './log.js';
 import { findTmdbIdByTvdb, getTitle, getTvExternalIds, tmdbLanguage } from './tmdb.js';
 
 type SyncResult = {
@@ -185,16 +185,16 @@ export async function importSonarrWatchlist() {
 	const language = (await metadataLanguageFor(people[0].id)) ?? 'de';
 	const rows = await db.select().from(sonarrSeries);
 	setProgress({ phase: 'TMDB', processed: 0, total: rows.length });
-	const resolved: { tmdbId: number; tvdbId: number }[] = [];
+	const resolved: { tmdbId: number; tvdbId: number; title: string }[] = [];
 	let processed = 0;
 	const matchFailures: string[] = [];
 	await withLogContext({ quietRequests: true }, async () => {
 		await mapPool(rows, 4, async (row) => {
 			try {
 				const tmdbId = await resolveSonarrTmdbId(row);
-				if (tmdbId) resolved.push({ tmdbId, tvdbId: row.tvdbId });
+				if (tmdbId) resolved.push({ tmdbId, tvdbId: row.tvdbId, title: row.title });
 			} catch {
-				matchFailures.push(`TVDB ${row.tvdbId}`);
+				matchFailures.push(`Serie „${row.title}“ (TVDB ${row.tvdbId})`);
 			}
 			processed += 1;
 			setProgress({ processed });
@@ -210,8 +210,8 @@ export async function importSonarrWatchlist() {
 		);
 	}
 
-	const unique = new Map<number, number>();
-	for (const item of resolved) unique.set(item.tmdbId, item.tvdbId);
+	const unique = new Map<number, { tvdbId: number; title: string }>();
+	for (const item of resolved) unique.set(item.tmdbId, { tvdbId: item.tvdbId, title: item.title });
 	const missing: number[] = [];
 	for (const tmdbId of unique.keys()) {
 		const stored = await findTitle('series', tmdbId);
@@ -225,9 +225,20 @@ export async function importSonarrWatchlist() {
 			try {
 				const remote = await getTitle('tv', tmdbId, tmdbLanguage(language));
 				if (remote.ok) await upsertTitle(remote.title, language);
-				else if (remote.reason !== 'missing-key') hydrateFailures.push(`TMDB ${tmdbId}`);
+				else if (remote.reason !== 'missing-key') {
+					let detail = remote.detail;
+					if (remote.reason === 'not-found') {
+						const asMovie = await getTitle('movie', tmdbId, tmdbLanguage(language));
+						if (asMovie.ok) {
+							detail = `${remote.detail}, TMDB kennt die ID als Film „${asMovie.title.title}“`;
+						}
+					}
+					hydrateFailures.push(tmdbLoadFailure('tv', tmdbId, unique.get(tmdbId)?.title, detail));
+				}
 			} catch {
-				hydrateFailures.push(`TMDB ${tmdbId}`);
+				hydrateFailures.push(
+					tmdbLoadFailure('tv', tmdbId, unique.get(tmdbId)?.title, 'nicht erreichbar')
+				);
 			}
 			hydrated += 1;
 			setProgress({ processed: hydrated });
@@ -235,17 +246,17 @@ export async function importSonarrWatchlist() {
 		});
 	});
 	if (hydrateFailures.length === 1) {
-		logWarn('tmdb', `Watchlist-Sync: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+		logWarn('tmdb', `Watchlist-Sync: ${hydrateFailures[0]}`);
 	} else if (hydrateFailures.length > 1) {
 		logWarn(
 			'tmdb',
-			`Watchlist-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+			`Watchlist-Sync: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join('; ')}`
 		);
 	}
 
-	for (const [tmdbId, tvdbId] of unique) {
+	for (const [tmdbId, match] of unique) {
 		const stored = await findTitle('series', tmdbId);
-		if (stored && stored.tvdbId !== tvdbId) await cacheTitleTvdbId(tmdbId, tvdbId);
+		if (stored && stored.tvdbId !== match.tvdbId) await cacheTitleTvdbId(tmdbId, match.tvdbId);
 	}
 
 	const titleIds: number[] = [];
@@ -305,14 +316,13 @@ async function runSync(): Promise<SyncResult> {
 	const connection = await effectiveSonarrConnection();
 	if (!connection) return { ok: false, summary: '', error: 'Sonarr ist nicht eingerichtet.' };
 
-	const started = Date.now();
-	const previousCount = (await db.select({ sonarrId: sonarrSeries.sonarrId }).from(sonarrSeries))
-		.length;
+	const runLog = createRunLogger('sonarr', 'Sync');
 
 	try {
 		setProgress({ phase: 'Verbindung', processed: 0, total: 0 });
 		await testSonarrConnection(connection);
 		const series = await getSonarrSeries(connection);
+		runLog.start(series.length);
 		setProgress({ phase: 'Bibliothek', processed: 0, total: series.length });
 		const keep = new Set(series.map((item) => item.id));
 		for (let index = 0; index < series.length; index += 50) {
@@ -351,6 +361,7 @@ async function runSync(): Promise<SyncResult> {
 					}
 				});
 			setProgress({ processed: Math.min(index + chunk.length, series.length) });
+			runLog.progress(Math.min(index + chunk.length, series.length), series.length, 'Bibliothek');
 			await yieldLoop();
 		}
 		const existing = await db.select({ sonarrId: sonarrSeries.sonarrId }).from(sonarrSeries);
@@ -372,9 +383,7 @@ async function runSync(): Promise<SyncResult> {
 				lastSyncError: null
 			})
 			.where(eq(sonarrConfig.id, 1));
-		if (watchlistAdded > 0 || stale.length > 0 || series.length !== previousCount) {
-			logInfo('sonarr', `Sync: ${summary} (${formatDuration(Date.now() - started)})`);
-		}
+		runLog.done(summary);
 		return { ok: true, summary };
 	} catch (cause) {
 		const message = sonarrErrorMessage(cause);
@@ -434,7 +443,9 @@ export function startSonarrScheduler() {
 		void maybeSync();
 	}, 60_000);
 	syncGlobal.shelfSonarrTimer.unref?.();
-	void maybeSync();
+	setImmediate(() => {
+		void maybeSync();
+	});
 }
 
 export async function plannedSonarrList() {
