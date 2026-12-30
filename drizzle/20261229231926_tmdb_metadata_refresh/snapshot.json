@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "fb60fafe-2f83-4333-82d4-f108c147c38a",
   "prevIds": [
-    "aa1dd496-9b32-480a-9e05-71a6b0061d27"
+    "61b76fd9-c9c5-4b2e-a7a2-02f22b8e1f45"
   ],
   "ddl": [
     {
@@ -1552,6 +1552,16 @@
       "table": "titles",
       "name": "episode_count",
       "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "titles",
+      "name": "episodes_cached_at",
+      "type": "text",
       "notNull": false,
       "autoincrement": false,
       "default": null,

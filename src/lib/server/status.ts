@@ -1,4 +1,15 @@
-import type { ManualStatus, TitleKind, WatchStatus } from '#lib/media.js';
+import {
+	episodeHasAired,
+	type ManualStatus,
+	type TitleKind,
+	type WatchStatus
+} from '#lib/media.js';
+
+export type CachedEpisodeAirDate = {
+	seasonNumber: number;
+	episodeNumber: number;
+	airDate: string | null;
+};
 
 export type WatchHistoryProgressRow = {
 	seasonNumber: number | null;
@@ -26,6 +37,38 @@ export function countWatchProgress(rows: WatchHistoryProgressRow[]) {
 		movieWatchCount,
 		distinctRegularEpisodes: seen.size,
 		latestDatedWatchedAt
+	};
+}
+
+export function airedWatchProgress(
+	rows: WatchHistoryProgressRow[],
+	cached: CachedEpisodeAirDate[] | undefined,
+	fallbackEpisodeCount: number | null,
+	now = new Date()
+) {
+	const progress = countWatchProgress(rows);
+	if (!cached || cached.length === 0) {
+		return { ...progress, episodeCount: fallbackEpisodeCount };
+	}
+
+	const aired = new Set<string>();
+	for (const episode of cached) {
+		if (episode.seasonNumber < 1) continue;
+		if (!episodeHasAired(episode.airDate, now)) continue;
+		aired.add(`${episode.seasonNumber}-${episode.episodeNumber}`);
+	}
+
+	const watchedAired = new Set<string>();
+	for (const row of rows) {
+		if (row.seasonNumber === null || row.seasonNumber < 1 || row.episodeNumber === null) continue;
+		const key = `${row.seasonNumber}-${row.episodeNumber}`;
+		if (aired.has(key)) watchedAired.add(key);
+	}
+
+	return {
+		...progress,
+		distinctRegularEpisodes: watchedAired.size,
+		episodeCount: aired.size
 	};
 }
 

@@ -16,6 +16,7 @@ import {
 	ensureThemeColumn,
 	ensureTmdbRefreshSchema,
 	ensureTmdbStatusColumn,
+	ensureEpisodesCachedAtColumn,
 	ensureWatchHistoryTable
 } from '#lib/server/db/index.js';
 import { startTmdbRefreshScheduler } from '#lib/server/tmdb-refresh.js';
@@ -26,6 +27,7 @@ import { startSonarrScheduler } from '#lib/server/sonarr-sync.js';
 import { effectiveSonarrConnection } from '#lib/server/sonarr-config.js';
 import { sonarrErrorMessage, testSonarrConnection } from '#lib/server/sonarr.js';
 import { startRadarrScheduler } from '#lib/server/radarr-sync.js';
+import { startSeriesEpisodeCacheRefresh } from '#lib/server/series-episodes.js';
 import { effectiveRadarrConnection } from '#lib/server/radarr-config.js';
 import { radarrErrorMessage, testRadarrConnection } from '#lib/server/radarr.js';
 import { user } from '#lib/server/db/schema.js';
@@ -113,6 +115,7 @@ export const init: ServerInit = () => {
 	ensureStatusSchema();
 	ensureWatchlistAddedAtColumn();
 	ensureTmdbStatusColumn();
+	ensureEpisodesCachedAtColumn();
 	ensureTmdbRefreshSchema();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
@@ -122,10 +125,13 @@ export const init: ServerInit = () => {
 	startJellyfinScheduler();
 	startSonarrScheduler();
 	startRadarrScheduler();
-	startTmdbRefreshScheduler();
 	checkJellyfinOnStartup();
 	checkSonarrOnStartup();
 	checkRadarrOnStartup();
+	setImmediate(() => {
+		startSeriesEpisodeCacheRefresh();
+		startTmdbRefreshScheduler();
+	});
 };
 
 export const handle: Handle = async ({ event, resolve }) => {

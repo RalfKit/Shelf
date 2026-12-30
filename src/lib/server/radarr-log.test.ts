@@ -29,15 +29,16 @@ describe('Radarr request logging', () => {
 		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		await expect(
-			withLogContext({ action: 'Film hinzufügen', title: 'Dune', tmdbId: 438631 }, () =>
-				lookupRadarrMovieByTmdb(connection, 438631)
+			withLogContext(
+				{ action: 'Film hinzufügen', title: 'Dune', tmdbId: 438631, mediaType: 'movie' },
+				() => lookupRadarrMovieByTmdb(connection, 438631)
 			)
 		).rejects.toThrow(/Timeout nach/);
 
 		expect(error).toHaveBeenCalled();
 		const line = String(error.mock.calls[0]?.[0] ?? '');
 		expect(line).toBe(
-			'[radarr] Film hinzufügen fehlgeschlagen („Dune“, TMDB 438631): Timeout nach 50ms'
+			'[radarr] Film hinzufügen fehlgeschlagen (Film „Dune“ (TMDB 438631)): Timeout nach 50ms'
 		);
 		expect(error.mock.calls[0]).toHaveLength(1);
 		expect(line).not.toContain('secret-key');
@@ -73,22 +74,24 @@ describe('Radarr request logging', () => {
 		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		await expect(
-			withLogContext({ action: 'Film hinzufügen', title: 'Dune', tmdbId: 438631 }, () =>
-				addRadarrMovie(
-					connection,
-					{ title: 'Dune', tmdbId: 438631 },
-					{
-						rootFolderPath: '/movies',
-						qualityProfileId: 1,
-						minimumAvailability: 'released',
-						searchForMovie: false
-					}
-				)
+			withLogContext(
+				{ action: 'Film hinzufügen', title: 'Dune', tmdbId: 438631, mediaType: 'movie' },
+				() =>
+					addRadarrMovie(
+						connection,
+						{ title: 'Dune', tmdbId: 438631 },
+						{
+							rootFolderPath: '/movies',
+							qualityProfileId: 1,
+							minimumAvailability: 'released',
+							searchForMovie: false
+						}
+					)
 			)
 		).rejects.toThrow(/antwortete mit 503/);
 
 		expect(error.mock.calls[0]).toEqual([
-			'[radarr] Film hinzufügen fehlgeschlagen („Dune“, TMDB 438631): HTTP 503'
+			'[radarr] Film hinzufügen fehlgeschlagen (Film „Dune“ (TMDB 438631)): HTTP 503'
 		]);
 	});
 });

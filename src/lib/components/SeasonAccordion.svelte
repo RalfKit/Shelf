@@ -5,6 +5,7 @@
 	import { fetchSeasonEpisodes, logEpisodesWatched } from '#lib/episodes.remote.js';
 	import { getTitleWatchState } from '#lib/history.remote.js';
 	import {
+		episodeHasAired,
 		tmdbImage,
 		type DateChoice,
 		type ManualStatus,
@@ -73,6 +74,22 @@
 		return seasonWatchedState[season.seasonNumber] ?? seasonWatched[season.seasonNumber] ?? 0;
 	}
 
+	function airedCount(season: SeasonInfo) {
+		const loaded = episodesBySeason[season.seasonNumber];
+		if (loaded) return loaded.filter((episode) => episodeHasAired(episode.airDate)).length;
+		return season.airedEpisodeCount ?? season.episodeCount;
+	}
+
+	function airedWatched(season: SeasonInfo) {
+		const loaded = episodesBySeason[season.seasonNumber];
+		if (!loaded) return Math.min(seasonProgress(season), airedCount(season));
+		return loaded.filter(
+			(episode) =>
+				episodeHasAired(episode.airDate) &&
+				watchedCount(season.seasonNumber, episode.episodeNumber) > 0
+		).length;
+	}
+
 	function formatAirDate(value: string | null) {
 		if (!value) return null;
 		const date = new Date(`${value}T00:00:00`);
@@ -101,13 +118,14 @@
 		for (const season of seasons) {
 			if (season.seasonNumber < 1 || season.seasonNumber > seasonNumber) continue;
 			if (season.seasonNumber < seasonNumber) {
-				count += Math.max(0, season.episodeCount - seasonProgress(season));
+				count += Math.max(0, airedCount(season) - airedWatched(season));
 				continue;
 			}
 			const episodes = episodesBySeason[seasonNumber] ?? [];
 			count += episodes.filter(
 				(episode) =>
 					episode.episodeNumber < episodeNumber &&
+					episodeHasAired(episode.airDate) &&
 					watchedCount(seasonNumber, episode.episodeNumber) === 0
 			).length;
 		}
@@ -186,8 +204,10 @@
 					}
 					const list = episodesBySeason[season.seasonNumber] ?? [];
 					const marked = list
-						.filter((episode) =>
-							season.seasonNumber < seasonNumber ? true : episode.episodeNumber <= episodeNumber
+						.filter(
+							(episode) =>
+								episodeHasAired(episode.airDate) &&
+								(season.seasonNumber < seasonNumber ? true : episode.episodeNumber <= episodeNumber)
 						)
 						.map((episode) => episode.episodeNumber);
 					bumpCounts(
@@ -227,12 +247,13 @@
 			episodesBySeason[seasonNumber] = loaded.episodes;
 		}
 		const episodes = episodesBySeason[seasonNumber] ?? [];
-		const unwatched = episodes
+		const aired = episodes.filter((episode) => episodeHasAired(episode.airDate));
+		const unwatched = aired
 			.filter((episode) => watchedCount(seasonNumber, episode.episodeNumber) === 0)
 			.map((episode) => episode.episodeNumber);
 		bumpCounts(
 			seasonNumber,
-			unwatched.length > 0 ? unwatched : episodes.map((episode) => episode.episodeNumber)
+			unwatched.length > 0 ? unwatched : aired.map((episode) => episode.episodeNumber)
 		);
 	}
 
@@ -280,7 +301,8 @@
 	{/if}
 	<ul class="grid gap-2">
 		{#each orderedSeasons as season (season.seasonNumber)}
-			{const watched = $derived(seasonProgress(season))}
+			{const watched = $derived(airedWatched(season))}
+			{const aired = $derived(airedCount(season))}
 			<li class="rounded-box bg-base-100 shadow-sm">
 				<div class="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
 					<button
@@ -322,11 +344,11 @@
 								<progress
 									class="progress w-full progress-primary"
 									value={watched}
-									max={Math.max(season.episodeCount, 1)}
+									max={Math.max(aired, 1)}
 								></progress>
 							</div>
 							<span class="shrink-0 text-sm opacity-70">
-								{watched} / {season.episodeCount} gesehen
+								{watched} / {aired} gesehen
 							</span>
 						</div>
 					</button>

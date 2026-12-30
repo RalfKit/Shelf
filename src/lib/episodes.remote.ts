@@ -1,5 +1,6 @@
 import { command, getRequestEvent } from '$app/server';
 import {
+	episodeHasAired,
 	isDateMode,
 	isMediaType,
 	kindFor,
@@ -173,10 +174,11 @@ export const logEpisodesWatched = command(logInput, async (input) => {
 
 	if (input.markSeasonWatched) {
 		const episodes = await loadSeason(input.tmdbId, input.seasonNumber, language);
-		const unwatched = episodes.filter(
+		const aired = episodes.filter((episode) => episodeHasAired(episode.airDate));
+		const unwatched = aired.filter(
 			(episode) => !watchedKeys.has(`${input.seasonNumber}-${episode.episodeNumber}`)
 		);
-		const chosen = unwatched.length > 0 ? unwatched : episodes;
+		const chosen = unwatched.length > 0 ? unwatched : aired;
 		targets = chosen.map((episode) => ({ seasonNumber: input.seasonNumber, episode }));
 	} else if (input.episodeNumber !== undefined) {
 		const targetEpisode = input.episodeNumber;
@@ -194,6 +196,7 @@ export const logEpisodesWatched = command(logInput, async (input) => {
 					const beforeTarget =
 						seasonNumber < input.seasonNumber || episode.episodeNumber < targetEpisode;
 					if (!beforeTarget) continue;
+					if (!episodeHasAired(episode.airDate)) continue;
 					if (watchedKeys.has(`${seasonNumber}-${episode.episodeNumber}`)) continue;
 					targets.push({ seasonNumber, episode });
 				}

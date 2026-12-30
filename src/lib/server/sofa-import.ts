@@ -11,7 +11,14 @@ import { unmonitorWatchedTitles } from './arr-unmonitor.js';
 import { effectiveStatusForTitle, metadataLanguageFor, trackAfterWatch } from './catalog.js';
 import { db, dedupeWatchHistory } from './db/index.js';
 import { ratings, user, watchHistory, watchlist } from './db/schema.js';
-import { formatDuration, logError, logInfo, logWarn, withLogContext } from './log.js';
+import {
+	formatDuration,
+	logError,
+	logInfo,
+	logWarn,
+	tmdbLoadFailure,
+	withLogContext
+} from './log.js';
 import { fileImportStatusView, saveFileImportStatus } from './file-import-status.js';
 import { createImportJob, mapPool, stamp, yieldLoop } from './file-import.js';
 import {
@@ -86,9 +93,20 @@ async function runSofaImportInner(userId: string, data: SofaExport, replaceUndat
 		await mapPool(missing, 4, async (item) => {
 			try {
 				const id = await ensureImportedTitle(item.mediaType, item.tmdbId, language, stored);
-				if (!id) hydrateFailures.push(`TMDB ${item.tmdbId}`);
+				if (!id) {
+					hydrateFailures.push(
+						tmdbLoadFailure(
+							item.mediaType,
+							item.tmdbId,
+							stored.get(titleKey(item.mediaType, item.tmdbId))?.title,
+							'nicht gefunden oder nicht erreichbar'
+						)
+					);
+				}
 			} catch {
-				hydrateFailures.push(`TMDB ${item.tmdbId}`);
+				hydrateFailures.push(
+					tmdbLoadFailure(item.mediaType, item.tmdbId, null, 'nicht erreichbar')
+				);
 			}
 			hydrated += 1;
 			sofaJob.setProgress(userId, { processed: hydrated });
@@ -96,11 +114,11 @@ async function runSofaImportInner(userId: string, data: SofaExport, replaceUndat
 		});
 	});
 	if (hydrateFailures.length === 1) {
-		logWarn('tmdb', `Sofa-Import: Titel laden fehlgeschlagen (${hydrateFailures[0]})`);
+		logWarn('tmdb', `Sofa-Import: ${hydrateFailures[0]}`);
 	} else if (hydrateFailures.length > 1) {
 		logWarn(
 			'tmdb',
-			`Sofa-Import: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join(', ')}`
+			`Sofa-Import: ${hydrateFailures.length} Titel nicht geladen, z. B. ${hydrateFailures.slice(0, 3).join('; ')}`
 		);
 	}
 

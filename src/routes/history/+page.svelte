@@ -321,7 +321,7 @@
 							{/if}
 						</div>
 						<div class="min-w-0 flex-1 overflow-hidden">
-							<p class="truncate font-medium">{entry.title}</p>
+							<p class="truncate font-medium" title={entry.title}>{entry.title}</p>
 							<p class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-sm opacity-70">
 								{#if badge}<span class="badge badge-outline badge-sm">{badge}</span>{/if}
 								<span class="min-w-0 wrap-break-word">{formatWatchedAt(entry.watchedAt)}</span>

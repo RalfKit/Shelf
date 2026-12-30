@@ -257,13 +257,13 @@ async function unmonitorWatchedMovies(
 			if (await otherUsersNeedMovie(movie.titleId, userId)) continue;
 			const match = byTmdb.get(movie.tmdbId) ?? null;
 			if (!match) {
-				missing.push(`„${movie.title}“, TMDB ${movie.tmdbId}`);
+				missing.push(`Film „${movie.title}“ (TMDB ${movie.tmdbId})`);
 				continue;
 			}
 			if (!match.monitored) continue;
 			pending.push(match);
 		} catch (cause) {
-			skipped.push(`„${movie.title}“, TMDB ${movie.tmdbId}: ${shortRequestFailure(cause)}`);
+			skipped.push(`Film „${movie.title}“ (TMDB ${movie.tmdbId}): ${shortRequestFailure(cause)}`);
 		}
 	}
 	logFailureBatch('radarr', `${actionLabel(action)}: Film fehlt`, missing);
@@ -286,7 +286,7 @@ async function unmonitorWatchedMovies(
 	} catch (cause) {
 		const examples = pending
 			.slice(0, 3)
-			.map((movie) => `„${movie.title}“, TMDB ${movie.tmdbId}`)
+			.map((movie) => `Film „${movie.title}“ (TMDB ${movie.tmdbId})`)
 			.join('; ');
 		warn(
 			'radarr',
@@ -350,7 +350,7 @@ async function applyRemonitor(userId: string, watch: WatchedTitleRef, action: st
 			const movies = await radarrMoviesByTmdb(connection, [stored.tmdbId]);
 			const match = movies.get(stored.tmdbId);
 			if (!match) {
-				warn('radarr', action, `Film fehlt („${stored.title}“, TMDB ${stored.tmdbId})`);
+				warn('radarr', action, `Film „${stored.title}“ (TMDB ${stored.tmdbId}) fehlt`);
 				return;
 			}
 			if (match.monitored) return;
@@ -360,7 +360,7 @@ async function applyRemonitor(userId: string, watch: WatchedTitleRef, action: st
 			warn(
 				'radarr',
 				action,
-				`Überwachung wiederherstellen fehlgeschlagen („${stored.title}“, TMDB ${stored.tmdbId}): ${shortRequestFailure(cause)}`
+				`Überwachung wiederherstellen fehlgeschlagen (Film „${stored.title}“ (TMDB ${stored.tmdbId})): ${shortRequestFailure(cause)}`
 			);
 		}
 		return;
@@ -378,7 +378,7 @@ async function applyRemonitor(userId: string, watch: WatchedTitleRef, action: st
 		]);
 		const match = matchSonarrSeries(library, stored.tmdbId, stored.tvdbId);
 		if (!match) {
-			warn('sonarr', action, `Serie fehlt („${stored.title}“, TMDB ${stored.tmdbId})`);
+			warn('sonarr', action, `Serie „${stored.title}“ (TMDB ${stored.tmdbId}) fehlt`);
 			return;
 		}
 		const episodes = await getSonarrEpisodes(connection, match.id);
@@ -392,7 +392,7 @@ async function applyRemonitor(userId: string, watch: WatchedTitleRef, action: st
 		warn(
 			'sonarr',
 			action,
-			`Überwachung wiederherstellen fehlgeschlagen („${stored.title}“, TMDB ${stored.tmdbId}): ${shortRequestFailure(cause)}`
+			`Überwachung wiederherstellen fehlgeschlagen (Serie „${stored.title}“ (TMDB ${stored.tmdbId})): ${shortRequestFailure(cause)}`
 		);
 	}
 }
@@ -453,7 +453,7 @@ async function unmonitorWatchedSeries(
 		try {
 			const match = matchSonarrSeries(library, show.tmdbId, show.tvdbId) ?? null;
 			if (!match) {
-				missing.push(`„${show.title}“, TMDB ${show.tmdbId}`);
+				missing.push(`Serie „${show.title}“ (TMDB ${show.tmdbId})`);
 				continue;
 			}
 
@@ -487,7 +487,7 @@ async function unmonitorWatchedSeries(
 			await unmonitorSonarrEpisodes(connection, episodeIds);
 			changed += episodeIds.length;
 		} catch (cause) {
-			skipped.push(`„${show.title}“, TMDB ${show.tmdbId}: ${shortRequestFailure(cause)}`);
+			skipped.push(`Serie „${show.title}“ (TMDB ${show.tmdbId}): ${shortRequestFailure(cause)}`);
 		}
 	}
 	logFailureBatch('sonarr', `${actionLabel(action)}: Serie fehlt`, missing);
@@ -676,7 +676,7 @@ async function applyDroppedSync(input: {
 		try {
 			const match = await findRadarrMovieForTitle(connection, title.tmdbId);
 			if (!match) {
-				warn('radarr', 'status-change', `Film fehlt („${title.title}“, TMDB ${title.tmdbId})`);
+				warn('radarr', 'status-change', `Film „${title.title}“ (TMDB ${title.tmdbId}) fehlt`);
 				return;
 			}
 			if (droppedNow) {
@@ -694,7 +694,7 @@ async function applyDroppedSync(input: {
 			warn(
 				'radarr',
 				'status-change',
-				`Statusabgleich fehlgeschlagen („${title.title}“, TMDB ${title.tmdbId}): ${shortRequestFailure(cause)}`
+				`Statusabgleich fehlgeschlagen (Film „${title.title}“ (TMDB ${title.tmdbId})): ${shortRequestFailure(cause)}`
 			);
 		}
 		return;
@@ -707,7 +707,7 @@ async function applyDroppedSync(input: {
 	try {
 		const match = await findSonarrSeriesForTitle(connection, title.tmdbId, title.tvdbId);
 		if (!match) {
-			warn('sonarr', 'status-change', `Serie fehlt („${title.title}“, TMDB ${title.tmdbId})`);
+			warn('sonarr', 'status-change', `Serie „${title.title}“ (TMDB ${title.tmdbId}) fehlt`);
 			return;
 		}
 		if (droppedNow) {
@@ -720,7 +720,7 @@ async function applyDroppedSync(input: {
 		warn(
 			'sonarr',
 			'status-change',
-			`Statusabgleich fehlgeschlagen („${title.title}“, TMDB ${title.tmdbId}): ${shortRequestFailure(cause)}`
+			`Statusabgleich fehlgeschlagen (Serie „${title.title}“ (TMDB ${title.tmdbId})): ${shortRequestFailure(cause)}`
 		);
 	}
 }

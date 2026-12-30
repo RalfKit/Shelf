@@ -144,6 +144,7 @@ export const titles = sqliteTable(
 		runtimeMinutes: integer('runtime_minutes'),
 		tmdbStatus: text('tmdb_status'),
 		episodeCount: integer('episode_count'),
+		episodesCachedAt: text('episodes_cached_at'),
 		tvdbId: integer('tvdb_id'),
 		posterPath: text('poster_path'),
 		backdropPath: text('backdrop_path'),

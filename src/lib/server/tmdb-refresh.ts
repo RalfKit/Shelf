@@ -3,14 +3,14 @@ import type { TitleKind } from '#lib/media.js';
 import { persistWatchStatusesForTitle, upsertTitle } from './catalog.js';
 import { db } from './db/index.js';
 import { titles } from './db/schema.js';
-import { logInfo, withLogContext } from './log.js';
+import { logInfo, tmdbLoadFailure, withLogContext } from './log.js';
+import { ensureSeriesEpisodesCached, seriesEpisodeCacheBusy } from './series-episodes.js';
 import { tmdbRefreshIntervals, type TmdbRefreshIntervals } from './settings.js';
 import { getTitle, tmdbConfigured, tmdbLanguage } from './tmdb.js';
 
 export const tmdbRefreshBatchSize = 4;
 export const tmdbRefreshDelayMs = 400;
 const tickMs = 60_000;
-const startDelayMs = 15_000;
 
 const activeSeriesStatuses = new Set([
 	'Returning Series',
@@ -36,7 +36,6 @@ export type TmdbRefreshCandidate = {
 
 type RefreshGlobal = typeof globalThis & {
 	shelfTmdbRefreshTimer?: ReturnType<typeof setInterval>;
-	shelfTmdbRefreshStart?: ReturnType<typeof setTimeout>;
 	shelfTmdbRefreshRunning?: boolean;
 	shelfTmdbRefreshPauseUntil?: number;
 };
@@ -105,6 +104,10 @@ function sleep(ms: number) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function yieldLoop() {
+	return new Promise<void>((resolve) => setImmediate(resolve));
+}
+
 function titleChanged(
 	before: TmdbRefreshCandidate,
 	after: {
@@ -136,25 +139,60 @@ async function refreshOne(row: TmdbRefreshCandidate) {
 	if (!remote.ok) {
 		if (remote.reason === 'rate-limited') {
 			refreshGlobal.shelfTmdbRefreshPauseUntil = Date.now() + (remote.retryAfterMs ?? 60_000);
-			return 'rate-limited' as const;
+			return {
+				status: 'rate-limited' as const,
+				failure: tmdbLoadFailure(mediaType, row.tmdbId, row.title, remote.detail)
+			};
 		}
 		if (remote.reason === 'not-found') {
 			await markRefreshed(row.id);
-			return 'failed' as const;
 		}
-		return 'failed' as const;
+		return {
+			status: 'failed' as const,
+			failure: tmdbLoadFailure(mediaType, row.tmdbId, row.title, remote.detail)
+		};
 	}
+
+	const [before] = await db
+		.select({
+			updatedAt: titles.updatedAt,
+			episodesCachedAt: titles.episodesCachedAt
+		})
+		.from(titles)
+		.where(eq(titles.id, row.id))
+		.limit(1);
+	const cacheWasFresh = Boolean(
+		before?.episodesCachedAt && before.episodesCachedAt >= before.updatedAt
+	);
 
 	const titleId = await upsertTitle(remote.title, language);
 	if (remote.title.episodeCount !== row.episodeCount) {
 		await persistWatchStatusesForTitle(titleId);
+		if (row.kind === 'series') {
+			await ensureSeriesEpisodesCached(titleId, { force: true, language });
+		}
+	} else if (row.kind === 'series' && cacheWasFresh) {
+		const [stored] = await db
+			.select({ updatedAt: titles.updatedAt })
+			.from(titles)
+			.where(eq(titles.id, titleId))
+			.limit(1);
+		if (stored) {
+			await db
+				.update(titles)
+				.set({ episodesCachedAt: stored.updatedAt })
+				.where(eq(titles.id, titleId));
+		}
 	}
-	return titleChanged(row, remote.title) ? ('changed' as const) : ('unchanged' as const);
+	return {
+		status: titleChanged(row, remote.title) ? ('changed' as const) : ('unchanged' as const)
+	};
 }
 
 export async function refreshDueTmdbTitles() {
 	if (!tmdbConfigured()) return;
 	if (refreshGlobal.shelfTmdbRefreshRunning) return;
+	if (seriesEpisodeCacheBusy()) return;
 	if ((refreshGlobal.shelfTmdbRefreshPauseUntil ?? 0) > Date.now()) return;
 
 	refreshGlobal.shelfTmdbRefreshRunning = true;
@@ -179,24 +217,31 @@ export async function refreshDueTmdbTitles() {
 		let processed = 0;
 		let changed = 0;
 		let failed = 0;
+		const failures: string[] = [];
 		await withLogContext({ action: 'Metadaten aktualisieren', quietRequests: true }, async () => {
 			for (const row of due) {
-				if (processed > 0) await sleep(tmdbRefreshDelayMs);
+				if (seriesEpisodeCacheBusy()) break;
+				if (processed > 0) {
+					await yieldLoop();
+					await sleep(tmdbRefreshDelayMs);
+				}
 				const result = await refreshOne(row);
 				processed += 1;
-				if (result === 'changed') changed += 1;
-				if (result === 'failed') failed += 1;
-				if (result === 'rate-limited') {
+				if (result.status === 'changed') changed += 1;
+				if (result.status === 'failed' || result.status === 'rate-limited') {
 					failed += 1;
-					break;
+					if (result.failure) failures.push(result.failure);
 				}
+				if (result.status === 'rate-limited') break;
+				await yieldLoop();
 			}
 		});
 
 		if (changed > 0 || failed > 0) {
+			const summary = `Metadaten aktualisiert: ${processed} Titel, ${changed} Titel geändert, ${failed} fehlgeschlagen`;
 			logInfo(
 				'tmdb',
-				`Metadaten aktualisiert: ${processed} Titel, ${changed} Titel geändert, ${failed} fehlgeschlagen`
+				failures.length > 0 ? `${summary}, z. B. ${failures.slice(0, 3).join('; ')}` : summary
 			);
 		}
 	} finally {
@@ -206,10 +251,7 @@ export async function refreshDueTmdbTitles() {
 
 export function startTmdbRefreshScheduler() {
 	if (refreshGlobal.shelfTmdbRefreshTimer) return;
-	refreshGlobal.shelfTmdbRefreshStart = setTimeout(() => {
-		void refreshDueTmdbTitles();
-	}, startDelayMs);
-	refreshGlobal.shelfTmdbRefreshStart.unref?.();
+	void refreshDueTmdbTitles();
 	refreshGlobal.shelfTmdbRefreshTimer = setInterval(() => {
 		void refreshDueTmdbTitles();
 	}, tickMs);
