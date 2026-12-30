@@ -2,10 +2,13 @@ import { auth } from '#lib/server/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { arrWatchlistSyncModes, user, type ArrWatchlistSyncMode } from '#lib/server/db/schema.js';
 import {
+	parseTmdbRefreshDays,
 	parseWatchDuplicateWindowMinutes,
 	registrationOpen,
 	setRegistrationOpen,
+	setTmdbRefreshIntervals,
 	setWatchDuplicateWindowMinutes,
+	tmdbRefreshIntervals,
 	watchDuplicateWindowMinutes
 } from '#lib/server/settings.js';
 import {
@@ -136,6 +139,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		selfId: current.id,
 		openRegistration: await registrationOpen(),
 		watchDuplicateWindowMinutes: await watchDuplicateWindowMinutes(),
+		tmdbRefresh: await tmdbRefreshIntervals(),
 		jellyfin,
 		jellyfinUsers,
 		sync: jellyfinSyncProgress(),
@@ -173,6 +177,20 @@ export const actions: Actions = {
 		}
 		await setWatchDuplicateWindowMinutes(minutes);
 		return { saved: 'Dubletten-Fenster gespeichert.' };
+	},
+	tmdb: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const form = await request.formData();
+		const activeDays = parseTmdbRefreshDays(form.get('activeDays'));
+		const endedDays = parseTmdbRefreshDays(form.get('endedDays'));
+		const otherDays = parseTmdbRefreshDays(form.get('otherDays'));
+		if (activeDays === null || endedDays === null || otherDays === null) {
+			return fail(400, {
+				message: 'Die TMDB-Intervalle müssen zwischen 0 und 3650 Tagen liegen.'
+			});
+		}
+		await setTmdbRefreshIntervals({ activeDays, endedDays, otherDays });
+		return { saved: 'TMDB-Aktualisierung gespeichert.' };
 	},
 	anlegen: async ({ request, locals }) => {
 		requireAdmin(locals);

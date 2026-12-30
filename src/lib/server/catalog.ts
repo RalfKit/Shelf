@@ -163,6 +163,7 @@ export function titleFromRow(row: typeof titles.$inferSelect): TitleInfo {
 }
 
 export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) {
+	const now = stamp();
 	const values = {
 		kind: kindFor(title.mediaType),
 		tmdbId: title.tmdbId,
@@ -177,7 +178,8 @@ export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) 
 		backdropPath: title.backdropPath,
 		genres: title.genres,
 		metadataLanguage: language,
-		updatedAt: stamp()
+		metadataRefreshedAt: now,
+		updatedAt: now
 	};
 	await db
 		.insert(titles)
@@ -196,6 +198,7 @@ export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) 
 				backdropPath: values.backdropPath,
 				genres: values.genres,
 				metadataLanguage: values.metadataLanguage,
+				metadataRefreshedAt: values.metadataRefreshedAt,
 				updatedAt: values.updatedAt
 			}
 		});
@@ -440,6 +443,37 @@ export async function clearRating(userId: string, kind: TitleKind, tmdbId: numbe
 	const stored = await findTitle(kind, tmdbId);
 	if (!stored) return;
 	await db.delete(ratings).where(and(eq(ratings.userId, userId), eq(ratings.titleId, stored.id)));
+}
+
+export async function storedTitleCards(hits: { mediaType: MediaType; id: number }[]) {
+	const movieIds = hits.filter((hit) => hit.mediaType === 'movie').map((hit) => hit.id);
+	const seriesIds = hits.filter((hit) => hit.mediaType === 'tv').map((hit) => hit.id);
+	const filters = [];
+	if (movieIds.length > 0)
+		filters.push(and(eq(titles.kind, 'movie'), inArray(titles.tmdbId, movieIds)));
+	if (seriesIds.length > 0)
+		filters.push(and(eq(titles.kind, 'series'), inArray(titles.tmdbId, seriesIds)));
+
+	const stored = new Map<string, { title: string; posterPath: string | null }>();
+	if (filters.length === 0) return stored;
+
+	const kindFilter = filters.length === 1 ? filters[0] : or(...filters);
+	const rows = await db
+		.select({
+			kind: titles.kind,
+			tmdbId: titles.tmdbId,
+			title: titles.title,
+			posterPath: titles.posterPath
+		})
+		.from(titles)
+		.where(kindFilter);
+	for (const row of rows) {
+		stored.set(`${mediaTypeFor(row.kind)}-${row.tmdbId}`, {
+			title: row.title,
+			posterPath: row.posterPath
+		});
+	}
+	return stored;
 }
 
 export async function watchStatusesFor(
@@ -930,6 +964,16 @@ async function persistEffectiveWatchStatus(userId: string, titleId: number) {
 			.where(and(eq(watchlist.userId, userId), eq(watchlist.titleId, titleId)));
 	}
 	return status;
+}
+
+export async function persistWatchStatusesForTitle(titleId: number) {
+	const listed = await db
+		.select({ userId: watchlist.userId })
+		.from(watchlist)
+		.where(eq(watchlist.titleId, titleId));
+	for (const row of listed) {
+		await persistEffectiveWatchStatus(row.userId, titleId);
+	}
 }
 
 export async function deleteWatchHistory(userId: string, id: number) {

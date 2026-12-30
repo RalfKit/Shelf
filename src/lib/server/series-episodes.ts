@@ -254,6 +254,10 @@ async function refreshMissingSeriesEpisodeCaches() {
 	}
 }
 
+export function seriesEpisodeCacheBusy() {
+	return Boolean(cacheGlobal.shelfEpisodeCache);
+}
+
 export function startSeriesEpisodeCacheRefresh() {
 	if (cacheGlobal.shelfEpisodeCache) return;
 	cacheGlobal.shelfEpisodeCache = refreshMissingSeriesEpisodeCaches()

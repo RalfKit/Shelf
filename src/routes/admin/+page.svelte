@@ -185,6 +185,65 @@
 				</label>
 				<button class="btn btn-primary" type="submit">Speichern</button>
 			</form>
+			<form method="POST" action="?/tmdb" class="grid gap-3" {@attach fromAction(enhance)}>
+				<div>
+					<h2 class="text-lg font-semibold">TMDB-Metadaten</h2>
+					<p class="mt-1 text-sm opacity-70">
+						Gespeicherte Titel, Poster und Status werden im Hintergrund aktualisiert. Pro Durchlauf
+						nur wenige fällige Titel, mit kurzer Pause zwischen den Anfragen. 0 Tage schaltet die
+						jeweilige Gruppe ab.
+					</p>
+				</div>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Laufende Serien (Tage)</span>
+					<input
+						class="input w-full max-w-full min-w-0"
+						name="activeDays"
+						type="number"
+						min="0"
+						max="3650"
+						step="1"
+						required
+						value={data.tmdbRefresh.activeDays}
+					/>
+					<span class="text-xs opacity-70">
+						Returning Series, In Production, Pilot, Post Production. Standard: 14.
+					</span>
+				</label>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Beendete Titel (Tage)</span>
+					<input
+						class="input w-full max-w-full min-w-0"
+						name="endedDays"
+						type="number"
+						min="0"
+						max="3650"
+						step="1"
+						required
+						value={data.tmdbRefresh.endedDays}
+					/>
+					<span class="text-xs opacity-70">
+						Serien mit Ended oder Canceled sowie Filme mit Released. Standard: 90.
+					</span>
+				</label>
+				<label class="grid gap-1">
+					<span class="text-sm font-medium">Übrige Titel (Tage)</span>
+					<input
+						class="input w-full max-w-full min-w-0"
+						name="otherDays"
+						type="number"
+						min="0"
+						max="3650"
+						step="1"
+						required
+						value={data.tmdbRefresh.otherDays}
+					/>
+					<span class="text-xs opacity-70">
+						Geplant, Filme in Produktion, Postproduktion und unbekannter Status. Standard: 45.
+					</span>
+				</label>
+				<button class="btn w-fit btn-primary" type="submit">Speichern</button>
+			</form>
 		</div>
 	</section>
 

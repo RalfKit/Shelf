@@ -55,12 +55,16 @@ describe('baseline migrations', () => {
 		const titleColumns = client.prepare('PRAGMA table_info(titles)').all() as { name: string }[];
 		expect(titleColumns.some((column) => column.name === 'tmdb_status')).toBe(true);
 		expect(titleColumns.some((column) => column.name === 'episodes_cached_at')).toBe(true);
+		expect(titleColumns.some((column) => column.name === 'metadata_refreshed_at')).toBe(true);
 		const settingsColumns = client.prepare('PRAGMA table_info(settings)').all() as {
 			name: string;
 		}[];
 		expect(settingsColumns.some((column) => column.name === 'watch_duplicate_window_minutes')).toBe(
 			true
 		);
+		expect(settingsColumns.some((column) => column.name === 'tmdb_refresh_active_days')).toBe(true);
+		expect(settingsColumns.some((column) => column.name === 'tmdb_refresh_ended_days')).toBe(true);
+		expect(settingsColumns.some((column) => column.name === 'tmdb_refresh_other_days')).toBe(true);
 		const radarrColumns = client.prepare('PRAGMA table_info(radarr_config)').all() as {
 			name: string;
 		}[];
@@ -98,6 +102,9 @@ describe('baseline migrations', () => {
 		if (titleColumns.some((column) => column.name === 'episodes_cached_at')) {
 			seeded.exec('ALTER TABLE titles DROP COLUMN episodes_cached_at');
 		}
+		if (titleColumns.some((column) => column.name === 'metadata_refreshed_at')) {
+			seeded.exec('ALTER TABLE titles DROP COLUMN metadata_refreshed_at');
+		}
 		seeded.close();
 
 		const client = new DatabaseSync(path);
@@ -115,6 +122,10 @@ describe('baseline migrations', () => {
 		migrate(drizzle({ client: seeded }), { migrationsFolder });
 		seeded.exec('ALTER TABLE titles DROP COLUMN tmdb_status');
 		seeded.exec('ALTER TABLE titles DROP COLUMN episodes_cached_at');
+		seeded.exec('ALTER TABLE titles DROP COLUMN metadata_refreshed_at');
+		seeded.exec('ALTER TABLE settings DROP COLUMN tmdb_refresh_active_days');
+		seeded.exec('ALTER TABLE settings DROP COLUMN tmdb_refresh_ended_days');
+		seeded.exec('ALTER TABLE settings DROP COLUMN tmdb_refresh_other_days');
 		seeded.exec(
 			`DELETE FROM __drizzle_migrations
 			 WHERE id >= (

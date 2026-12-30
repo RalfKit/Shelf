@@ -131,7 +131,7 @@ async function languageOf(userId: string) {
 	return language;
 }
 
-function tmdbError(reason: 'missing-key' | 'not-found' | 'unavailable'): never {
+function tmdbError(reason: 'missing-key' | 'not-found' | 'unavailable' | 'rate-limited'): never {
 	if (reason === 'missing-key') error(400, 'Die Filmdaten sind noch nicht eingerichtet.');
 	if (reason === 'not-found') error(404, 'Die Staffel wurde nicht gefunden.');
 	error(503, 'Die Filmdaten sind gerade nicht erreichbar.');

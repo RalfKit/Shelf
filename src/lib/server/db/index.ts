@@ -58,6 +58,7 @@ function initialize() {
 	ensureArrWatchlistSyncSchema();
 	ensureTmdbStatusColumn();
 	ensureEpisodesCachedAtColumn();
+	ensureTmdbRefreshSchema();
 	ensureJellyfinSchema();
 	ensureSonarrSchema();
 	ensureRadarrSchema();
@@ -220,6 +221,32 @@ export function ensureSettingsSchema() {
 			'ALTER TABLE settings ADD COLUMN watch_duplicate_window_minutes INTEGER NOT NULL DEFAULT 30'
 		);
 	}
+	if (!hasColumn('settings', 'tmdb_refresh_active_days')) {
+		dbClient.exec(
+			'ALTER TABLE settings ADD COLUMN tmdb_refresh_active_days INTEGER NOT NULL DEFAULT 14'
+		);
+	}
+	if (!hasColumn('settings', 'tmdb_refresh_ended_days')) {
+		dbClient.exec(
+			'ALTER TABLE settings ADD COLUMN tmdb_refresh_ended_days INTEGER NOT NULL DEFAULT 90'
+		);
+	}
+	if (!hasColumn('settings', 'tmdb_refresh_other_days')) {
+		dbClient.exec(
+			'ALTER TABLE settings ADD COLUMN tmdb_refresh_other_days INTEGER NOT NULL DEFAULT 45'
+		);
+	}
+}
+
+export function ensureTmdbRefreshSchema() {
+	const dbClient = sqlite();
+	const titlesTable = dbClient
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'titles'")
+		.get();
+	if (titlesTable && !hasColumn('titles', 'metadata_refreshed_at')) {
+		dbClient.exec('ALTER TABLE titles ADD COLUMN metadata_refreshed_at TEXT');
+	}
+	ensureSettingsSchema();
 }
 
 function tableSql(name: string) {

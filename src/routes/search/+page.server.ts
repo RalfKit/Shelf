@@ -1,5 +1,10 @@
-import { isMediaType, kindFor, positiveId, type WatchStatus } from '#lib/media.js';
-import { metadataLanguageFor, saveWatchStatus, watchStatusesFor } from '#lib/server/catalog.js';
+import { isMediaType, kindFor, positiveId, tmdbImage, type WatchStatus } from '#lib/media.js';
+import {
+	metadataLanguageFor,
+	saveWatchStatus,
+	storedTitleCards,
+	watchStatusesFor
+} from '#lib/server/catalog.js';
 import { autoAddPlannedTitle } from '#lib/server/arr-add.js';
 import { removeWatchlistTitle } from '#lib/server/arr-remove.js';
 import {
@@ -47,10 +52,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	}
 
 	const statuses = await watchStatusesFor(locals.user.id, found.results);
-	const results = found.results.map((result) => ({
-		...result,
-		watchStatus: statuses.get(`${result.mediaType}-${result.id}`) ?? null
-	}));
+	const stored = await storedTitleCards(found.results);
+	const results = found.results.map((result) => {
+		const local = stored.get(`${result.mediaType}-${result.id}`);
+		return {
+			...result,
+			title: local?.title ?? result.title,
+			posterUrl: local?.posterPath ? tmdbImage(local.posterPath, 'w342') : result.posterUrl,
+			watchStatus: statuses.get(`${result.mediaType}-${result.id}`) ?? null
+		};
+	});
 	return { q, type, configured: true, results, error: null };
 };
 
