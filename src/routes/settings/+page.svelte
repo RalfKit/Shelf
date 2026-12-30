@@ -3,6 +3,7 @@
 	import NetflixImport from '#lib/components/NetflixImport.svelte';
 	import SettingsFooter from '#lib/components/SettingsFooter.svelte';
 	import SofaImport from '#lib/components/SofaImport.svelte';
+	import { formatImportTimestamp } from '#lib/file-import.js';
 	import { startSequentialPoll } from '#lib/poll-status.js';
 	import { applyTheme, themeLabels, themePreferences, themePreference } from '#lib/theme.js';
 	import { untrack } from 'svelte';
@@ -35,6 +36,7 @@
 			error: data.traktImport.error ?? data.trakt.lastImportError
 		}))
 	);
+	let lastImportLabel = $derived(formatImportTimestamp(trakt.lastImportAt));
 
 	async function refreshImportStatus() {
 		const response = await fetch('/api/trakt/import-status');
@@ -267,10 +269,16 @@
 							<progress class="progress w-full progress-primary"></progress>
 						{/if}
 					</div>
-				{:else if importState.summary || importState.error || trakt.lastImportSummary || trakt.lastImportError}
+				{:else if lastImportLabel || importState.summary || importState.error || trakt.lastImportSummary || trakt.lastImportError}
 					<p class="text-sm opacity-70">
 						Letzter Import:
+						{#if lastImportLabel}
+							{lastImportLabel}
+						{/if}
 						{#if importState.summary || trakt.lastImportSummary}
+							{#if lastImportLabel}
+								·
+							{/if}
 							{importState.summary ?? trakt.lastImportSummary}
 						{/if}
 						{#if importState.error || trakt.lastImportError}
