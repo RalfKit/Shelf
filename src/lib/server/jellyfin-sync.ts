@@ -19,7 +19,14 @@ import {
 	testJellyfinConnection,
 	type JellyfinPlayedItem
 } from './jellyfin.js';
-import { createRunLogger, logError, logWarn, tmdbLoadFailure, withLogContext } from './log.js';
+import {
+	createRunLogger,
+	logDebug,
+	logError,
+	logWarn,
+	tmdbLoadFailure,
+	withLogContext
+} from './log.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 import { watchDuplicateWindowMinutes } from './settings.js';
 import {
@@ -194,7 +201,9 @@ async function ensureTitle(
 
 async function importLibraryWatchlist(userId: string, jellyfinUserId: string) {
 	const connection = await effectiveJellyfinConnection();
-	if (!connection) return 0;
+	if (!connection) {
+		return { added: 0, items: [] as Awaited<ReturnType<typeof getJellyfinLibraryItems>> };
+	}
 	const language = (await metadataLanguageFor(userId)) ?? 'de';
 	const items = await getJellyfinLibraryItems(connection, jellyfinUserId);
 	const unique = new Map<string, { mediaType: MediaType; tmdbId: number }>();
@@ -270,14 +279,18 @@ async function importLibraryWatchlist(userId: string, jellyfinUserId: string) {
 		setProgress({ processed: Math.min(index + 50, inserts.length) });
 		await yieldLoop();
 	}
-	return inserts.length;
+	return { added: inserts.length, items };
 }
 
-async function importUser(userId: string, jellyfinUserId: string) {
+async function importUser(
+	userId: string,
+	jellyfinUserId: string,
+	libraryItems?: Awaited<ReturnType<typeof getJellyfinLibraryItems>>
+) {
 	const connection = await effectiveJellyfinConnection();
 	if (!connection) return { movies: 0, episodes: 0, skippedDeleted: 0 };
 	const language = (await metadataLanguageFor(userId)) ?? 'de';
-	const played = await getJellyfinPlayedItems(connection, jellyfinUserId);
+	const played = await getJellyfinPlayedItems(connection, jellyfinUserId, libraryItems);
 	const groups = new Map<string, JellyfinPlayedItem[]>();
 	for (const item of played) {
 		const key = titleKey(item.mediaType, item.tmdbId);
@@ -467,7 +480,7 @@ async function importUser(userId: string, jellyfinUserId: string) {
 				episodeNumber: row.episodeNumber
 			});
 		}
-		await trackAfterWatch(userId, titleId);
+		if (inserts.length > 0) await trackAfterWatch(userId, titleId);
 		processed += 1;
 		setProgress({ processed });
 		await yieldLoop();
@@ -504,8 +517,9 @@ async function runSync(userId?: string): Promise<SyncResult> {
 		let skippedDeleted = 0;
 		for (const person of mapped) {
 			if (!person.jellyfinUserId) continue;
-			watchlistAdded += await importLibraryWatchlist(person.id, person.jellyfinUserId);
-			const imported = await importUser(person.id, person.jellyfinUserId);
+			const library = await importLibraryWatchlist(person.id, person.jellyfinUserId);
+			watchlistAdded += library.added;
+			const imported = await importUser(person.id, person.jellyfinUserId, library.items);
 			movies += imported.movies;
 			episodes += imported.episodes;
 			skippedDeleted += imported.skippedDeleted;
@@ -515,7 +529,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 			skippedDeleted > 0 ? `, ${skippedDeleted} gelöschte übersprungen` : ''
 		}`;
 		if (skippedDeleted > 0) {
-			console.log(`[jellyfin] ${skippedDeleted} gelöschte Sichtungen nicht erneut übernommen`);
+			logDebug('jellyfin', `${skippedDeleted} gelöschte Sichtungen nicht erneut übernommen`);
 		}
 		await db
 			.update(jellyfinConfig)
@@ -526,7 +540,7 @@ async function runSync(userId?: string): Promise<SyncResult> {
 				lastSyncError: null
 			})
 			.where(eq(jellyfinConfig.id, 1));
-		runLog.done(summary);
+		runLog.done(summary, movies > 0 || episodes > 0 || watchlistAdded > 0);
 		return { ok: true, summary };
 	} catch (cause) {
 		const message = jellyfinErrorMessage(cause);

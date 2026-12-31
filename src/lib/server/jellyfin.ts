@@ -243,17 +243,24 @@ export async function getJellyfinLibraryItems(
 
 export async function getJellyfinPlayedItems(
 	config: JellyfinConnection,
-	jellyfinUserId: string
+	jellyfinUserId: string,
+	libraryItems?: JellyfinLibraryItem[]
 ): Promise<JellyfinPlayedItem[]> {
-	const series = await jellyfinItems(config, `/Users/${jellyfinUserId}/Items`, {
-		Recursive: 'true',
-		IncludeItemTypes: 'Series',
-		Fields: 'ProviderIds'
-	});
 	const seriesTmdb = new Map<string, number>();
-	for (const item of series) {
-		const tmdbId = tmdbIdFrom(item);
-		if (item.Id && tmdbId) seriesTmdb.set(item.Id, tmdbId);
+	if (libraryItems) {
+		for (const item of libraryItems) {
+			if (item.mediaType === 'tv') seriesTmdb.set(item.jellyfinItemId, item.tmdbId);
+		}
+	} else {
+		const series = await jellyfinItems(config, `/Users/${jellyfinUserId}/Items`, {
+			Recursive: 'true',
+			IncludeItemTypes: 'Series',
+			Fields: 'ProviderIds'
+		});
+		for (const item of series) {
+			const tmdbId = tmdbIdFrom(item);
+			if (item.Id && tmdbId) seriesTmdb.set(item.Id, tmdbId);
+		}
 	}
 
 	const movies = await jellyfinItems(config, `/Users/${jellyfinUserId}/Items`, {
