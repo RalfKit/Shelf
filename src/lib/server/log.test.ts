@@ -1,12 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { timeoutError } from './http-error.js';
 import {
+	createRunLogger,
 	currentLogLevel,
+	formatLogTimestamp,
 	logInfo,
 	logRequestFailure,
+	logSlowRequest,
 	redactSecrets,
 	withLogContext
 } from './log.js';
+
+const stamped = (line: string) =>
+	new RegExp(
+		`^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} ${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
+	);
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -36,9 +44,12 @@ describe('server logging', () => {
 			}
 		);
 		expect(error).toHaveBeenCalledOnce();
-		expect(error.mock.calls[0]).toEqual([
-			'[radarr] Film hinzufügen fehlgeschlagen (Film „Dune“ (TMDB 438631)): Timeout nach 10s'
-		]);
+		expect(error.mock.calls[0]?.[0]).toMatch(
+			stamped(
+				'[radarr] Film hinzufügen fehlgeschlagen (Film „Dune“ (TMDB 438631)): Timeout nach 10s'
+			)
+		);
+		expect(error.mock.calls[0]).toHaveLength(1);
 	});
 
 	it('keeps a stack for unexpected errors', () => {
@@ -46,7 +57,7 @@ describe('server logging', () => {
 		const cause = new Error('kaputt');
 		logRequestFailure('radarr', cause);
 		expect(error).toHaveBeenCalledOnce();
-		expect(error.mock.calls[0]?.[0]).toBe('[radarr] Anfrage fehlgeschlagen: kaputt');
+		expect(error.mock.calls[0]?.[0]).toMatch(stamped('[radarr] Anfrage fehlgeschlagen: kaputt'));
 		expect(error.mock.calls[0]?.[1]).toBe(cause);
 	});
 
@@ -54,6 +65,32 @@ describe('server logging', () => {
 		process.env.LOG_LEVEL = 'error';
 		const info = vi.spyOn(console, 'log').mockImplementation(() => {});
 		logInfo('radarr', 'Sync: 1 Filme');
+		expect(info).not.toHaveBeenCalled();
+	});
+
+	it('prefixes log lines with local container time', () => {
+		const previous = process.env.TZ;
+		process.env.TZ = 'Europe/Berlin';
+		expect(formatLogTimestamp(new Date('2026-12-31T00:39:12.000Z'))).toBe('2026-12-31 01:39:12');
+		if (previous === undefined) delete process.env.TZ;
+		else process.env.TZ = previous;
+	});
+
+	it('logs only slow requests', () => {
+		const info = vi.spyOn(console, 'log').mockImplementation(() => {});
+		logSlowRequest('/tv/86034', 1200, 'TMDB');
+		expect(info).not.toHaveBeenCalled();
+		logSlowRequest('/tv/86034', 31200, 'TMDB');
+		expect(info.mock.calls[0]?.[0]).toMatch(
+			stamped('[http] Langsame Anfrage /tv/86034 (31.2s, wartete auf TMDB)')
+		);
+	});
+
+	it('keeps unchanged sync summaries quiet at info level', () => {
+		const info = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const run = createRunLogger('jellyfin', 'Sync');
+		run.start(720);
+		run.done('720 Bibliothekstitel, 0 neue Filme, 0 neue Folgen, 0 neu auf der Watchlist', false);
 		expect(info).not.toHaveBeenCalled();
 	});
 });

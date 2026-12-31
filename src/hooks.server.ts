@@ -34,7 +34,7 @@ import { user } from '#lib/server/db/schema.js';
 import { themeFor } from '#lib/server/catalog.js';
 import { registrationOpen } from '#lib/server/settings.js';
 import { themePreference } from '#lib/theme.js';
-import { logError, logInfo, withLogContext } from '#lib/server/log.js';
+import { logContext, logError, logInfo, logSlowRequest, withLogContext } from '#lib/server/log.js';
 
 async function hasUsers() {
 	const existing = await db.select({ id: user.id }).from(user).limit(1);
@@ -148,6 +148,26 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	if (pathname === '/api/health') return resolve(event);
 
+	const started = Date.now();
+	let waitedOn: string | undefined;
+	try {
+		return await withLogContext({}, async () => {
+			try {
+				return await handleRequest(event, resolve, pathname);
+			} finally {
+				waitedOn = logContext().waitedOn;
+			}
+		});
+	} finally {
+		logSlowRequest(pathname, Date.now() - started, waitedOn);
+	}
+};
+
+async function handleRequest(
+	event: Parameters<Handle>[0]['event'],
+	resolve: Parameters<Handle>[0]['resolve'],
+	pathname: string
+) {
 	if (pathname.startsWith('/api/auth/sign-up') && !(await registrationOpen())) {
 		return new Response('Registrierung ist geschlossen.', { status: 403 });
 	}
@@ -196,4 +216,4 @@ export const handle: Handle = async ({ event, resolve }) => {
 		auth,
 		building
 	});
-};
+}
