@@ -106,8 +106,13 @@ async function upsertEpisode(input: {
 async function cacheFromTmdb(titleId: number, tmdbId: number, language: string) {
 	const remote = await getTitle('tv', tmdbId, tmdbLanguage(language));
 	if (!remote?.ok) return false;
-	for (const season of remote.title.seasons) {
-		const detail = await getSeasonEpisodes(tmdbId, season.seasonNumber, tmdbLanguage(language));
+	const details = await Promise.all(
+		remote.title.seasons.map((season) =>
+			getSeasonEpisodes(tmdbId, season.seasonNumber, tmdbLanguage(language))
+		)
+	);
+	for (const [index, season] of remote.title.seasons.entries()) {
+		const detail = details[index];
 		if (!detail?.ok) return false;
 		const seasonId = await upsertSeason({
 			titleId,
@@ -130,8 +135,8 @@ async function cacheFromTmdb(titleId: number, tmdbId: number, language: string) 
 				runtimeMinutes: episode.runtimeMinutes,
 				stillPath: episode.stillPath
 			});
-			await yieldLoop();
 		}
+		await yieldLoop();
 	}
 	return remote.title.seasons.length > 0;
 }
@@ -179,8 +184,12 @@ async function cacheFromSonarr(titleId: number, tmdbId: number) {
 	return true;
 }
 
-function cacheIsFresh(row: { episodesCachedAt: string | null; updatedAt: string }) {
+export function cacheIsFresh(row: { episodesCachedAt: string | null; updatedAt: string }) {
 	return Boolean(row.episodesCachedAt && row.episodesCachedAt >= row.updatedAt);
+}
+
+export function refreshSeriesEpisodesInBackground(titleId: number, language?: string) {
+	void ensureSeriesEpisodesCached(titleId, { language }).catch(() => undefined);
 }
 
 export async function ensureSeriesEpisodesCached(
