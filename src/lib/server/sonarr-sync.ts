@@ -383,7 +383,7 @@ async function runSync(): Promise<SyncResult> {
 				lastSyncError: null
 			})
 			.where(eq(sonarrConfig.id, 1));
-		runLog.done(summary);
+		runLog.done(summary, watchlistAdded > 0 || stale.length > 0);
 		return { ok: true, summary };
 	} catch (cause) {
 		const message = sonarrErrorMessage(cause);

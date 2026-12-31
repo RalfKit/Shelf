@@ -222,7 +222,9 @@ describe('Radarr watched unmonitor', () => {
 		).resolves.toBeUndefined();
 		expect(radarrClient.unmonitorRadarrMovies).not.toHaveBeenCalled();
 		expect(console.warn).toHaveBeenCalledWith(
-			'[radarr] Als gesehen markieren: Film fehlt: Film „Dune“ (TMDB 438631)'
+			expect.stringMatching(
+				/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[radarr\] Als gesehen markieren: Film fehlt: Film „Dune“ \(TMDB 438631\)$/
+			)
 		);
 	});
 
@@ -239,7 +241,9 @@ describe('Radarr watched unmonitor', () => {
 			)
 		).resolves.toBeUndefined();
 		expect(console.warn).toHaveBeenCalledWith(
-			'[radarr] Jellyfin-Sync: Bibliothek laden fehlgeschlagen: HTTP 503'
+			expect.stringMatching(
+				/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[radarr\] Jellyfin-Sync: Bibliothek laden fehlgeschlagen: HTTP 503$/
+			)
 		);
 	});
 });
@@ -467,7 +471,9 @@ describe('re-monitor after deleting watch history', () => {
 			)
 		).resolves.toBeUndefined();
 		expect(console.warn).toHaveBeenCalledWith(
-			'[radarr] Verlauf löschen: Überwachung wiederherstellen fehlgeschlagen (Film „Dune“ (TMDB 438631)): HTTP 503'
+			expect.stringMatching(
+				/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[radarr\] Verlauf löschen: Überwachung wiederherstellen fehlgeschlagen \(Film „Dune“ \(TMDB 438631\)\): HTTP 503$/
+			)
 		);
 	});
 });
@@ -700,7 +706,9 @@ describe('dropped status Arr sync', () => {
 			})
 		).resolves.toBeUndefined();
 		expect(console.warn).toHaveBeenCalledWith(
-			'[sonarr] Status ändern: Statusabgleich fehlgeschlagen (Serie „Dark“ (TMDB 70523)): HTTP 503'
+			expect.stringMatching(
+				/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[sonarr\] Status ändern: Statusabgleich fehlgeschlagen \(Serie „Dark“ \(TMDB 70523\)\): HTTP 503$/
+			)
 		);
 	});
 });

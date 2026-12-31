@@ -23,12 +23,17 @@ import {
 	upsertTitle,
 	watchStatusesFor
 } from './catalog.js';
-import { airedEpisodeCountsBySeason, ensureSeriesEpisodesCached } from './series-episodes.js';
+import {
+	airedEpisodeCountsBySeason,
+	cacheIsFresh,
+	refreshSeriesEpisodesInBackground
+} from './series-episodes.js';
 import { autoAddPlannedTitle } from './arr-add.js';
 import { removeWatchlistTitle } from './arr-remove.js';
 import { jellyfinLibraryLink } from './jellyfin-sync.js';
 import { sonarrTitleState } from './sonarr-sync.js';
 import { radarrTitleState } from './radarr-sync.js';
+import { noteWaitedOn } from './log.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
 
 type PageEvent = {
@@ -55,6 +60,7 @@ async function languageFor(userId: string) {
 }
 
 async function resolveTitle(mediaType: MediaType, tmdbId: number, language: 'de' | 'en') {
+	noteWaitedOn('TMDB');
 	const remote = await getTitle(mediaType, tmdbId, tmdbLanguage(language), true);
 	if (remote.ok) return { ok: true as const, title: remote.title };
 	const stored = await findTitle(kindFor(mediaType), tmdbId);
@@ -97,17 +103,10 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 	if (resolved.title.episodeCount !== null || mediaType === 'movie') {
 		await upsertTitle(resolved.title, language);
 	}
-	if (mediaType === 'tv') {
-		const storedSeries = await findTitle('series', tmdbId);
-		if (storedSeries) {
-			await ensureSeriesEpisodesCached(storedSeries.id, { force: true, language });
-		}
+	const storedSeries = mediaType === 'tv' ? await findTitle('series', tmdbId) : null;
+	if (storedSeries && !cacheIsFresh(storedSeries)) {
+		refreshSeriesEpisodesInBackground(storedSeries.id, language);
 	}
-	const state = await titleState(current.id, kindFor(mediaType), tmdbId);
-	const history =
-		mediaType === 'movie'
-			? await movieWatchSummary(current.id, tmdbId)
-			: { count: 0, lastWatchedAt: null };
 	const hits = [
 		...(resolved.title.collection?.parts ?? []).map((part) => ({
 			mediaType: part.mediaType,
@@ -115,29 +114,50 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		})),
 		...resolved.title.similar.map((item) => ({ mediaType: item.mediaType, id: item.tmdbId }))
 	];
-	const statuses = await watchStatusesFor(current.id, hits);
-	const hideTracked = await hideTrackedRecommendationsFor(current.id);
-	const tracked = hideTracked ? await trackedTitleKeys(current.id) : null;
-	const similar = tracked
+	const [
+		state,
+		history,
+		statuses,
+		hideTracked,
+		tracked,
+		jellyfinHref,
+		sonarr,
+		radarr,
+		watchRows,
+		airedBySeason
+	] = await Promise.all([
+		titleState(current.id, kindFor(mediaType), tmdbId),
+		mediaType === 'movie'
+			? movieWatchSummary(current.id, tmdbId)
+			: Promise.resolve({ count: 0, lastWatchedAt: null }),
+		watchStatusesFor(current.id, hits),
+		hideTrackedRecommendationsFor(current.id),
+		trackedTitleKeys(current.id),
+		jellyfinLibraryLink(mediaType, tmdbId),
+		mediaType === 'tv' ? sonarrTitleState(tmdbId) : Promise.resolve(null),
+		mediaType === 'movie' ? radarrTitleState(tmdbId) : Promise.resolve(null),
+		storedSeries ? episodeWatchCounts(current.id, storedSeries.id) : Promise.resolve([]),
+		storedSeries
+			? airedEpisodeCountsBySeason(storedSeries.id)
+			: Promise.resolve({} as Record<number, number>)
+	]);
+	const similar = hideTracked
 		? resolved.title.similar.filter((item) => !tracked.has(`${item.mediaType}-${item.tmdbId}`))
 		: resolved.title.similar;
 	const seasonWatched: Record<number, number> = {};
 	const episodeWatched: Record<string, number> = {};
 	let seasons = resolved.title.seasons;
-	if (mediaType === 'tv') {
-		const stored = await findTitle('series', tmdbId);
-		if (stored) {
-			const rows = await episodeWatchCounts(current.id, stored.id);
-			const seen = new Set<string>();
-			for (const row of rows) {
-				if (row.seasonNumber === null || row.episodeNumber === null) continue;
-				const key = `${row.seasonNumber}-${row.episodeNumber}`;
-				episodeWatched[key] = (episodeWatched[key] ?? 0) + 1;
-				if (seen.has(key)) continue;
-				seen.add(key);
-				seasonWatched[row.seasonNumber] = (seasonWatched[row.seasonNumber] ?? 0) + 1;
-			}
-			const airedBySeason = await airedEpisodeCountsBySeason(stored.id);
+	if (storedSeries) {
+		const seen = new Set<string>();
+		for (const row of watchRows) {
+			if (row.seasonNumber === null || row.episodeNumber === null) continue;
+			const key = `${row.seasonNumber}-${row.episodeNumber}`;
+			episodeWatched[key] = (episodeWatched[key] ?? 0) + 1;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			seasonWatched[row.seasonNumber] = (seasonWatched[row.seasonNumber] ?? 0) + 1;
+		}
+		if (Object.keys(airedBySeason).length > 0) {
 			seasons = resolved.title.seasons.map((season) => ({
 				...season,
 				airedEpisodeCount: airedBySeason[season.seasonNumber] ?? 0
@@ -157,9 +177,9 @@ export async function loadTitlePage(event: Omit<PageEvent, 'request'>, mediaType
 		manualStatus: state.manualStatus,
 		watchStatus: state.watchStatus,
 		rating: state.rating,
-		jellyfinHref: await jellyfinLibraryLink(mediaType, tmdbId),
-		sonarr: mediaType === 'tv' ? await sonarrTitleState(tmdbId) : null,
-		radarr: mediaType === 'movie' ? await radarrTitleState(tmdbId) : null
+		jellyfinHref,
+		sonarr,
+		radarr
 	};
 }
 

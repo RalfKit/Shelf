@@ -162,10 +162,37 @@ export function titleFromRow(row: typeof titles.$inferSelect): TitleInfo {
 	};
 }
 
+function sameTitleMetadata(
+	stored: typeof titles.$inferSelect,
+	title: TitleInfo,
+	language: MetadataLanguage
+) {
+	return (
+		stored.title === title.title &&
+		stored.originalTitle === title.originalTitle &&
+		stored.overview === title.overview &&
+		stored.releaseDate === title.releaseDate &&
+		stored.runtimeMinutes === title.runtimeMinutes &&
+		stored.tmdbStatus === title.tmdbStatus &&
+		stored.episodeCount === title.episodeCount &&
+		stored.posterPath === title.posterPath &&
+		stored.backdropPath === title.backdropPath &&
+		stored.metadataLanguage === language &&
+		JSON.stringify(asGenres(stored.genres)) === JSON.stringify(title.genres)
+	);
+}
+
 export async function upsertTitle(title: TitleInfo, language: MetadataLanguage) {
 	const now = stamp();
+	const kind = kindFor(title.mediaType);
+	const existing = await findTitle(kind, title.tmdbId);
+	if (existing && sameTitleMetadata(existing, title, language)) {
+		await db.update(titles).set({ metadataRefreshedAt: now }).where(eq(titles.id, existing.id));
+		return existing.id;
+	}
+
 	const values = {
-		kind: kindFor(title.mediaType),
+		kind,
 		tmdbId: title.tmdbId,
 		title: title.title,
 		originalTitle: title.originalTitle,

@@ -10,6 +10,7 @@ export type LogContext = {
 	mediaType?: 'movie' | 'tv' | 'series';
 	user?: string;
 	quietRequests?: boolean;
+	waitedOn?: string;
 };
 
 const ranks: Record<LogLevel, number> = {
@@ -53,9 +54,14 @@ export function redactSecrets(text: string) {
 		.replace(/(X-Api-Key:\s*)\S+/gi, '$1***');
 }
 
+export function formatLogTimestamp(date = new Date()) {
+	const pad = (value: number) => String(value).padStart(2, '0');
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
 function write(level: LogLevel, prefix: string, message: string, error?: unknown) {
 	if (!enabled(level)) return;
-	const line = redactSecrets(`[${prefix}] ${message}`);
+	const line = redactSecrets(`${formatLogTimestamp()} [${prefix}] ${message}`);
 	if (level === 'debug') console.debug(line);
 	else if (level === 'info') console.log(line);
 	else if (level === 'warn') console.warn(line);
@@ -81,6 +87,11 @@ export function logError(prefix: string, message: string, error?: unknown) {
 
 export function logContext() {
 	return storage.getStore() ?? {};
+}
+
+export function noteWaitedOn(reason: string) {
+	const current = storage.getStore();
+	if (current) current.waitedOn = reason;
 }
 
 function mergeAction(current: string | undefined, next: string | undefined) {
@@ -146,27 +157,53 @@ export function createRunLogger(service: string, name: string) {
 	const started = Date.now();
 	let lastProgressAt = started;
 	let announced = false;
+	let totalCount = 0;
 	return {
 		start(total: number) {
-			if (total < 25) return;
-			announced = true;
-			logInfo(service, `${name} gestartet (${total})`);
+			totalCount = total;
+			logDebug(service, `${name} gestartet (${total})`);
 		},
 		progress(processed: number, total: number, phase?: string) {
-			if (!announced && total < 25) return;
 			const now = Date.now();
-			if (now - lastProgressAt < 60_000) return;
+			if (now - started < 60_000) return;
+			if (now - lastProgressAt < 60_000 && announced) return;
 			lastProgressAt = now;
-			announced = true;
+			if (!announced) {
+				announced = true;
+				logInfo(service, `${name} gestartet (${totalCount || total})`);
+			}
 			logInfo(
 				service,
 				`${name}: ${processed}/${total}${phase ? ` (${phase})` : ''} (${formatDuration(now - started)})`
 			);
 		},
-		done(summary: string) {
-			logInfo(service, `${name}: ${summary} (${formatDuration(Date.now() - started)})`);
+		done(summary: string, changed = true) {
+			const elapsed = Date.now() - started;
+			if (elapsed >= 60_000 && !announced) {
+				announced = true;
+				logInfo(service, `${name} gestartet (${totalCount})`);
+			}
+			if (!changed) {
+				logDebug(service, `${name}: ${summary} (${formatDuration(elapsed)})`);
+				return;
+			}
+			logInfo(service, `${name}: ${summary} (${formatDuration(elapsed)})`);
 		}
 	};
+}
+
+export const slowRequestMs = 3000;
+
+export function logSlowRequest(route: string, durationMs: number, waitedOn?: string) {
+	if (durationMs < slowRequestMs) return;
+	const wait = waitedOn?.trim();
+	const seconds = `${(durationMs / 1000).toFixed(1)}s`;
+	logInfo(
+		'http',
+		wait
+			? `Langsame Anfrage ${route} (${seconds}, wartete auf ${wait})`
+			: `Langsame Anfrage ${route} (${seconds})`
+	);
 }
 
 export function formatDuration(ms: number) {

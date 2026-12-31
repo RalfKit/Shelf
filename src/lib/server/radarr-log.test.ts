@@ -37,8 +37,8 @@ describe('Radarr request logging', () => {
 
 		expect(error).toHaveBeenCalled();
 		const line = String(error.mock.calls[0]?.[0] ?? '');
-		expect(line).toBe(
-			'[radarr] Film hinzufügen fehlgeschlagen (Film „Dune“ (TMDB 438631)): Timeout nach 50ms'
+		expect(line).toMatch(
+			/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[radarr\] Film hinzufügen fehlgeschlagen \(Film „Dune“ \(TMDB 438631\)\): Timeout nach 50ms$/
 		);
 		expect(error.mock.calls[0]).toHaveLength(1);
 		expect(line).not.toContain('secret-key');
@@ -58,9 +58,9 @@ describe('Radarr request logging', () => {
 			withLogContext({ action: 'Sofa-Import' }, () => getRadarrMovies(connection))
 		).rejects.toThrow(/Verbindung abgelehnt/);
 
-		expect(error.mock.calls[0]).toEqual([
-			'[radarr] Sofa-Import fehlgeschlagen: Verbindung abgelehnt'
-		]);
+		expect(error.mock.calls[0]?.[0]).toMatch(
+			/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[radarr\] Sofa-Import fehlgeschlagen: Verbindung abgelehnt$/
+		);
 	});
 
 	it('logs HTTP errors with status and keeps add payload secrets out of the log', async () => {
@@ -90,8 +90,8 @@ describe('Radarr request logging', () => {
 			)
 		).rejects.toThrow(/antwortete mit 503/);
 
-		expect(error.mock.calls[0]).toEqual([
-			'[radarr] Film hinzufügen fehlgeschlagen (Film „Dune“ (TMDB 438631)): HTTP 503'
-		]);
+		expect(error.mock.calls[0]?.[0]).toMatch(
+			/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[radarr\] Film hinzufügen fehlgeschlagen \(Film „Dune“ \(TMDB 438631\)\): HTTP 503$/
+		);
 	});
 });
