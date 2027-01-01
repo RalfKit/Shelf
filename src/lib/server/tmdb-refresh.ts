@@ -3,7 +3,7 @@ import type { TitleKind } from '#lib/media.js';
 import { persistWatchStatusesForTitle, upsertTitle } from './catalog.js';
 import { db } from './db/index.js';
 import { titles } from './db/schema.js';
-import { logInfo, tmdbLoadFailure, withLogContext } from './log.js';
+import { logDebug, logInfo, tmdbLoadFailure, withLogContext } from './log.js';
 import { ensureSeriesEpisodesCached, seriesEpisodeCacheBusy } from './series-episodes.js';
 import { tmdbRefreshIntervals, type TmdbRefreshIntervals } from './settings.js';
 import { getTitle, tmdbConfigured, tmdbLanguage } from './tmdb.js';
@@ -182,6 +182,19 @@ async function refreshOne(row: TmdbRefreshCandidate) {
 				.update(titles)
 				.set({ episodesCachedAt: stored.updatedAt })
 				.where(eq(titles.id, titleId));
+		}
+	}
+	if (row.kind === 'series') {
+		try {
+			const { retryPendingSonarrAddAfterMetadata } = await import('./arr-add.js');
+			await retryPendingSonarrAddAfterMetadata(row.tmdbId);
+		} catch (cause) {
+			logDebug(
+				'sonarr',
+				`Serie (TMDB ${row.tmdbId}) nach Metadaten-Refresh weiterhin nicht in Sonarr: ${
+					cause instanceof Error ? cause.message : 'unbekannt'
+				}`
+			);
 		}
 	}
 	return {

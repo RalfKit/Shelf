@@ -32,6 +32,9 @@ export const addSeriesToSonarr = command(addInput, async ({ tmdbId }) => {
 	if (result.status === 'skipped') {
 		error(400, 'Root-Ordner und Qualitätsprofil fehlen in den Sonarr-Einstellungen.');
 	}
+	if (result.status === 'pending') {
+		error(409, result.message);
+	}
 	if (result.status === 'failed') {
 		error(result.httpStatus ?? 400, result.message);
 	}

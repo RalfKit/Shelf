@@ -566,3 +566,11 @@ export const fileImportStatus = sqliteTable(
 		check('file_import_status_status', sql`${table.lastImportStatus} IN ('idle', 'ok', 'error')`)
 	]
 );
+
+export const sonarrPendingAdds = sqliteTable('sonarr_pending_adds', {
+	tmdbId: integer('tmdb_id').primaryKey(),
+	userId: text('user_id')
+		.notNull()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	createdAt: text('created_at').notNull().default(now)
+});

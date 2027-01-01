@@ -45,6 +45,7 @@ describe('baseline migrations', () => {
 				'jellyfin_config',
 				'jellyfin_handled_plays',
 				'sonarr_config',
+				'sonarr_pending_adds',
 				'radarr_config',
 				'trakt_config',
 				'file_import_status',
