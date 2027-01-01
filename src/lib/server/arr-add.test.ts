@@ -44,6 +44,13 @@ const catalog = vi.hoisted(() => ({
 	metadataLanguageFor: vi.fn(),
 	upsertTitle: vi.fn()
 }));
+const sonarrPending = vi.hoisted(() => ({
+	clearSonarrPendingAdd: vi.fn(),
+	listSonarrPendingAdds: vi.fn(),
+	rememberSonarrPendingAdd: vi.fn(),
+	sonarrPendingAdd: vi.fn(),
+	watchlistUserForPendingSeries: vi.fn()
+}));
 const tmdb = vi.hoisted(() => ({
 	getTitle: vi.fn(),
 	tmdbLanguage: vi.fn((value: string) => value)
@@ -58,9 +65,15 @@ vi.mock('./sonarr-sync.js', () => sonarrSync);
 vi.mock('./catalog.js', () => catalog);
 vi.mock('./tmdb.js', () => tmdb);
 vi.mock('./arr-unmonitor.js', () => arrUnmonitor);
+vi.mock('./sonarr-pending.js', () => sonarrPending);
 
-const { addMovieToRadarrLibrary, addSeriesToSonarrLibrary, autoAddPlannedTitle } =
-	await import('./arr-add.js');
+const {
+	addMovieToRadarrLibrary,
+	addSeriesToSonarrLibrary,
+	autoAddPlannedTitle,
+	retryPendingSonarrAdds,
+	sonarrPendingAddMessage
+} = await import('./arr-add.js');
 
 const radarrConnection = { url: 'http://radarr', apiKey: 'key' };
 const sonarrConnection = { url: 'http://sonarr', apiKey: 'key' };
@@ -102,6 +115,11 @@ beforeEach(() => {
 	arrUnmonitor.shouldAddMovieUnmonitored.mockResolvedValue(false);
 	arrUnmonitor.shouldDeferSonarrSearchOnAdd.mockResolvedValue(false);
 	arrUnmonitor.unmonitorExistingWatchesAfterAdd.mockResolvedValue(undefined);
+	sonarrPending.clearSonarrPendingAdd.mockResolvedValue(undefined);
+	sonarrPending.rememberSonarrPendingAdd.mockResolvedValue(undefined);
+	sonarrPending.listSonarrPendingAdds.mockResolvedValue([]);
+	sonarrPending.sonarrPendingAdd.mockResolvedValue(null);
+	sonarrPending.watchlistUserForPendingSeries.mockResolvedValue('user-1');
 	sonarrClient.searchSonarrSeries.mockResolvedValue(undefined);
 	sonarrClient.addSonarrSeries.mockResolvedValue({
 		id: 4,
@@ -283,6 +301,69 @@ describe('autoAddPlannedTitle', () => {
 		expect(arrUnmonitor.unmonitorExistingWatchesAfterAdd.mock.invocationCallOrder[0]).toBeLessThan(
 			sonarrClient.searchSonarrSeries.mock.invocationCallOrder[0]
 		);
+	});
+
+	it('keeps a series pending when TMDB has no TVDB ID and explains the automatic retry', async () => {
+		catalog.findTitle.mockResolvedValue({
+			id: 1,
+			tmdbId: 347386,
+			tvdbId: null,
+			title: 'Mera × Death: The Strange Love Between Me and the Reaper'
+		});
+		sonarrSync.resolveTvdbId.mockResolvedValue(null);
+
+		await expect(
+			autoAddPlannedTitle({
+				userId: 'user-1',
+				mediaType: 'tv',
+				tmdbId: 347386,
+				status: 'planned'
+			})
+		).resolves.toEqual({
+			notice: `Zur Watchlist hinzugefügt. ${sonarrPendingAddMessage}`,
+			noticeOk: false
+		});
+		expect(sonarrPending.rememberSonarrPendingAdd).toHaveBeenCalledWith(347386, 'user-1');
+		expect(sonarrClient.addSonarrSeries).not.toHaveBeenCalled();
+	});
+
+	it('adds a pending series later once a TVDB ID is available', async () => {
+		sonarrPending.listSonarrPendingAdds.mockResolvedValue([
+			{ tmdbId: 347386, userId: 'user-1', createdAt: '2027-01-01T00:00:00.000Z' }
+		]);
+		catalog.findTitle.mockResolvedValue({
+			id: 1,
+			tmdbId: 347386,
+			tvdbId: 454545,
+			title: 'Mera × Death: The Strange Love Between Me and the Reaper'
+		});
+		sonarrSync.resolveTvdbId.mockResolvedValue(454545);
+		sonarrClient.lookupSonarrSeriesByTvdb.mockResolvedValue({
+			title: 'Mera × Death: The Strange Love Between Me and the Reaper',
+			tvdbId: 454545
+		});
+		sonarrClient.addSonarrSeries.mockResolvedValue({
+			id: 8,
+			title: 'Mera × Death: The Strange Love Between Me and the Reaper',
+			titleSlug: 'mera-death',
+			tvdbId: 454545,
+			tmdbId: 347386,
+			monitored: true,
+			status: 'upcoming',
+			path: '/tv/Mera',
+			episodeFileCount: 0,
+			episodeCount: 0
+		});
+		const info = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		await retryPendingSonarrAdds();
+
+		expect(sonarrClient.addSonarrSeries).toHaveBeenCalledOnce();
+		expect(sonarrPending.clearSonarrPendingAdd).toHaveBeenCalledWith(347386);
+		expect(info.mock.calls.some((call) => String(call[0]).includes('nachträglich zu Sonarr'))).toBe(
+			true
+		);
+		info.mockRestore();
 	});
 
 	it('adds an already watched movie to Radarr unmonitored and without searching', async () => {

@@ -22,14 +22,26 @@ import {
 	sonarrErrorMessage
 } from './sonarr.js';
 import { resolveTvdbId, sonarrMatchForTitle, upsertSonarrSeries } from './sonarr-sync.js';
-import { logWarn, withLogContext } from './log.js';
+import {
+	clearSonarrPendingAdd,
+	listSonarrPendingAdds,
+	rememberSonarrPendingAdd,
+	sonarrPendingAdd,
+	watchlistUserForPendingSeries
+} from './sonarr-pending.js';
+import { logDebug, logInfo, logWarn, withLogContext } from './log.js';
 import { getTitle, tmdbLanguage } from './tmdb.js';
+
+export const sonarrPendingAddMessage =
+	'Sonarr hat die Serie noch nicht gefunden (keine TVDB-ID) – Shelf versucht es beim nächsten Sync automatisch erneut.';
 
 export type ArrAddResult =
 	| { status: 'skipped'; reason: 'unconfigured' | 'missing-defaults' }
 	| { status: 'added'; title: string }
 	| { status: 'exists'; title: string }
 	| { status: 'failed'; message: string; httpStatus?: number };
+
+export type SonarrAddResult = ArrAddResult | { status: 'pending'; message: string };
 
 export type WatchlistArrNotice = {
 	notice: string;
@@ -146,7 +158,7 @@ async function addMovieToRadarrLibraryInner(tmdbId: number, userId: string): Pro
 export async function addSeriesToSonarrLibrary(
 	tmdbId: number,
 	userId: string
-): Promise<ArrAddResult> {
+): Promise<SonarrAddResult> {
 	const storedTitle = await findTitle('series', tmdbId);
 	return withLogContext(
 		{
@@ -163,7 +175,7 @@ export async function addSeriesToSonarrLibrary(
 async function addSeriesToSonarrLibraryInner(
 	tmdbId: number,
 	userId: string
-): Promise<ArrAddResult> {
+): Promise<SonarrAddResult> {
 	const connection = await effectiveSonarrConnection();
 	const row = await sonarrConfigRow();
 	if (!connection) return { status: 'skipped', reason: 'unconfigured' };
@@ -173,6 +185,7 @@ async function addSeriesToSonarrLibraryInner(
 
 	const existing = await sonarrMatchForTitle(tmdbId);
 	if (existing) {
+		await clearSonarrPendingAdd(tmdbId);
 		await unmonitorExistingWatchesAfterAdd(userId, 'series', tmdbId);
 		return { status: 'exists', title: existing.title };
 	}
@@ -195,11 +208,8 @@ async function addSeriesToSonarrLibraryInner(
 
 	const tvdbId = stored?.tvdbId ?? (await resolveTvdbId(tmdbId));
 	if (!tvdbId) {
-		return {
-			status: 'failed',
-			message: 'Für diese Serie wurde keine TVDB-ID gefunden.',
-			httpStatus: 400
-		};
+		await rememberSonarrPendingAdd(tmdbId, userId);
+		return { status: 'pending', message: sonarrPendingAddMessage };
 	}
 
 	try {
@@ -209,6 +219,7 @@ async function addSeriesToSonarrLibraryInner(
 		}
 		if (lookupId(lookup.id)) {
 			const match = await refreshSonarrSeries(tmdbId, tvdbId);
+			await clearSonarrPendingAdd(tmdbId);
 			await unmonitorExistingWatchesAfterAdd(userId, 'series', tmdbId);
 			return { status: 'exists', title: match?.title ?? lookup.title ?? 'Die Serie' };
 		}
@@ -220,6 +231,7 @@ async function addSeriesToSonarrLibraryInner(
 			searchForMissingEpisodes: deferSearch ? false : row.searchOnAdd
 		});
 		await upsertSonarrSeries(created, tmdbId);
+		await clearSonarrPendingAdd(tmdbId);
 		if (deferSearch) {
 			await unmonitorExistingWatchesAfterAdd(userId, 'series', tmdbId);
 			if (row.searchOnAdd) {
@@ -238,9 +250,11 @@ async function addSeriesToSonarrLibraryInner(
 		if (alreadyAdded(cause)) {
 			try {
 				const match = await refreshSonarrSeries(tmdbId, tvdbId);
+				await clearSonarrPendingAdd(tmdbId);
 				await unmonitorExistingWatchesAfterAdd(userId, 'series', tmdbId);
 				return { status: 'exists', title: match?.title ?? 'Die Serie' };
 			} catch {
+				await clearSonarrPendingAdd(tmdbId);
 				return { status: 'exists', title: 'Die Serie' };
 			}
 		}
@@ -248,7 +262,10 @@ async function addSeriesToSonarrLibraryInner(
 	}
 }
 
-function noticeFor(mediaType: MediaType, result: ArrAddResult): WatchlistArrNotice | null {
+function noticeFor(
+	mediaType: MediaType,
+	result: ArrAddResult | SonarrAddResult
+): WatchlistArrNotice | null {
 	if (result.status === 'skipped') return null;
 	const service = mediaType === 'movie' ? 'Radarr' : 'Sonarr';
 	if (result.status === 'added') {
@@ -263,10 +280,49 @@ function noticeFor(mediaType: MediaType, result: ArrAddResult): WatchlistArrNoti
 			noticeOk: true
 		};
 	}
+	if (result.status === 'pending') {
+		return {
+			notice: `Zur Watchlist hinzugefügt. ${result.message}`,
+			noticeOk: false
+		};
+	}
 	return {
 		notice: `Zur Watchlist hinzugefügt. ${service} konnte den Titel nicht übernehmen: ${result.message}`,
 		noticeOk: false
 	};
+}
+
+export async function retryPendingSonarrAdds(tmdbId?: number) {
+	const rows = tmdbId
+		? [await sonarrPendingAdd(tmdbId)].flatMap((row) => (row ? [row] : []))
+		: await listSonarrPendingAdds();
+	for (const row of rows) {
+		const userId = await watchlistUserForPendingSeries(row.tmdbId, row.userId);
+		if (!userId) {
+			await clearSonarrPendingAdd(row.tmdbId);
+			continue;
+		}
+		const stored = await findTitle('series', row.tmdbId);
+		const result = await addSeriesToSonarrLibrary(row.tmdbId, userId);
+		if (result.status === 'added') {
+			logInfo(
+				'sonarr',
+				`Serie „${result.title}“ (TMDB ${row.tmdbId}) nachträglich zu Sonarr hinzugefügt`
+			);
+			continue;
+		}
+		if (result.status !== 'pending' && result.status !== 'failed') continue;
+		logDebug(
+			'sonarr',
+			`Serie „${stored?.title ?? 'Serie'}“ (TMDB ${row.tmdbId}) weiterhin nicht in Sonarr: ${result.message}`
+		);
+	}
+}
+
+export async function retryPendingSonarrAddAfterMetadata(tmdbId: number) {
+	if (!(await sonarrPendingAdd(tmdbId))) return;
+	if (!(await resolveTvdbId(tmdbId))) return;
+	await retryPendingSonarrAdds(tmdbId);
 }
 
 export async function autoAddPlannedTitle(input: {

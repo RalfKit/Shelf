@@ -373,6 +373,15 @@ async function runSync(): Promise<SyncResult> {
 			await yieldLoop();
 		}
 		const watchlistAdded = await importSonarrWatchlist();
+		try {
+			const { retryPendingSonarrAdds } = await import('./arr-add.js');
+			await retryPendingSonarrAdds();
+		} catch (cause) {
+			logWarn(
+				'sonarr',
+				`Ausstehende Serien konnten nicht übernommen werden: ${sonarrErrorMessage(cause)}`
+			);
+		}
 		const summary = `${series.length} Serien, ${watchlistAdded} neu auf der Watchlist`;
 		await db
 			.update(sonarrConfig)

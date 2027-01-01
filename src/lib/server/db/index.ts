@@ -509,6 +509,13 @@ export function ensureSonarrSchema() {
 			"INSERT OR IGNORE INTO sonarr_config (id, default_monitor, search_on_add, sync_interval_minutes, last_sync_status) VALUES (1, 'all', 1, 30, 'idle')"
 		)
 		.run();
+	dbClient.exec(`
+		CREATE TABLE IF NOT EXISTS sonarr_pending_adds (
+			tmdb_id INTEGER PRIMARY KEY,
+			user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+			created_at TEXT NOT NULL
+		)
+	`);
 }
 
 export function ensureRadarrSchema() {
