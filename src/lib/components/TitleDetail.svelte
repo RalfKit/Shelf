@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { fromAction } from 'svelte/attachments';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import SeasonAccordion from '#lib/components/SeasonAccordion.svelte';
 	import WatchDateModal from '#lib/components/WatchDateModal.svelte';
@@ -735,7 +734,7 @@
 							<form
 								method="POST"
 								action="?/rating"
-								{@attach fromAction(enhance)}
+								{@attach enhance()}
 								onchange={(event) => {
 									if (event.target instanceof HTMLInputElement && event.target.type === 'radio') {
 										event.currentTarget.requestSubmit();
@@ -790,7 +789,7 @@
 								</noscript>
 							</form>
 							{#if rating !== null}
-								<form method="POST" action="?/rating" {@attach fromAction(enhance)}>
+								<form method="POST" action="?/rating" {@attach enhance()}>
 									<input type="hidden" name="score" value="" />
 									<button class="btn w-fit btn-ghost btn-sm" type="submit"> Entfernen </button>
 								</form>
