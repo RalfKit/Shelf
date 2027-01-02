@@ -47,6 +47,8 @@ Database migrations run when the server starts. `pnpm db:generate` creates new m
 
 Until an account exists, Shelf opens the first-run setup. The first account becomes admin and signs in with email and password. Open registration stays off until an admin enables it in the admin area.
 
+Session cookies use the Better Auth prefix `shelf-auth` (for example `shelf-auth.session_token`, or `__Secure-shelf-auth.session_token` over HTTPS). That keeps Shelf sessions separate from other Better Auth apps on the same host. After this change, existing sessions with the default `better-auth.*` cookies are invalid; sign in once again.
+
 Useful commands:
 
 ```sh
