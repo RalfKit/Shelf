@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { startSequentialPoll } from '#lib/poll-status.js';
-	import { fromAction } from 'svelte/attachments';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -145,7 +144,7 @@
 				method="POST"
 				action="?/registrierung"
 				class="flex flex-wrap items-center justify-between gap-3"
-				{@attach fromAction(enhance)}
+				{@attach enhance()}
 			>
 				<label class="flex min-w-0 cursor-pointer items-center gap-3">
 					<input class="toggle" type="checkbox" name="open" checked={data.openRegistration} />
@@ -162,7 +161,7 @@
 				method="POST"
 				action="?/verlauf"
 				class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
-				{@attach fromAction(enhance)}
+				{@attach enhance()}
 			>
 				<label class="grid gap-1">
 					<span class="text-sm font-medium">Dubletten-Fenster (Minuten)</span>
@@ -185,7 +184,7 @@
 				</label>
 				<button class="btn btn-primary" type="submit">Speichern</button>
 			</form>
-			<form method="POST" action="?/tmdb" class="grid gap-3" {@attach fromAction(enhance)}>
+			<form method="POST" action="?/tmdb" class="grid gap-3" {@attach enhance()}>
 				<div>
 					<h2 class="text-lg font-semibold">TMDB-Metadaten</h2>
 					<p class="mt-1 text-sm opacity-70">
@@ -279,7 +278,7 @@
 						: 'nicht gesetzt'}.
 			</p>
 			{#key `${form?.saved ?? ''}|${data.jellyfin.url}|${data.jellyfin.keySource}|${data.jellyfin.allowInsecureTls}|${data.jellyfin.syncIntervalMinutes}`}
-				<form method="POST" action="?/jellyfin" class="grid gap-3" {@attach fromAction(enhance)}>
+				<form method="POST" action="?/jellyfin" class="grid gap-3" {@attach enhance()}>
 					<input type="hidden" name="intent" value="save" />
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Jellyfin-Adresse</span>
@@ -336,14 +335,14 @@
 				</form>
 			{/key}
 			<div class="flex flex-wrap gap-2">
-				<form method="POST" action="?/jellyfin" {@attach fromAction(enhance)}>
+				<form method="POST" action="?/jellyfin" {@attach enhance()}>
 					<input type="hidden" name="intent" value="test" />
 					<button class="btn btn-outline btn-sm" type="submit">Verbindung testen</button>
 				</form>
 				<form
 					method="POST"
 					action="?/jellyfin"
-					{@attach fromAction(enhance, () => () => {
+					{@attach enhance(() => {
 						return async ({ result, update }) => {
 							await update();
 							if (result.type === 'success') {
@@ -396,7 +395,7 @@
 						method="POST"
 						action="?/jellyfinUser"
 						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center"
-						{@attach fromAction(enhance)}
+						{@attach enhance()}
 					>
 						<input type="hidden" name="userId" value={person.id} />
 						<p class="text-sm">{person.name}</p>
@@ -419,7 +418,7 @@
 				<summary class="cursor-pointer text-sm font-medium">Optional: Jellyfin-Webhook</summary>
 				<p class="mt-2 text-sm break-all">{data.webhookUrl}</p>
 				<p class="mt-1 font-mono text-xs break-all">{data.jellyfin.webhookSecret}</p>
-				<form method="POST" action="?/jellyfin" class="mt-2" {@attach fromAction(enhance)}>
+				<form method="POST" action="?/jellyfin" class="mt-2" {@attach enhance()}>
 					<input type="hidden" name="intent" value="secret" />
 					<button class="btn btn-ghost btn-sm" type="submit">Geheimnis erneuern</button>
 				</form>
@@ -489,7 +488,7 @@
 						: 'nicht gesetzt'}.
 			</p>
 			{#key `${form?.saved ?? ''}|${data.sonarr.url}|${data.sonarr.keySource}|${data.sonarr.allowInsecureTls}|${data.sonarr.syncIntervalMinutes}|${data.sonarr.watchlistRemoveAction}|${data.sonarr.watchedAction}`}
-				<form method="POST" action="?/sonarr" class="grid gap-3" {@attach fromAction(enhance)}>
+				<form method="POST" action="?/sonarr" class="grid gap-3" {@attach enhance()}>
 					<input type="hidden" name="intent" value="save" />
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Sonarr-Adresse</span>
@@ -634,14 +633,14 @@
 				</form>
 			{/key}
 			<div class="flex flex-wrap gap-2">
-				<form method="POST" action="?/sonarr" {@attach fromAction(enhance)}>
+				<form method="POST" action="?/sonarr" {@attach enhance()}>
 					<input type="hidden" name="intent" value="test" />
 					<button class="btn btn-outline btn-sm" type="submit">Verbindung testen</button>
 				</form>
 				<form
 					method="POST"
 					action="?/sonarr"
-					{@attach fromAction(enhance, () => () => {
+					{@attach enhance(() => {
 						return async ({ result, update }) => {
 							await update();
 							if (result.type === 'success') {
@@ -700,7 +699,7 @@
 						method="POST"
 						action="?/sonarrWatchlist"
 						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center"
-						{@attach fromAction(enhance)}
+						{@attach enhance()}
 					>
 						<input type="hidden" name="userId" value={person.id} />
 						<p class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
@@ -733,7 +732,7 @@
 					<button class="btn btn-outline btn-sm" type="button" onclick={() => copySonarrList()}>
 						{copiedList ? 'Kopiert' : 'URL kopieren'}
 					</button>
-					<form method="POST" action="?/sonarr" {@attach fromAction(enhance)}>
+					<form method="POST" action="?/sonarr" {@attach enhance()}>
 						<input type="hidden" name="intent" value="token" />
 						<button class="btn btn-ghost btn-sm" type="submit">Token erneuern</button>
 					</form>
@@ -773,7 +772,7 @@
 						: 'nicht gesetzt'}.
 			</p>
 			{#key `${form?.saved ?? ''}|${data.radarr.url}|${data.radarr.keySource}|${data.radarr.allowInsecureTls}|${data.radarr.syncIntervalMinutes}|${data.radarr.watchlistRemoveAction}|${data.radarr.watchedAction}`}
-				<form method="POST" action="?/radarr" class="grid gap-3" {@attach fromAction(enhance)}>
+				<form method="POST" action="?/radarr" class="grid gap-3" {@attach enhance()}>
 					<input type="hidden" name="intent" value="save" />
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Radarr-Adresse</span>
@@ -917,14 +916,14 @@
 				</form>
 			{/key}
 			<div class="flex flex-wrap gap-2">
-				<form method="POST" action="?/radarr" {@attach fromAction(enhance)}>
+				<form method="POST" action="?/radarr" {@attach enhance()}>
 					<input type="hidden" name="intent" value="test" />
 					<button class="btn btn-outline btn-sm" type="submit">Verbindung testen</button>
 				</form>
 				<form
 					method="POST"
 					action="?/radarr"
-					{@attach fromAction(enhance, () => () => {
+					{@attach enhance(() => {
 						return async ({ result, update }) => {
 							await update();
 							if (result.type === 'success') {
@@ -983,7 +982,7 @@
 						method="POST"
 						action="?/radarrWatchlist"
 						class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center"
-						{@attach fromAction(enhance)}
+						{@attach enhance()}
 					>
 						<input type="hidden" name="userId" value={person.id} />
 						<p class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
@@ -1016,7 +1015,7 @@
 					<button class="btn btn-outline btn-sm" type="button" onclick={() => copyRadarrList()}>
 						{copiedRadarrList ? 'Kopiert' : 'URL kopieren'}
 					</button>
-					<form method="POST" action="?/radarr" {@attach fromAction(enhance)}>
+					<form method="POST" action="?/radarr" {@attach enhance()}>
 						<input type="hidden" name="intent" value="token" />
 						<button class="btn btn-ghost btn-sm" type="submit">Token erneuern</button>
 					</form>
@@ -1056,7 +1055,7 @@
 						: 'nicht gesetzt'}.
 			</p>
 			{#key `${form?.saved ?? ''}|${data.trakt.clientId}|${data.trakt.idSource}`}
-				<form method="POST" action="?/trakt" class="grid gap-3" {@attach fromAction(enhance)}>
+				<form method="POST" action="?/trakt" class="grid gap-3" {@attach enhance()}>
 					<label class="grid gap-1">
 						<span class="text-sm font-medium">Client ID</span>
 						<input
@@ -1121,7 +1120,7 @@
 							method="POST"
 							action="?/rolle"
 							class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
-							{@attach fromAction(enhance)}
+							{@attach enhance()}
 						>
 							<input type="hidden" name="userId" value={person.id} />
 							<label class="grid gap-1">
@@ -1133,12 +1132,7 @@
 							</label>
 							<button class="btn" type="submit">Rolle speichern</button>
 						</form>
-						<form
-							method="POST"
-							action="?/passwort"
-							class="grid gap-3"
-							{@attach fromAction(enhance)}
-						>
+						<form method="POST" action="?/passwort" class="grid gap-3" {@attach enhance()}>
 							<input type="hidden" name="userId" value={person.id} />
 							<div class="grid gap-3 sm:grid-cols-2">
 								<label class="grid gap-1">
@@ -1174,7 +1168,7 @@
 		method="POST"
 		action="?/anlegen"
 		class="card max-w-full min-w-0 bg-base-100 shadow-md"
-		{@attach fromAction(enhance)}
+		{@attach enhance()}
 	>
 		<div class="card-body min-w-0 gap-4">
 			<h2 class="text-xl font-semibold">Person anlegen</h2>

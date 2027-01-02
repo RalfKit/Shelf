@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { fromAction } from 'svelte/attachments';
 	import PosterCard from '#lib/components/PosterCard.svelte';
 	import SeasonAccordion from '#lib/components/SeasonAccordion.svelte';
 	import WatchDateModal from '#lib/components/WatchDateModal.svelte';
@@ -735,7 +734,7 @@
 							<form
 								method="POST"
 								action="?/rating"
-								{@attach fromAction(enhance)}
+								{@attach enhance()}
 								onchange={(event) => {
 									if (event.target instanceof HTMLInputElement && event.target.type === 'radio') {
 										event.currentTarget.requestSubmit();
@@ -790,7 +789,7 @@
 								</noscript>
 							</form>
 							{#if rating !== null}
-								<form method="POST" action="?/rating" {@attach fromAction(enhance)}>
+								<form method="POST" action="?/rating" {@attach enhance()}>
 									<input type="hidden" name="score" value="" />
 									<button class="btn w-fit btn-ghost btn-sm" type="submit"> Entfernen </button>
 								</form>
@@ -931,34 +930,42 @@
 					<div class="divider divider-start text-lg font-semibold">
 						<h2>Darsteller</h2>
 					</div>
-					<ul class="flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden pb-1">
+					<ul class="flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden p-1 pb-2">
 						{#each title.cast as person (person.id)}
 							{const portrait = $derived(tmdbImage(person.profilePath, 'w185'))}
 							<li class="w-24 shrink-0 sm:w-28">
-								<div class="aspect-2/3 overflow-hidden rounded-box bg-base-300">
-									{#if portrait && !brokenPortraits[person.id]}
-										<img
-											class="h-full w-full object-cover"
-											src={portrait}
-											alt=""
-											loading="lazy"
-											draggable="false"
-											onerror={() => (brokenPortraits[person.id] = true)}
-										/>
-									{:else}
-										<div class="grid h-full place-items-center text-lg font-semibold opacity-60">
-											{initials(person.name)}
-										</div>
-									{/if}
-								</div>
-								<p class="mt-2 line-clamp-2 text-sm leading-tight font-medium">
-									{person.name}
-								</p>
-								{#if person.character}
-									<p class="line-clamp-2 text-xs opacity-70">
-										{person.character}
+								<a
+									class="block rounded-box outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-base-200"
+									href={`https://www.themoviedb.org/person/${person.id}`}
+									target="_blank"
+									rel="noopener noreferrer"
+									draggable="false"
+								>
+									<div class="aspect-2/3 overflow-hidden rounded-box bg-base-300">
+										{#if portrait && !brokenPortraits[person.id]}
+											<img
+												class="h-full w-full object-cover"
+												src={portrait}
+												alt=""
+												loading="lazy"
+												draggable="false"
+												onerror={() => (brokenPortraits[person.id] = true)}
+											/>
+										{:else}
+											<div class="grid h-full place-items-center text-lg font-semibold opacity-60">
+												{initials(person.name)}
+											</div>
+										{/if}
+									</div>
+									<p class="mt-2 line-clamp-2 text-sm leading-tight font-medium">
+										{person.name}
 									</p>
-								{/if}
+									{#if person.character}
+										<p class="line-clamp-2 text-xs opacity-70">
+											{person.character}
+										</p>
+									{/if}
+								</a>
 							</li>
 						{/each}
 					</ul>
