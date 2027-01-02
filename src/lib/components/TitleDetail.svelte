@@ -935,30 +935,38 @@
 						{#each title.cast as person (person.id)}
 							{const portrait = $derived(tmdbImage(person.profilePath, 'w185'))}
 							<li class="w-24 shrink-0 sm:w-28">
-								<div class="aspect-2/3 overflow-hidden rounded-box bg-base-300">
-									{#if portrait && !brokenPortraits[person.id]}
-										<img
-											class="h-full w-full object-cover"
-											src={portrait}
-											alt=""
-											loading="lazy"
-											draggable="false"
-											onerror={() => (brokenPortraits[person.id] = true)}
-										/>
-									{:else}
-										<div class="grid h-full place-items-center text-lg font-semibold opacity-60">
-											{initials(person.name)}
-										</div>
-									{/if}
-								</div>
-								<p class="mt-2 line-clamp-2 text-sm leading-tight font-medium">
-									{person.name}
-								</p>
-								{#if person.character}
-									<p class="line-clamp-2 text-xs opacity-70">
-										{person.character}
+								<a
+									class="block rounded-box outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-base-200"
+									href={`https://www.themoviedb.org/person/${person.id}`}
+									target="_blank"
+									rel="noopener noreferrer"
+									draggable="false"
+								>
+									<div class="aspect-2/3 overflow-hidden rounded-box bg-base-300">
+										{#if portrait && !brokenPortraits[person.id]}
+											<img
+												class="h-full w-full object-cover"
+												src={portrait}
+												alt=""
+												loading="lazy"
+												draggable="false"
+												onerror={() => (brokenPortraits[person.id] = true)}
+											/>
+										{:else}
+											<div class="grid h-full place-items-center text-lg font-semibold opacity-60">
+												{initials(person.name)}
+											</div>
+										{/if}
+									</div>
+									<p class="mt-2 line-clamp-2 text-sm leading-tight font-medium">
+										{person.name}
 									</p>
-								{/if}
+									{#if person.character}
+										<p class="line-clamp-2 text-xs opacity-70">
+											{person.character}
+										</p>
+									{/if}
+								</a>
 							</li>
 						{/each}
 					</ul>
