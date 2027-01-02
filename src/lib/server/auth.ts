@@ -30,6 +30,9 @@ export const auth = betterAuth({
 		schema: { user, session, account, verification }
 	}),
 	emailAndPassword: { enabled: true },
+	advanced: {
+		cookiePrefix: 'shelf-auth'
+	},
 	user: {
 		additionalFields: {
 			jellyfinUserId: { type: 'string', required: false, input: false },
