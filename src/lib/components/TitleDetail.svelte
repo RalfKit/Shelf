@@ -930,7 +930,7 @@
 					<div class="divider divider-start text-lg font-semibold">
 						<h2>Darsteller</h2>
 					</div>
-					<ul class="flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden pb-1">
+					<ul class="flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden p-1 pb-2">
 						{#each title.cast as person (person.id)}
 							{const portrait = $derived(tmdbImage(person.profilePath, 'w185'))}
 							<li class="w-24 shrink-0 sm:w-28">
